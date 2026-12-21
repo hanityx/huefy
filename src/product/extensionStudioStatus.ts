@@ -71,7 +71,11 @@ function presentDraft(
   }
 
   const text =
-    changedCount > 0 ? t("state.draftEditsSaved", { count: changedCount }) : t("state.draftSaved");
+    changedCount === 1
+      ? t("state.draftEditSaved", { count: changedCount })
+      : changedCount > 1
+        ? t("state.draftEditsSaved", { count: changedCount })
+        : t("state.draftSaved");
   return { text, recovery: null };
 }
 

@@ -3,8 +3,5 @@
   "command.focus": "Huefy: 집중 편집 패널 열기",
   "command.studio": "Huefy: 라이브 스튜디오 열기",
   "command.revert": "Huefy: 적용한 테마 되돌리기",
-  "config.iterm": "현재 iTerm2 세션에도 터미널 색상을 적용합니다.",
-  "config.mode": "Huefy에서 테마 색상을 적용하는 방식을 선택합니다.",
-  "config.overlay": "현재 테마 위에 색상을 덧입힙니다.",
-  "config.slot": "확장에 포함된 Huefy 테마에 색상을 적용합니다."
+  "config.iterm": "현재 iTerm2 세션에도 터미널 색상을 적용합니다."
 }

@@ -121,7 +121,7 @@ test("separates a locally cached edit, failed restore, save retry, and acknowled
   await expect(draftStatus(page)).toContainText("saving...");
 
   await page.evaluate(() => (window as DeferredHost).__finishSave(true));
-  await expect(draftStatus(page)).toContainText("1 edits · saved");
+  await expect(draftStatus(page)).toContainText("1 edit · saved");
   await fineTune.click();
   await expect(input).toHaveValue("#234768");
 });

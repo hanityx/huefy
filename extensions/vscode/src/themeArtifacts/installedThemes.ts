@@ -272,7 +272,12 @@ const extractInstalledThemePreview = (
       : "dark";
 
   const base = kind === "light" ? FALLBACK_LIGHT_PREVIEW : FALLBACK_DARK_PREVIEW;
-  const preview: InstalledThemePreview = { ...base, rolesFound: 0 };
+  const preview: InstalledThemePreview = {
+    ...base,
+    ...(uiTheme === "hc-black" ? { bg: "#000000", fg: "#ffffff" } : {}),
+    ...(uiTheme === "hc-light" ? { bg: "#ffffff", fg: "#292929" } : {}),
+    rolesFound: 0,
+  };
 
   if (resolvedBg) {
     preview.bg = resolvedBg;
@@ -493,9 +498,13 @@ export const buildInstalledThemeSnapshot = async ({
     throw new Error(`Installed theme not found: ${themeId}`);
   }
 
-  return buildThemeDocumentSnapshot({
+  const snapshot = await buildThemeDocumentSnapshot({
     label: match.label,
     themeFilePath: match.themeFilePath,
     extensionRootPath: match.extensionPath,
   });
+  return {
+    ...snapshot,
+    ...(match.uiTheme ? { uiTheme: match.uiTheme } : {}),
+  };
 };

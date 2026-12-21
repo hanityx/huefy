@@ -2,6 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   applyMode: "overlay",
+  colorTheme: "",
+  inspect: vi.fn(),
+  selectTheme: vi.fn(),
+  notice: vi.fn(),
   applyOverlay: vi.fn<(payload: unknown, options?: unknown) => Promise<void>>(
     async () => undefined,
   ),
@@ -12,16 +16,18 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("vscode", () => ({
+  commands: { executeCommand: mocks.selectTheme },
   workspace: {
     getConfiguration: () => ({
-      get: (key: string, fallback: unknown) => (key === "applyMode" ? mocks.applyMode : fallback),
-      inspect: () => undefined,
+      get: (key: string, fallback: unknown) =>
+        key === "colorTheme" ? mocks.colorTheme : key === "applyMode" ? mocks.applyMode : fallback,
+      inspect: mocks.inspect,
       update: async () => undefined,
     }),
   },
   window: {
     showWarningMessage: mocks.showWarningMessage,
-    showInformationMessage: vi.fn(async () => undefined),
+    showInformationMessage: mocks.notice,
   },
   l10n: {
     t: (message: string, ...args: unknown[]) =>
@@ -59,6 +65,10 @@ const createController = () => createThemeApplyController({} as ExtensionState);
 
 describe("applyThemePayloadByMode iTerm2 auto-apply", () => {
   beforeEach(() => {
+    mocks.colorTheme = "";
+    mocks.inspect.mockReset();
+    mocks.notice.mockReset().mockResolvedValue(undefined);
+    mocks.selectTheme.mockClear();
     mocks.applyMode = "overlay";
     mocks.applyOverlay.mockClear();
     mocks.applySlot.mockClear();
@@ -66,6 +76,39 @@ describe("applyThemePayloadByMode iTerm2 auto-apply", () => {
     mocks.applyIterm2Palette.mockReset();
     mocks.applyIterm2Palette.mockResolvedValue(undefined);
     mocks.showWarningMessage.mockClear();
+  });
+
+  it("prevents half-applied palettes without blocking unrelated or identical overrides", async () => {
+    const controller = createController();
+    mocks.colorTheme = "Dark Modern";
+    mocks.inspect.mockReturnValue({ workspaceValue: { "terminal.background": "#222222" } });
+    await expect(controller.applyThemePayloadByMode(payload)).rejects.toThrow(
+      /Workspace settings.*terminal.background/,
+    );
+    mocks.inspect.mockReturnValue({
+      globalValue: { "[Dark*]": { "terminal.background": "#333333" } },
+    });
+    await expect(controller.applyLiveThemePayload(payload)).rejects.toThrow(
+      /User settings.*terminal.background/,
+    );
+    expect(mocks.applyOverlay).not.toHaveBeenCalled();
+    expect(mocks.applyLive).not.toHaveBeenCalled();
+    expect(mocks.applyIterm2Palette).not.toHaveBeenCalled();
+    mocks.inspect.mockReturnValue({
+      workspaceValue: { "editor.background": "#333333", "terminal.background": "#101010" },
+    });
+    await controller.applyThemePayloadByMode(payload);
+    expect(mocks.applyOverlay).toHaveBeenCalledOnce();
+  });
+
+  it("offers the native picker for an unowned legacy theme, without guessing a replacement", async () => {
+    mocks.colorTheme = "Huefy";
+    const controller = createController();
+    await controller.revertTheme();
+    expect(mocks.selectTheme).not.toHaveBeenCalled();
+    mocks.notice.mockImplementationOnce(async (_message, action) => action);
+    await controller.revertTheme();
+    expect(mocks.selectTheme).toHaveBeenCalledWith("workbench.action.selectTheme");
   });
 
   it("runs iTerm2 apply for colorsOnly (Studio / Pack / deeplink) applies", async () => {
@@ -78,11 +121,12 @@ describe("applyThemePayloadByMode iTerm2 auto-apply", () => {
     expect(mocks.applyIterm2Palette).toHaveBeenCalledWith({ "terminal.background": "#101010" });
   });
 
-  it("still runs iTerm2 apply for full-mode applies", async () => {
+  it("ignores legacy slot preferences even on full applies and still sends iTerm2 colors", async () => {
     mocks.applyMode = "slot";
     await createController().applyThemePayloadByMode(payload);
 
-    expect(mocks.applySlot).toHaveBeenCalledWith(payload);
+    expect(mocks.applySlot).not.toHaveBeenCalled();
+    expect(mocks.applyOverlay).toHaveBeenCalledOnce();
     expect(mocks.applyIterm2Palette).toHaveBeenCalledTimes(1);
   });
 
@@ -101,7 +145,7 @@ describe("applyThemePayloadByMode iTerm2 auto-apply", () => {
   it("never sends live orb-drag updates to iTerm2", async () => {
     await createController().applyLiveThemePayload(payload);
 
-    expect(mocks.applyLive).toHaveBeenCalledWith(payload);
+    expect(mocks.applyLive).toHaveBeenCalledWith(payload, undefined);
     expect(mocks.applyIterm2Palette).not.toHaveBeenCalled();
   });
 });

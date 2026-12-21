@@ -93,4 +93,42 @@ describe("Extension source options", () => {
     expect(imported.ui.background).toBe(item.palette?.bg);
     expect(imported.typography.terminalFontSize).toBe(21);
   });
+
+  it("matches installed themes across NFC and NFD Korean forms without Hangul Jamo false positives", () => {
+    const installed = [
+      {
+        id: "local.nfc::여름",
+        label: "여름 다크".normalize("NFC"),
+        extensionId: "local.nfc",
+        uiTheme: "vs-dark",
+      },
+      {
+        id: "local.nfd::여름",
+        label: "여름 라이트".normalize("NFD"),
+        extensionId: "local.nfd",
+        uiTheme: "vs",
+      },
+      {
+        id: "local.other::역",
+        label: "역전 테마".normalize("NFC"),
+        extensionId: "local.other",
+        uiTheme: "vs-dark",
+      },
+    ];
+    expect(
+      pickerItems("installed", installed, undefined, "Sample", "여름".normalize("NFD")).ordered.map(
+        (item) => item.id,
+      ),
+    ).toEqual(["local.nfc::여름", "local.nfd::여름"]);
+    expect(
+      pickerItems("installed", installed, undefined, "Sample", "여름".normalize("NFC")).ordered.map(
+        (item) => item.id,
+      ),
+    ).toEqual(["local.nfc::여름", "local.nfd::여름"]);
+    expect(
+      pickerItems("installed", installed, undefined, "Sample", "여".normalize("NFC")).ordered.map(
+        (item) => item.id,
+      ),
+    ).toEqual(["local.nfc::여름", "local.nfd::여름"]);
+  });
 });

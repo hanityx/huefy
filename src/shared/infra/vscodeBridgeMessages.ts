@@ -178,6 +178,7 @@ export type BridgeResultMessage =
       requestId: string;
       ok: boolean;
       error?: string;
+      reverted?: boolean;
       revertedAt?: number;
     }
   | {
@@ -634,6 +635,7 @@ export const parseBridgeResultMessage = (data: unknown): BridgeResultMessage | n
       requestId: data.requestId,
       ok: data.ok,
       error,
+      ...(typeof data.reverted === "boolean" ? { reverted: data.reverted } : {}),
       ...(typeof data.revertedAt === "number" ? { revertedAt: data.revertedAt } : {}),
     };
   }

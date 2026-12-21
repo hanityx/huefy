@@ -275,10 +275,10 @@ test("host-reverted clears APPLIED timestamp to Unapplied, switches Live to Off,
   const fineTuneBtn = page.getByRole("button", { name: /^Fine-tune$/i });
   await expect(fineTuneBtn).toBeVisible();
   await fineTuneBtn.click();
-  const firstHexInput = page.locator('input[aria-label*="hex" i], input[value^="#"]').first();
-  await expect(firstHexInput).toBeVisible();
-  await firstHexInput.fill("#223344");
-  await firstHexInput.press("Enter");
+  const backgroundHex = page.getByRole("textbox", { name: "Background HEX value", exact: true });
+  await expect(backgroundHex).toBeVisible();
+  await backgroundHex.fill("#223344");
+  await backgroundHex.press("Enter");
 
   // Turn Live ON -> mock host acknowledges apply -> panel shows APPLIED HH:MM and LIVE On.
   const liveBtn = page.getByRole("button", { name: /^Live$/i });
@@ -307,8 +307,8 @@ test("host-reverted clears APPLIED timestamp to Unapplied, switches Live to Off,
   await expect(page.getByText(/^\d{2}:\d{2}$/)).toHaveCount(0);
 
   // Wait for the edited draft to reach the host before checking that Live stayed off.
-  await firstHexInput.fill("#334455");
-  await firstHexInput.press("Enter");
+  await backgroundHex.fill("#334455");
+  await backgroundHex.press("Enter");
   await expect
     .poll(
       async () =>

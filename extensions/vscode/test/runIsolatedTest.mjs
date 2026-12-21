@@ -73,6 +73,7 @@ async function main() {
         enabled: true,
         rules: {
           function: { foreground: "#7aa2f7", italic: true },
+          keyword: "#569cd6",
         },
       },
       "editor.fontFamily": "UserGlobalMono",
@@ -133,6 +134,7 @@ async function main() {
         },
       ],
     };
+    betweenSettings["editor.semanticTokenColorCustomizations"].rules.keyword.italic = true;
     await writeJson(userSettingsPath, betweenSettings);
 
     // Process 2: Recover host (journal + draft recovery + revert preserving external & workspace edits)

@@ -1,3 +1,4 @@
+import { buildWorkbenchColorCustomizations } from "@/shared/infra/vscodePayload";
 import { normalizeHexStrict } from "@/shared/model/hexUtils";
 import { isFamousThemeId } from "@/shared/model/famousThemes";
 import { tokenKeys, type Theme } from "@/shared/model/models";
@@ -49,9 +50,6 @@ const makeMismatch = (
   activeHostThemeLabel: hostActive.label,
 });
 
-const hasEditedRoles = (state: StudioDraftState): boolean =>
-  state.editing.hasChangesFromSource || state.editing.sessionTouchedRoles.length > 0;
-
 /**
  * Pure decision boundary: compares the Studio editing base (`source`) against
  * the theme currently active in VS Code (`hostActiveTheme`) to determine
@@ -68,7 +66,7 @@ const resolveHostApplyPlan = (
 
   const { source } = state;
   const hostActive = resolveHostActiveIdentity(state);
-  const edited = hasEditedRoles(state);
+  const edited = state.editing.hasChangesFromSource;
 
   // Curated MIT starter palettes are never the host's native active theme.
   if (source.kind === "sample" || (source.id && isFamousThemeId(source.id))) {
@@ -209,8 +207,19 @@ export const createStudioHostApply = ({
       return { sent: false, reason: "live-disabled" };
     }
 
+    // The host clears queued live writes at the end of a revert. Replay the
+    // latest draft after its receipt instead of losing edits in that window.
+    if (live && hostApply.pendingKind === "revert") return { sent: false, reason: "reverting" };
     const plan = resolveHostApplyPlan(currentState, options);
     if (plan.kind === "no-changes") {
+      // The native base is already correct only if no preview is covering it.
+      if (
+        hostApply.hasHostAppliedState ||
+        hostApply.pendingKind === "live" ||
+        hostApply.pendingKind === "apply"
+      ) {
+        return revertHostTheme(live);
+      }
       return { sent: false, reason: "no-changes" };
     }
     if (plan.kind === "host-mismatch") {
@@ -228,11 +237,21 @@ export const createStudioHostApply = ({
       return { sent: false, reason: "host-theme-mismatch" };
     }
 
-    const rolesToInclude =
-      plan.kind === "full-preview" ? ALL_FINE_TUNE_ROLES : editing.sessionTouchedRoles;
+    const rolesToInclude = plan.kind === "full-preview" ? ALL_FINE_TUNE_ROLES : undefined;
 
     const patch = buildFineTuneSettingsPatch(source.theme, editing.theme, rolesToInclude);
 
+    if (plan.kind === "full-preview" && patch["workbench.colorCustomizations"]) {
+      const colors = buildWorkbenchColorCustomizations(editing.theme);
+      for (const [key, color] of Object.entries(colors)) {
+        if (
+          key.startsWith("editorBracketHighlight.") ||
+          key === "editor.inactiveSelectionBackground"
+        ) {
+          patch["workbench.colorCustomizations"][key] = color;
+        }
+      }
+    }
     if (!hasFineTunePatchEntries(patch)) {
       return { sent: false, reason: "no-changes" };
     }
@@ -365,6 +384,7 @@ export const createStudioHostApply = ({
         status: "error",
         pendingRequestId: null,
         pendingKind: null,
+        liveEnabled: false,
         lastError: message.error ?? "VS Code revert failed",
       });
       return;
@@ -382,6 +402,7 @@ export const createStudioHostApply = ({
       lastError: null,
       mismatch: null,
     });
+    if (getState().hostApply.liveEnabled) dispatchApply(true);
   };
 
   const setLiveEnabled = (enabled: boolean) => {
@@ -395,7 +416,7 @@ export const createStudioHostApply = ({
     }
   };
 
-  const revertHostTheme = (): { sent: boolean; requestId?: string } => {
+  const revertHostTheme = (keepLive = false): { sent: boolean; requestId?: string } => {
     if (isDisposed()) return { sent: false };
     unresolvedRevert = true;
     transport.postClearLiveApplyQueue();
@@ -428,7 +449,7 @@ export const createStudioHostApply = ({
     }
 
     updateHostApply({
-      liveEnabled: false,
+      liveEnabled: keepLive,
       status: "pending",
       pendingRequestId: requestId,
       pendingKind: "revert",

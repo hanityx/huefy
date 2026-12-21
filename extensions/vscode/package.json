@@ -2,7 +2,7 @@
   "name": "huefy",
   "displayName": "Huefy",
   "description": "%ext.description%",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "huefy",
   "license": "MIT",
   "icon": "icon.png",
@@ -46,17 +46,11 @@
     "onUri",
     "onCommand:huefy.openPanel",
     "onCommand:huefy.openFocusPanel",
-    "onCommand:huefy.revertAppliedTheme"
+    "onCommand:huefy.revertAppliedTheme",
+    "onWebviewPanel:huefy.panel"
   ],
   "main": "./out/extension.js",
   "contributes": {
-    "themes": [
-      {
-        "label": "Huefy",
-        "uiTheme": "vs-dark",
-        "path": "./themes/huefy-active-color-theme.json"
-      }
-    ],
     "commands": [
       {
         "command": "huefy.openPanel",
@@ -78,19 +72,6 @@
           "type": "boolean",
           "default": false,
           "description": "%config.iterm%"
-        },
-        "huefy.applyMode": {
-          "type": "string",
-          "enum": [
-            "overlay",
-            "slot"
-          ],
-          "enumDescriptions": [
-            "%config.overlay%",
-            "%config.slot%"
-          ],
-          "default": "overlay",
-          "description": "%config.mode%"
         }
       }
     }

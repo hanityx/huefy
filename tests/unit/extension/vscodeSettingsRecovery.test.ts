@@ -1,3 +1,4 @@
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type {
   AppliedState,
@@ -71,6 +72,7 @@ const createMemoryHarness = (initialSettings: Record<string, unknown> = {}) => {
 
   return {
     settings,
+    restart: () => createSettingsTransactionManager({ settingsStore, journalStore }),
     writeLog,
     manager,
     getJournal: () => (journal ? deepClone(journal) : null),
@@ -293,6 +295,173 @@ describe("VS Code settings transaction recovery", () => {
     expect(order).toEqual(["start-1", "end-1", "start-2", "end-2"]);
   });
 
+  it.each([false, true])("restores Live → Apply edits (manual color: %s)", async (manual) => {
+    const key = "editor.semanticTokenColorCustomizations";
+    const original = {
+      rules: { keyword: "#569cd6", comment: { foreground: "#777777", italic: true } },
+    };
+    const harness = createMemoryHarness({ [key]: original });
+    const patch = (foreground: string) => ({
+      ...EMPTY_PAYLOAD,
+      [key]: { enabled: true, rules: { keyword: { foreground }, comment: { foreground } } },
+    });
+    await harness.manager.applyLive(patch("#cc5500"));
+    await harness.manager.applyLive(patch("#009966"));
+    await harness.manager.applyOverlay(patch("#8833ee"), { colorsOnly: true });
+    harness.manager.reloadJournal();
+    const current = harness.settings.get(key) as typeof original;
+    expect(current.rules.keyword).toEqual({ foreground: "#8833ee" });
+    current.rules.comment.italic = false; // a user edit that Huefy must leave alone
+    if (manual) Object.assign(current.rules.keyword, { foreground: "#cc5500", italic: true });
+    // VS Code refuses configuration writes while the user's settings buffer is dirty.
+    harness.setOnSettingUpdate(() => {
+      throw new Error("unsaved changes");
+    });
+    await expect(harness.manager.revert()).rejects.toThrow("unsaved changes");
+    expect(harness.getJournal()).not.toBeNull();
+    harness.setOnSettingUpdate(null);
+    harness.manager.reloadJournal();
+    await harness.manager.revert();
+    expect(harness.settings.get(key)).toEqual({
+      rules: {
+        keyword: manual ? { foreground: "#cc5500", italic: true } : original.rules.keyword,
+        comment: { ...original.rules.comment, italic: false },
+      },
+    });
+    expect(harness.getJournal()).toBeNull();
+  });
+
+  it("keeps a manual semantic color across reapplying the old color and a new one", async () => {
+    const key = "editor.semanticTokenColorCustomizations";
+    const harness = createMemoryHarness({ [key]: { rules: { keyword: "#569cd6" } } });
+    const rules = (foreground: string) => ({ rules: { keyword: { foreground } } });
+    const apply = (color: string) =>
+      harness.manager.applyLive({ ...EMPTY_PAYLOAD, [key]: rules(color) });
+    await apply("#cc5500");
+    harness.settings.set(key, rules("#abcdef"));
+    await apply("#cc5500");
+    await apply("#8833ee");
+    await harness.restart().revert();
+    expect(harness.settings.get(key)).toEqual(rules("#abcdef"));
+  });
+
+  it("restores a manual shorthand that replaced an earlier object rule", async () => {
+    const key = "editor.semanticTokenColorCustomizations";
+    const harness = createMemoryHarness();
+    const apply = (foreground: string) =>
+      harness.manager.applyLive({
+        ...EMPTY_PAYLOAD,
+        [key]: { rules: { keyword: { foreground } } },
+      });
+    await apply("#aaaaaa");
+    const manual = { rules: { keyword: "#222222" } };
+    harness.settings.set(key, manual);
+    await apply("#bbbbbb");
+    await apply("#cccccc");
+    await harness.restart().revert();
+    expect(harness.settings.get(key)).toEqual(manual);
+  });
+
+  it("undo restores only our foreground across equivalent rule formats and user edits", async () => {
+    const key = "editor.semanticTokenColorCustomizations";
+    const actions = fc.array(fc.constantFrom("live", "apply"), { minLength: 1, maxLength: 5 });
+    await fc.assert(
+      fc.asyncProperty(
+        actions,
+        fc.boolean(),
+        fc.constantFrom("italic", "bold", "underline"),
+        async (steps, interrupted, style) => {
+          const original = "#569cd6";
+          for (const keyword of [original, { foreground: original }]) {
+            for (const replaceColor of [false, true]) {
+              const harness = createMemoryHarness({ [key]: { rules: { keyword } } });
+              if (interrupted) {
+                // Only the prepared journal survives a crash after the settings write.
+                harness.setFailJournalWrite((state) =>
+                  state?.semanticEntries?.some(
+                    (entry) => entry.pendingAppliedValue !== undefined,
+                  ) || !state
+                    ? null
+                    : new Error("lost final journal write"),
+                );
+              }
+              for (const step of steps) {
+                const foreground = step === "live" ? "#009966" : "#cc5500";
+                const patch = { ...EMPTY_PAYLOAD, [key]: { rules: { keyword: { foreground } } } };
+                if (step === "live") await harness.manager.applyLive(patch);
+                else await harness.manager.applyOverlay(patch, { colorsOnly: true });
+                expect(harness.settings.get(key)).toEqual(patch[key]);
+              }
+              const current = harness.settings.get(key) as {
+                rules: { keyword: Record<string, unknown> };
+              };
+              current.rules.keyword[style] = true;
+              if (replaceColor) current.rules.keyword.foreground = "#abcdef";
+              harness.manager.reloadJournal();
+              await harness.manager.revert();
+              expect(harness.settings.get(key)).toEqual({
+                rules: {
+                  keyword: { foreground: replaceColor ? "#abcdef" : original, [style]: true },
+                },
+              });
+              expect(harness.getJournal()).toBeNull();
+            }
+          }
+        },
+      ),
+      {
+        examples: [
+          [["apply"], false, "italic"],
+          [["live", "apply"], true, "bold"],
+        ],
+      },
+    );
+  });
+
+  it("replaces a full preview with only the new active-theme edits, leaving external colors intact", async () => {
+    const workbench = "workbench.colorCustomizations";
+    const tokens = "editor.tokenColorCustomizations";
+    const userRule = { scope: "comment", settings: { fontStyle: "italic" } };
+    const harness = createMemoryHarness({
+      [workbench]: { "editor.background": "#111222" },
+      [tokens]: { textMateRules: [userRule] },
+    });
+    await harness.manager.applyOverlay(
+      {
+        ...EMPTY_PAYLOAD,
+        [workbench]: { "editor.background": "#333444", "editor.foreground": "#eeeeee" },
+        [tokens]: { textMateRules: [{ scope: "keyword", settings: { foreground: "#ddeeff" } }] },
+      },
+      { colorsOnly: true },
+    );
+    const external = harness.settings.get(workbench) as Record<string, string>;
+    external["editor.foreground"] = "#123456";
+    const edit = { ...EMPTY_PAYLOAD, [workbench]: { "editor.selectionBackground": "#112233" } };
+    await harness.manager.applyLive(edit, { replaceColors: true });
+    const baseline = { "editor.background": "#111222", "editor.foreground": "#123456" };
+    expect(harness.settings.get(workbench)).toEqual({ ...baseline, ...edit[workbench] });
+    expect(harness.settings.get(tokens)).toEqual({ textMateRules: [userRule] });
+    const writes = harness.writeLog.length;
+    await harness.manager.applyOverlay(edit, { colorsOnly: true, replaceColors: true });
+    expect(harness.writeLog).toHaveLength(writes);
+    await harness.manager.revert();
+    expect(harness.settings.get(workbench)).toEqual(baseline);
+  });
+
+  it("does not claim to have reverted a color already replaced outside Studio", async () => {
+    const key = "workbench.colorCustomizations";
+    const harness = createMemoryHarness();
+    await harness.manager.applyLive({
+      ...EMPTY_PAYLOAD,
+      [key]: { "editor.background": "#222233" },
+    });
+    const replacement = { "editor.background": "#554433" };
+    harness.settings.set(key, replacement);
+    expect(await harness.manager.revert()).toEqual({ reverted: false });
+    expect(harness.settings.get(key)).toEqual(replacement);
+    expect(harness.getJournal()).toBeNull();
+  });
+
   it("updates persisted journal on every later live key addition so restart recovery restores all keys", async () => {
     const harness = createMemoryHarness({
       "workbench.colorCustomizations": { "editor.background": "#111111" },
@@ -340,5 +509,181 @@ describe("VS Code settings transaction recovery", () => {
     expect(harness.settings.get("workbench.colorCustomizations")).toEqual({
       "editor.background": "#111111",
     });
+  });
+
+  it("removes only the staged TextMate rule when a failed token-only apply is later saved and retried", async () => {
+    const key = "editor.tokenColorCustomizations";
+    const original = { textMateRules: [{ scope: "comment", settings: { fontStyle: "italic" } }] };
+    const harness = createMemoryHarness({ [key]: original });
+    const payload = {
+      ...EMPTY_PAYLOAD,
+      [key]: {
+        textMateRules: [
+          { scope: ["keyword", "keyword.control"], settings: { foreground: "#69ce8c" } },
+        ],
+      },
+    };
+    let staged: unknown;
+    harness.setOnSettingUpdate((root, value) => {
+      if (staged) throw new Error("unsaved changes");
+      expect(root).toBe(key);
+      staged = value;
+      throw new Error("EACCES");
+    });
+    const apply = () =>
+      harness.manager.applyOverlay(payload, { colorsOnly: true, replaceColors: true });
+    await expect(apply()).rejects.toThrow("EACCES");
+    await expect(apply()).rejects.toThrow("unsaved changes");
+    harness.settings.set(key, staged);
+    harness.setOnSettingUpdate(null);
+    await apply();
+    expect(harness.settings.get(key)).toEqual(staged);
+    await harness.restart().revert();
+    expect(harness.settings.get(key)).toEqual(original);
+  });
+
+  it.each(["save", "discard", "discard and retry", "discard first"])(
+    "keeps the user's rule on %s",
+    async (decision) => {
+      const key = "editor.tokenColorCustomizations";
+      const rules = (foreground: string) => ({
+        textMateRules: [{ scope: ["keyword"], settings: { foreground } }],
+      });
+      const original = rules(decision === "save" ? "#111111" : "#222222");
+      const harness = createMemoryHarness({ [key]: original });
+      const apply = (color: string) =>
+        harness.manager.applyLive({ ...EMPTY_PAYLOAD, [key]: rules(color) });
+      if (decision !== "discard first") await apply("#111111");
+      let staged: unknown;
+      harness.setOnSettingUpdate((_root, value) => {
+        staged = value;
+        throw new Error("EACCES");
+      });
+      await expect(apply("#222222")).rejects.toThrow("EACCES");
+      if (decision === "save") harness.settings.set(key, staged);
+      harness.setOnSettingUpdate(null);
+      if (decision === "discard and retry") await apply("#333333");
+      await harness.restart().revert();
+      expect(harness.settings.get(key)).toEqual(original);
+    },
+  );
+
+  it("recovers Pack chrome when a narrower settings write is discarded", async () => {
+    const key = "workbench.colorCustomizations";
+    const original = { "editor.background": "#111111", "sideBar.background": "#222222" };
+    const harness = createMemoryHarness({ [key]: original });
+    await harness.manager.applyLive({
+      ...EMPTY_PAYLOAD,
+      [key]: { "editor.background": "#aaaaaa", "sideBar.background": "#bbbbbb" },
+    });
+    harness.setOnSettingUpdate(() => {
+      throw new Error("EACCES");
+    });
+    await expect(
+      harness.manager.applyOverlay(
+        { ...EMPTY_PAYLOAD, [key]: { "editor.background": "#cccccc" } },
+        { colorsOnly: true },
+      ),
+    ).rejects.toThrow("EACCES");
+    harness.setOnSettingUpdate(null);
+    await harness.restart().revert();
+    expect(harness.settings.get(key)).toEqual(original);
+  });
+
+  it("restores the last user colors after dirty settings, retries, manual edits and restarts", async () => {
+    const action = fc.constantFrom(
+      "deny",
+      "same",
+      "save",
+      "discard",
+      "apply",
+      "live",
+      "manual",
+      "restart",
+      "revert",
+    );
+    await fc.assert(
+      fc.asyncProperty(fc.array(action, { minLength: 2, maxLength: 24 }), async (actions) => {
+        const key = "workbench.colorCustomizations";
+        const original = { "editor.background": "#202936", focusBorder: "#339f85" };
+        const harness = createMemoryHarness({ [key]: original });
+        let manager = harness.manager;
+        let staged: Record<string, string> | undefined;
+        let expected = original;
+        let saved = original;
+        let deny = false;
+        harness.setOnSettingUpdate((root, value) => {
+          expect(root).toBe(key);
+          if (staged) throw new Error("unsaved changes");
+          if (deny) {
+            staged = value as Record<string, string>;
+            throw new Error("EACCES");
+          }
+        });
+
+        for (const step of actions) {
+          if (step === "restart") manager = harness.restart();
+          if (step === "same" && staged) {
+            const disk = harness.settings.get(key) as Record<string, string>;
+            await manager.applyLive({ ...EMPTY_PAYLOAD, [key]: disk });
+          }
+          if (step === "save" && staged) {
+            harness.settings.set(key, staged);
+            saved = expected;
+            staged = undefined;
+          }
+          if (step === "discard") {
+            staged = undefined;
+            expected = saved;
+          }
+          if (step === "manual") {
+            const edit = { "editor.background": "#abcdef", "sideBar.background": "#445566" };
+            expected = { ...expected, ...edit };
+            if (staged) Object.assign(staged, edit);
+            else {
+              Object.assign(harness.settings.get(key) as object, edit);
+              saved = expected;
+            }
+          }
+          if (step === "revert" && !staged) {
+            await manager.revert();
+            expect(harness.settings.get(key)).toEqual(expected);
+          }
+          if (step === "deny" || step === "apply" || step === "live") {
+            deny = step === "deny";
+            const payload = {
+              ...EMPTY_PAYLOAD,
+              [key]:
+                step === "live"
+                  ? { "editor.background": "#334455" }
+                  : { "editor.background": "#121418", "editor.foreground": "#e6edf3" },
+            };
+            try {
+              if (step === "live") await manager.applyLive(payload, { replaceColors: true });
+              else await manager.applyOverlay(payload, { colorsOnly: true, replaceColors: true });
+            } catch (error) {
+              expect(String(error)).toMatch(/EACCES|unsaved changes/);
+            } finally {
+              deny = false;
+            }
+          }
+        }
+        if (staged) harness.settings.set(key, staged);
+        staged = undefined;
+        await harness.restart().revert();
+        expect(harness.settings.get(key)).toEqual(expected);
+        expect(harness.getJournal()).toBeNull();
+      }),
+      {
+        numRuns: 400,
+        examples: [
+          [["deny", "same", "save", "restart", "revert"]],
+          [["apply", "manual", "deny", "same"]],
+          [["deny", "apply", "save", "restart", "apply", "revert"]],
+          [["deny", "live", "manual", "save", "revert"]],
+          [["deny", "discard", "apply", "manual", "live", "revert"]],
+        ],
+      },
+    );
   });
 });

@@ -66,6 +66,8 @@ const parseSamples = () =>
 
 let samples: ReturnType<typeof parseSamples> | undefined;
 
+const normalizeInstalledSearch = (value: string) => value.normalize("NFC").toLowerCase();
+
 export function pickerItems(
   tab: PickerTab,
   installed: readonly InstalledThemeEntry[],
@@ -74,8 +76,8 @@ export function pickerItems(
   query: string,
   locale: Locale = "en",
 ) {
-  const search = query.trim().toLowerCase();
-  const matches = (value: string) => value.toLowerCase().includes(search);
+  const search = normalizeInstalledSearch(query.trim());
+  const matches = (value: string) => normalizeInstalledSearch(value).includes(search);
   const dark: PickerItemModel[] = [];
   const light: PickerItemModel[] = [];
   const add = (item: PickerItemModel) => (item.kind === "dark" ? dark : light).push(item);

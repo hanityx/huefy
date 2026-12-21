@@ -1,6 +1,13 @@
 # Changelog
 
-## 0.1.0 · Unreleased
+## 0.1.1
+
+- Revert restores your VS Code colors without discarding the Studio draft. Use Reset draft to discard edits.
+- Fixed recovery after an extension host restart or a failed settings save. Studio now reports conflicting workspace and theme-specific colors.
+- Fixed missing colors in light themes, contrast feedback, and locked colors changing during palette adjustments.
+- Improved access to controls in small panels and fixed duplicate pin names.
+
+## 0.1.0
 
 - Live Studio opens beside your code once after installation. It keeps your tabs, terminal, and keyboard focus in place.
 - Start with an installed theme or one of 30 starter palettes. Try 12 themes in **Packs**.

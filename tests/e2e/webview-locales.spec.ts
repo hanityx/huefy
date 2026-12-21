@@ -63,8 +63,13 @@ for (const [hostLanguage, locale, studio, packs, draft, heading, apply] of examp
     await expect(picker).toBeHidden();
     await shell.getByRole("navigation").getByRole("button", { name: packs, exact: true }).click();
     await expect(shell.getByRole("heading", { name: heading, exact: true })).toBeVisible();
-    await expect(shell.getByRole("button", { name: apply, exact: true }).first()).toBeVisible();
     const gallery = shell.locator('[data-route="extension-explore"]');
+    const firstPack = gallery.getByRole("article").first();
+    const firstPackName = await firstPack.locator("strong").innerText();
+    const firstApply = firstPack.getByRole("button");
+    await expect(firstApply).toBeVisible();
+    await expect(firstApply).toHaveText(apply);
+    await expect(firstApply).toHaveAccessibleName(new RegExp(firstPackName));
     const count = await gallery.getByRole("article").count();
     await expect(gallery.getByRole("status")).toHaveText(
       packCount.replace("{count}", String(count)),
@@ -75,5 +80,11 @@ for (const [hostLanguage, locale, studio, packs, draft, heading, apply] of examp
     });
     await shell.getByRole("navigation").getByRole("button", { name: studio, exact: true }).click();
     await expect(shell.getByText(draft, { exact: true }).first()).toBeVisible();
+    if (locale === "pt-BR") {
+      await shell.getByRole("button", { name: "Ajuste fino", exact: true }).click();
+      await expect(
+        shell.getByRole("textbox", { name: "Valor HEX de Fundo", exact: true }),
+      ).toBeVisible();
+    }
   });
 }

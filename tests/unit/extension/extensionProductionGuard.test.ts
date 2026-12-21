@@ -39,10 +39,15 @@ const vscodeMocks = vi.hoisted(() => {
 
   return {
     registeredCommands,
+    tabGroups: {
+      all: [] as Array<{ tabs: unknown[] }>,
+      close: vi.fn(async () => true),
+      onDidChangeTabs: () => ({ dispose: vi.fn() }),
+    },
     postedWebviewMessages,
     createWebviewPanel,
     createFileSystemWatcher,
-    executeCommand: vi.fn(async () => undefined),
+    executeCommand: vi.fn<() => Promise<unknown>>(async () => undefined),
     registerUriHandler: vi.fn(() => ({ dispose: vi.fn() })),
     setStatusBarMessage: vi.fn(() => ({ dispose: vi.fn() })),
     showInformationMessage: vi.fn(async () => undefined),
@@ -57,6 +62,9 @@ const vscodeMocks = vi.hoisted(() => {
 });
 
 vi.mock("vscode", () => ({
+  TabInputWebview: class {
+    constructor(readonly viewType: string) {}
+  },
   ExtensionMode: {
     Production: 1,
     Development: 2,
@@ -97,6 +105,7 @@ vi.mock("vscode", () => ({
     executeCommand: vscodeMocks.executeCommand,
   },
   window: {
+    tabGroups: vscodeMocks.tabGroups,
     activeTextEditor: undefined,
     onDidChangeActiveTextEditor: vscodeMocks.onDidChangeActiveTextEditor,
     createWebviewPanel: vscodeMocks.createWebviewPanel,
@@ -158,6 +167,8 @@ describe("VS Code extension production QA guard", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vscodeMocks.registeredCommands.clear();
+    vscodeMocks.tabGroups.all = [];
+    vscodeMocks.tabGroups.close.mockClear();
     vscodeMocks.postedWebviewMessages.length = 0;
     vscodeMocks.createWebviewPanel.mockClear();
     vscodeMocks.onDidChangeActiveTextEditor.mockClear();
@@ -227,6 +238,34 @@ describe("VS Code extension production QA guard", () => {
     activate(context);
     await vi.runAllTimersAsync();
     expect(vscodeMocks.createWebviewPanel).toHaveBeenCalledTimes(1);
+  });
+
+  it("reconnects the visible Studio even when a hidden detached tab appears first", async () => {
+    const tabs = [false, true].map((isActive, index) => {
+      const group = { viewColumn: index + 1, isActive, tabs: [] as unknown[] };
+      const tab = { isActive, group, input: new vscode.TabInputWebview("huefy.panel") };
+      group.tabs.push(tab);
+      return tab;
+    });
+    vscodeMocks.tabGroups.all = tabs.map((tab) => tab.group);
+    activate(makeExtensionContext(vscode.ExtensionMode.Production));
+    await vi.runAllTimersAsync();
+    expect(vscodeMocks.createWebviewPanel).toHaveBeenCalledExactlyOnceWith(
+      "huefy.panel",
+      "Huefy Live Apply",
+      { viewColumn: 2, preserveFocus: false },
+      expect.any(Object),
+    );
+    expect(vscodeMocks.tabGroups.close).toHaveBeenCalledWith(tabs, true);
+  });
+
+  it("does not mark Studio opened when the user cancels Focus", async () => {
+    const context = makeExtensionContext(vscode.ExtensionMode.Production);
+    activate(context);
+    vscodeMocks.executeCommand.mockResolvedValueOnce(false);
+    await vscodeMocks.registeredCommands.get("huefy.openFocusPanel")?.();
+    expect(vscodeMocks.createWebviewPanel).not.toHaveBeenCalled();
+    expect(context.globalState.update).not.toHaveBeenCalledWith("huefy.studioOpened", true);
   });
 
   it("lets an explicit panel command take precedence over first-run opening", async () => {

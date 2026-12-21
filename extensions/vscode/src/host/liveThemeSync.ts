@@ -1,4 +1,4 @@
-import { HUEFY_THEME_LABEL } from "../themeArtifacts/themeSlot";
+import { HUEFY_THEME_LABEL } from "../themeArtifacts/themeApply";
 
 export type WorkspaceThemeSyncControllerOptions = {
   postInstalledThemes: (syncSeq?: number, isStale?: () => boolean) => Promise<void>;

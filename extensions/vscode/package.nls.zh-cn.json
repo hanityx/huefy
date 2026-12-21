@@ -3,8 +3,5 @@
   "command.focus": "Huefy: 打开专注编辑面板",
   "command.studio": "Huefy: 打开实时工作室",
   "command.revert": "Huefy: 还原已应用的主题",
-  "config.iterm": "同时将终端配色应用到当前 iTerm2 会话。",
-  "config.mode": "选择 Huefy 应用主题配色的方式。",
-  "config.overlay": "在当前主题上叠加配色。",
-  "config.slot": "将配色应用到扩展内置的 Huefy 主题。"
+  "config.iterm": "同时将终端配色应用到当前 iTerm2 会话。"
 }

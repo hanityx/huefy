@@ -6,7 +6,9 @@ import type {
   SemanticBackupEntry,
   ThemePayload,
 } from "../protocol/stateGuards";
-import { HUEFY_THEME_LABEL } from "./themeSlot";
+
+// Only used to recover profiles that selected the retired theme slot.
+export const HUEFY_THEME_LABEL = "Huefy";
 
 export const BASE_COLOR_THEME = "Default Dark Modern";
 const JOURNAL_VERSION = 2;
@@ -46,12 +48,6 @@ type ThemeApplyPlan = {
   token: Record<string, unknown>;
   semantic: Record<string, unknown>;
   settings: ThemeSettingUpdate[];
-};
-
-type ThemeSlotPlan = {
-  appliedState: AppliedState;
-  shouldWriteColorTheme: boolean;
-  colorTheme: string;
 };
 
 type ThemeRevertPlan = {
@@ -142,8 +138,9 @@ const rememberOriginalAndApplied = (
   key: string,
   nextValue: unknown,
 ) => {
-  if (!hasOwn(backupMap, key)) {
-    const existed = hasOwn(current, key) && current[key] !== undefined;
+  const existed = hasOwn(current, key) && current[key] !== undefined;
+  // A manual edit between two previews is the new value to restore.
+  if (!hasOwn(backupMap, key) || !shouldRestoreKey(existed, current[key], backupMap[key])) {
     backupMap[key] = {
       existed,
       ...(existed ? { value: deepClone(current[key]) } : {}),
@@ -214,6 +211,19 @@ const addContainerIfMissing = (containers: string[][], targetPath: string[]) => 
   containers.push([...targetPath]);
 };
 
+// A shorthand rule is backed up as one value. Once expanded, we only own its color.
+const matchesExpandedForeground = (
+  entry: SemanticBackupEntry,
+  current: unknown,
+  applied: unknown,
+) =>
+  entry.path.at(-2) === "rules" &&
+  typeof entry.value === "string" &&
+  isPlainObject(current) &&
+  isPlainObject(applied) &&
+  typeof applied.foreground === "string" &&
+  current.foreground === applied.foreground;
+
 const mergeSemanticRecursive = ({
   currentObj,
   incomingObj,
@@ -237,6 +247,27 @@ const mergeSemanticRecursive = ({
     const currentVal = result[key];
 
     if (isPlainObject(incomingVal) && (!currentExists || isPlainObject(currentVal))) {
+      // A shorthand color expands into an object. Keep one owner for its foreground;
+      // older journals may already have a more recent backup on the child.
+      if (entryPath.at(-2) === "rules" && typeof incomingVal.foreground === "string") {
+        const rule = nestedEntries.find((entry) => pathsEqual(entry.path, entryPath));
+        if (rule && typeof rule.value === "string") {
+          const child = nestedEntries.find((entry) =>
+            pathsEqual(entry.path, [...entryPath, "foreground"]),
+          );
+          const owned = child
+            ? isPlainObject(currentVal) &&
+              shouldRestoreKey(hasOwn(currentVal, "foreground"), currentVal.foreground, child)
+            : matchesExpandedForeground(rule, currentVal, rule.appliedValue);
+          if (!owned) {
+            nestedEntries.splice(nestedEntries.indexOf(rule), 1);
+          } else if (!child && Object.keys(incomingVal).length === 1) {
+            rule.appliedValue = deepClone(incomingVal);
+            result[key] = { ...(currentVal as Record<string, unknown>), ...incomingVal };
+            continue;
+          }
+        }
+      }
       if (!currentExists) {
         addContainerIfMissing(createdContainers, entryPath);
       }
@@ -255,8 +286,24 @@ const mergeSemanticRecursive = ({
     if (entryPath.length === 1) {
       rememberOriginalAndApplied(topLevelBackups, currentObj, key, incomingVal);
     } else {
+      // A user replaced the object with a shorthand. Its old children no longer exist.
+      if (typeof currentVal === "string" && entryPath.at(-2) === "rules") {
+        for (let i = nestedEntries.length - 1; i >= 0; i--) {
+          const path = nestedEntries[i].path;
+          if (path.length > entryPath.length && entryPath.every((part, j) => path[j] === part))
+            nestedEntries.splice(i, 1);
+        }
+      }
       const existingEntry = nestedEntries.find((entry) => pathsEqual(entry.path, entryPath));
       if (existingEntry) {
+        if (
+          !shouldRestoreKey(currentExists, currentVal, existingEntry) &&
+          !matchesExpandedForeground(existingEntry, currentVal, existingEntry.appliedValue)
+        ) {
+          existingEntry.existed = currentExists;
+          if (currentExists) existingEntry.value = deepClone(currentVal);
+          else delete existingEntry.value;
+        }
         existingEntry.appliedValue = deepClone(incomingVal);
         delete existingEntry.pendingAppliedValue;
       } else {
@@ -517,42 +564,6 @@ export const buildLiveApplyPlan = ({
     includeSettings: false,
   });
 
-export const buildSlotApplyPlan = ({
-  appliedState,
-  currentColorThemeExisted,
-  currentColorTheme,
-}: {
-  appliedState: AppliedState | null;
-  currentColorThemeExisted: boolean;
-  currentColorTheme?: unknown;
-}): ThemeSlotPlan => {
-  const nextAppliedState = cloneAppliedState(appliedState);
-  nextAppliedState.version = JOURNAL_VERSION;
-  delete nextAppliedState.pendingOwnedTextMateRules;
-
-  if (!nextAppliedState.colorTheme) {
-    nextAppliedState.colorTheme = {
-      existed: currentColorThemeExisted,
-      ...(currentColorThemeExisted ? { value: currentColorTheme } : {}),
-      appliedValue: HUEFY_THEME_LABEL,
-    };
-  } else {
-    nextAppliedState.colorTheme = {
-      existed: nextAppliedState.colorTheme.existed,
-      ...(hasOwn(nextAppliedState.colorTheme, "value")
-        ? { value: deepClone(nextAppliedState.colorTheme.value) }
-        : {}),
-      appliedValue: HUEFY_THEME_LABEL,
-    };
-  }
-
-  return {
-    appliedState: nextAppliedState,
-    shouldWriteColorTheme: !currentColorThemeExisted || currentColorTheme !== HUEFY_THEME_LABEL,
-    colorTheme: HUEFY_THEME_LABEL,
-  };
-};
-
 const readNestedSemanticValue = (
   root: Record<string, unknown>,
   entryPath: string[],
@@ -597,6 +608,28 @@ const reconcileBackupEntry = (
   return null;
 };
 
+// Apply appends one rule per scope and replaces it in place. After a failed
+// save, the last match is ours; a matching earlier rule can belong to the user.
+const resolveOwnedRules = (state: AppliedState, rules: unknown): OwnedTextMateRule[] => {
+  const committed = state.ownedTextMateRules ?? [];
+  if (!state.pendingOwnedTextMateRules?.length || !Array.isArray(rules)) return committed;
+  const owned = new Map(committed.map((rule) => [canonicalScopeSignature(rule.scope), rule]));
+  for (const { expectedCopies, ...pending } of state.pendingOwnedTextMateRules) {
+    if (expectedCopies && rules.filter((rule) => deepEqual(rule, pending)).length < expectedCopies)
+      continue;
+    const scope = canonicalScopeSignature(pending.scope);
+    const previous = owned.get(scope);
+    for (let i = rules.length - 1; i >= 0; i -= 1) {
+      if (previous && deepEqual(rules[i], previous)) break;
+      if (deepEqual(rules[i], pending)) {
+        owned.set(scope, pending);
+        break;
+      }
+    }
+  }
+  return [...owned.values()];
+};
+
 /**
  * Reconcile any unresolved in-flight `pendingAppliedValue` / `pendingOwnedTextMateRules`
  * against the actual current global settings BEFORE preparing a subsequent transaction,
@@ -624,25 +657,7 @@ export const reconcilePendingAppliedState = (
   }
 
   if (reconciled.pendingOwnedTextMateRules && reconciled.pendingOwnedTextMateRules.length > 0) {
-    const currentRules = Array.isArray(current.token.textMateRules)
-      ? current.token.textMateRules
-      : [];
-    const mergedOwned: OwnedTextMateRule[] = reconciled.ownedTextMateRules
-      ? deepClone(reconciled.ownedTextMateRules)
-      : [];
-    for (const pendingRule of reconciled.pendingOwnedTextMateRules) {
-      const landed = currentRules.some((candidate) => deepEqual(candidate, pendingRule));
-      if (!landed) continue;
-      const sig = canonicalScopeSignature(pendingRule.scope);
-      const existingIdx = mergedOwned.findIndex(
-        (existing) => canonicalScopeSignature(existing.scope) === sig,
-      );
-      if (existingIdx >= 0) {
-        mergedOwned[existingIdx] = deepClone(pendingRule);
-      } else {
-        mergedOwned.push(deepClone(pendingRule));
-      }
-    }
+    const mergedOwned = resolveOwnedRules(reconciled, current.token.textMateRules);
     if (mergedOwned.length > 0) {
       reconciled.ownedTextMateRules = mergedOwned;
     } else {
@@ -671,7 +686,11 @@ export const reconcilePendingAppliedState = (
         existed: entry.existed,
         ...(hasOwn(entry, "value") ? { value: deepClone(entry.value) } : {}),
       };
-      if (actual.existed && deepEqual(actual.value, entry.pendingAppliedValue)) {
+      if (
+        actual.existed &&
+        (deepEqual(actual.value, entry.pendingAppliedValue) ||
+          matchesExpandedForeground(entry, actual.value, entry.pendingAppliedValue))
+      ) {
         nextEntry.appliedValue = deepClone(entry.pendingAppliedValue);
         nextEntries.push(nextEntry);
       } else if (entry.appliedValue !== undefined) {
@@ -728,7 +747,9 @@ const prepareBackupMap = (
   prevMap: Record<string, KeyBackup> | undefined,
   nextMap: Record<string, KeyBackup>,
 ): Record<string, KeyBackup> => {
-  const out: Record<string, KeyBackup> = {};
+  // A narrower overlay may be dropping keys. Until that write commits, their
+  // old values can still be on disk and must remain recoverable.
+  const out: Record<string, KeyBackup> = deepClone(prevMap ?? {});
   for (const [key, nextBackup] of Object.entries(nextMap)) {
     const prevBackup = prevMap && hasOwn(prevMap, key) ? prevMap[key] : undefined;
     out[key] = prepareKeyBackup(prevBackup, nextBackup);
@@ -744,6 +765,7 @@ const prepareBackupMap = (
 export const buildPreparedJournalState = (
   previous: AppliedState | null,
   next: AppliedState,
+  plannedRules?: unknown,
 ): AppliedState => {
   const prepared: AppliedState = {
     version: next.version ?? JOURNAL_VERSION,
@@ -766,7 +788,13 @@ export const buildPreparedJournalState = (
   }
   if (next.ownedTextMateRules && next.ownedTextMateRules.length > 0) {
     if (!deepEqual(previous?.ownedTextMateRules, next.ownedTextMateRules)) {
-      prepared.pendingOwnedTextMateRules = deepClone(next.ownedTextMateRules);
+      // An identical user rule alone isn't proof that our pending write landed.
+      prepared.pendingOwnedTextMateRules = next.ownedTextMateRules.map((rule) => {
+        const count = Array.isArray(plannedRules)
+          ? plannedRules.filter((planned) => deepEqual(planned, rule)).length
+          : 0;
+        return count > 1 ? { ...deepClone(rule), expectedCopies: count } : deepClone(rule);
+      });
     } else if (!prepared.ownedTextMateRules) {
       prepared.ownedTextMateRules = deepClone(next.ownedTextMateRules);
     }
@@ -821,6 +849,13 @@ const revertSemanticEntry = (root: Record<string, unknown>, entry: SemanticBacku
     const matchesPending =
       hasPending && currentExists && deepEqual(currentValue, entry.pendingAppliedValue);
     if (!matchesCommitted && !matchesPending) {
+      if (
+        isPlainObject(currentValue) &&
+        (matchesExpandedForeground(entry, currentValue, entry.appliedValue) ||
+          matchesExpandedForeground(entry, currentValue, entry.pendingAppliedValue))
+      ) {
+        currentValue.foreground = entry.value;
+      }
       return;
     }
   }
@@ -875,15 +910,7 @@ export const buildRevertPlan = ({
   }
 
   const token = deepClone(current.token);
-  const ownedRulesToRemove: OwnedTextMateRule[] = [];
-  for (const rule of [
-    ...(appliedState.ownedTextMateRules ?? []),
-    ...(appliedState.pendingOwnedTextMateRules ?? []),
-  ]) {
-    if (!ownedRulesToRemove.some((existing) => deepEqual(existing, rule))) {
-      ownedRulesToRemove.push(rule);
-    }
-  }
+  const ownedRulesToRemove = resolveOwnedRules(appliedState, token.textMateRules);
   const hasOwnedTextMateRules = ownedRulesToRemove.length > 0;
 
   for (const [key, backup] of Object.entries(appliedState.token)) {
@@ -918,7 +945,21 @@ export const buildRevertPlan = ({
   }
 
   const semantic = deepClone(current.semantic);
-  for (const entry of appliedState.semanticEntries ?? []) {
+  // Older Live journals can back up a shorthand rule and then its foreground.
+  // Unwind the child first so the parent can still match its applied value.
+  const entries = [...(appliedState.semanticEntries ?? [])].sort(
+    (a, b) => b.path.length - a.path.length,
+  );
+  for (const entry of entries) {
+    // A 0.1.0 parent can still match a color the user manually restored after
+    // the last child write. Compare that child against the untouched snapshot.
+    if (typeof entry.value === "string" && entry.path.at(-2) === "rules") {
+      const child = entries.find((item) => pathsEqual(item.path, [...entry.path, "foreground"]));
+      if (child?.appliedValue !== undefined) {
+        const actual = readNestedSemanticValue(current.semantic, child.path);
+        if (!shouldRestoreKey(actual.existed, actual.value, child)) continue;
+      }
+    }
     revertSemanticEntry(semantic, entry);
   }
   const sortedContainers = [...(appliedState.semanticContainers ?? [])].sort(

@@ -916,7 +916,7 @@
   width: 32px;
   margin-right: var(--cb-space-3-5);
   text-align: right;
-  color: var(--huefy-syntax-comment);
+  color: var(--huefy-preview-metadata);
   user-select: none;
 }
 
@@ -1023,7 +1023,13 @@
 
 .dockSheet {
   width: min(1040px, 100%);
-  max-height: min(var(--cb-sheet-max-h), calc(100vh - var(--rail-offset) - 54px));
+  --room-above-rail: calc(100vh - var(--rail-offset) - 54px);
+  /* Keep the sheet scrollable even when a short pane can't fit both controls. */
+  max-height: min(
+    var(--cb-sheet-max-h),
+    var(--room-above-rail),
+    max(144px, calc(var(--room-above-rail) - var(--toolbar-bottom, 0px)))
+  );
   display: flex;
   flex-direction: column;
   border-radius: var(--cb-radius-sheet);
@@ -1938,6 +1944,16 @@
   }
 }
 
+@media (max-width: 1180px), (max-height: 300px) {
+  .studio:not(.studioComposerFloating) .dockMount :global([class*="composer-meta-kicker"]) {
+    display: none;
+  }
+
+  .studio:not(.studioComposerFloating) .dockMount :global([class*="composer-role-picker"]) {
+    display: grid;
+  }
+}
+
 /* Expanded right-side vertical panel in wide Focus Panel (matches Web Studio) */
 .studio.studioComposerFloating .stageArea {
   display: grid;
@@ -2017,12 +2033,6 @@
   grid-row: 1;
   width: auto;
   min-width: 0;
-}
-
-.studio.studioComposerFloating .dockMount :global([class*="color-composer-reset"]) {
-  grid-column: 3;
-  grid-row: 1;
-  justify-self: end;
 }
 
 .studio.studioComposerFloating .dockMount :global([class*="hue-orb-seat"]) {
@@ -2319,6 +2329,10 @@
 }
 
 @media (max-width: 340px) {
+  .toolbar {
+    padding: var(--cb-space-2);
+  }
+
   .toolbar,
   .toolbarRight {
     gap: var(--cb-space-1);
@@ -2385,6 +2399,14 @@
     --cb-orb-size-mobile: 60px;
   }
 
+  .dockMount :global([class*="composer-original"]) {
+    min-height: 0;
+  }
+
+  .dockMount :global([class*="composer-meta-oklch"]) {
+    display: none;
+  }
+
   .dockTools {
     --rail-offset: 144px;
   }
@@ -2399,5 +2421,152 @@
   .pickerPanel {
     top: var(--cb-space-2);
     max-height: calc(100vh - 16px);
+  }
+}
+
+@media (max-height: 300px) {
+  .stageArea {
+    flex: 1 0 auto;
+  }
+  .workspace {
+    flex: 1 1 0;
+    margin: var(--cb-space-0);
+  }
+  .editorShell {
+    padding-bottom: var(--cb-space-0);
+    border-width: 0;
+  }
+  .dockMount {
+    flex: 0 0 auto;
+    padding: var(--cb-space-0) var(--cb-space-2);
+  }
+  .studio:not(.studioComposerFloating)
+    .dockMount
+    > :global([class*="color-composer"]:not([class*="color-composer-toast"])) {
+    position: static;
+    inset: auto;
+    transform: none;
+    width: 100%;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--cb-space-1-5);
+    padding: var(--cb-space-half) var(--cb-space-1-5);
+  }
+  .studio:not(.studioComposerFloating) .dockMount :global([class*="color-composer-head"]),
+  .studio:not(.studioComposerFloating) .dockMount :global([class*="composer-seed-deck"]),
+  .studio:not(.studioComposerFloating) .dockMount :global([class*="composer-roles-group"]),
+  .studio:not(.studioComposerFloating) .dockMount :global([class*="composer-tokens"]),
+  .studio:not(.studioComposerFloating) .dockMount :global([class*="composer-original"]),
+  .studio:not(.studioComposerFloating) .dockMount :global([class*="composer-meta-oklch"]),
+  .studio:not(.studioComposerFloating) .dockMount :global([class*="composer-meta-wcag"]) {
+    display: none;
+  }
+  .studio:not(.studioComposerFloating) .dockMount :global([class*="hue-orb-seat"]) {
+    align-self: center;
+    margin-top: var(--cb-space-0);
+    padding: var(--cb-space-0);
+  }
+  .studio:not(.studioComposerFloating) .dockMount :global([class*="color-field"]) {
+    inline-size: 26px;
+    block-size: 26px;
+  }
+  .studio:not(.studioComposerFloating)
+    .dockMount
+    > :global([class*="color-composer"])
+    > :global([class*="composer-meta"]) {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--cb-space-1);
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+  .studio:not(.studioComposerFloating) .dockMount :global([class*="composer-meta-head"]) {
+    flex: 1 1 68px;
+    max-width: 180px;
+  }
+  .studio:not(.studioComposerFloating) .dockMount :global([class*="composer-role-picker"] select) {
+    padding-right: var(--cb-space-4);
+    background-position: right var(--cb-space-0-75) center;
+  }
+  .studio:not(.studioComposerFloating) .dockMount :global([class*="composer-meta-dot"]) {
+    display: none;
+  }
+  .studio:not(.studioComposerFloating) .dockMount :global([class*="composer-ext-actions"]) {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--cb-space-1);
+    flex: 0 0 auto;
+  }
+  .studio:not(.studioComposerFloating)
+    .dockMount
+    :is(.liveFixedBtn, .secondaryAction, .primaryAction) {
+    height: 24px;
+    min-height: 24px;
+    width: auto;
+    flex: 0 0 auto;
+    padding: var(--cb-space-0) var(--cb-space-1-5);
+    font-size: var(--cb-text-12);
+  }
+  .dockTools {
+    position: static;
+    inset: auto;
+    transform: none;
+    width: 100%;
+    padding: var(--cb-space-half) var(--cb-space-2);
+    pointer-events: auto;
+    flex: 0 0 auto;
+  }
+  .dockRail {
+    height: 24px;
+  }
+  .railBtn {
+    height: 20px;
+    min-height: 20px;
+    padding: var(--cb-space-0) var(--cb-space-2);
+  }
+  .dockSheet {
+    position: fixed;
+    inset: var(--cb-space-1);
+    width: auto;
+    max-height: calc(100vh - 8px);
+    z-index: 45;
+  }
+  .srToast,
+  .dockMount > :global([class*="color-composer-toast"]) {
+    top: var(--cb-space-1);
+    bottom: auto;
+  }
+}
+
+@media (max-height: 220px) {
+  .toolbar {
+    min-height: 0;
+    padding: var(--cb-space-half) var(--cb-space-2);
+    gap: var(--cb-space-1);
+    row-gap: var(--cb-space-half);
+  }
+  .toolbarLeft,
+  .toolbarRight {
+    gap: var(--cb-space-1);
+  }
+  .statusCluster {
+    display: none;
+  }
+  .baseTrigger {
+    height: 24px;
+    min-height: 24px;
+    padding: var(--cb-space-0) var(--cb-space-1-5);
+    font-size: var(--cb-text-12);
+  }
+  .baseName {
+    max-width: 72px;
+  }
+  .abBtn {
+    height: 22px;
+    min-height: 22px;
+    padding: var(--cb-space-0) var(--cb-space-1-5);
   }
 }

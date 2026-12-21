@@ -33,25 +33,24 @@ describe("Huefy branding", () => {
     expect(html).toContain('name="twitter:image" content="https://huefy.tech/og/en.png"');
   });
 
-  it("brands the VS Code manifest and bundled theme slot as Huefy", () => {
+  it("brands the VS Code editor without advertising a placeholder as a selectable theme", () => {
     const manifest = readJson<{
       name: string;
       displayName: string;
       publisher: string;
       contributes: {
-        themes: Array<{ label: string }>;
         commands: Array<{ title: string }>;
         configuration: { title: string; properties: Record<string, { description: string }> };
       };
     }>("extensions/vscode/package.json");
-    const slot = readJson<{ name: string }>(
-      "extensions/vscode/themes/huefy-active-color-theme.json",
-    );
 
     expect(manifest.name).toBe("huefy");
     expect(manifest.displayName).toBe("Huefy");
     expect(manifest.publisher).toBe("huefy");
-    expect(manifest.contributes.themes[0].label).toBe("Huefy");
+    expect(manifest.contributes).not.toHaveProperty("themes");
+    expect(Object.keys(manifest.contributes.configuration.properties)).not.toContain(
+      "huefy.applyMode",
+    );
     expect(manifest.contributes.configuration.title).toBe("Huefy");
     for (const tag of ["", ".zh-cn", ".es", ".pt-br", ".ja", ".ko"]) {
       const nls = readJson<Record<string, string>>(`extensions/vscode/package.nls${tag}.json`);
@@ -61,7 +60,6 @@ describe("Huefy branding", () => {
           .every((title) => title.startsWith("Huefy:")),
       ).toBe(true);
     }
-    expect(slot.name).toBe("Huefy");
   });
 
   it("ships the supplied PNG icon for every favicon/icon entry point", () => {

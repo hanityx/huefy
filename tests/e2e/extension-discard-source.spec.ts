@@ -64,9 +64,21 @@ test("Extension Studio discards to its installed-source colors without applying 
   expect(generated[0]).not.toBe(baseline[0]);
   await expect.poll(async () => (await latestDraft())?.ui.background).toBe(generated[0]);
 
-  await studio
-    .getByRole("button", { name: "Discard changes - revert to base", exact: true })
-    .click();
+  // An edit outside the wheel must not silently replace the installed reset target.
+  await studio.getByRole("button", { name: "Fine-tune", exact: true }).click();
+  const keyword = studio.getByRole("textbox", { name: "Keyword HEX value" });
+  await keyword.fill("#5198D4");
+  await keyword.press("Enter");
+  await expect(keyword).toHaveValue("#5198D4");
+  await keyword.press("Escape");
+  await studio.getByRole("button", { name: "Apply option 3", exact: true }).click();
+  await expect.poll(colors).not.toEqual(generated);
+
+  const discard = studio.getByRole("button", { name: "Reset draft", exact: true });
+  await expect(discard).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 769 });
+  await expect(discard).toBeInViewport();
+  await discard.click();
   await expect.poll(colors).toEqual(baseline);
   const expected = {
     ui: Object.fromEntries(
@@ -85,5 +97,49 @@ test("Extension Studio discards to its installed-source colors without applying 
     ),
   };
   await expect.poll(latestDraft).toMatchObject(expected);
+  // The active picker entry must include settings overrides just like "Use active theme".
+  await page.getByTestId("ext-source-trigger").click();
+  await source
+    .getByRole("option")
+    .filter({ has: page.getByTestId("picker-host-active-badge") })
+    .click();
+  await expect(source).toHaveCount(0);
+  expect(
+    (await messages()).filter(({ type }) => type === "request-current-theme-snapshot"),
+  ).toHaveLength(1);
   expect((await messages()).filter((receipt) => receipt.type === "apply-theme")).toEqual([]);
+});
+
+test("Packs changes the host layer without replacing Studio’s draft or leaving a stale apply badge", async ({
+  page,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 1040, height: 800 });
+  await page.addInitScript(createMockVsCodeExtensionInitScript());
+  await page.goto(baseURL!);
+  const studio = page.locator('[data-route="extension-studio"]');
+  const packs = page.locator('[data-route="extension-explore"]');
+  const tab = (name: string) =>
+    page.getByRole("navigation").getByRole("button", { name, exact: true });
+  const background = () =>
+    studio
+      .locator("#huefy-extension-preview")
+      .evaluate((el) => el.style.getPropertyValue("--huefy-preview-bg"));
+  await studio.getByRole("button", { name: "Apply option 2", exact: true }).click();
+  const draft = await background();
+  await tab("Packs").click();
+  await packs
+    .getByRole("article")
+    .first()
+    .getByRole("button", { name: /^Apply theme: / })
+    .click();
+  await expect(packs.getByRole("status")).toContainText("Applied");
+  await tab("Studio").click();
+  await expect(studio.getByText("Previous apply", { exact: true })).toBeVisible();
+  await tab("Packs").click();
+  await packs.getByRole("button", { name: "Revert", exact: true }).click();
+  await expect(packs.getByRole("status")).toContainText("Draft kept");
+  await tab("Studio").click();
+  await expect(studio.getByText("Unapplied", { exact: true })).toBeVisible();
+  expect(await background()).toEqual(draft);
 });

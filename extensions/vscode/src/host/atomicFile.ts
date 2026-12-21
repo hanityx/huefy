@@ -106,6 +106,7 @@ type LockPayload = {
 };
 
 type LockGenerationSnapshot = {
+  pid?: number;
   token: string | null;
   ino: number;
   mtimeMs: number;
@@ -121,16 +122,19 @@ const inspectLockGeneration = async (lockPath: string): Promise<LockGenerationSn
     fh = await open(lockPath, "r");
     const [info, raw] = await Promise.all([fh.stat(), fh.readFile("utf8")]);
     let token: string | null = null;
+    let pid: number | undefined;
     try {
       const parsed = JSON.parse(raw) as Partial<LockPayload>;
       if (typeof parsed.token === "string" && parsed.token.length > 0) {
         token = parsed.token;
+        pid = parsed.pid;
       }
     } catch {
       token = null;
     }
     return {
       token,
+      pid,
       ino: info.ino,
       mtimeMs: info.mtimeMs,
     };
@@ -155,6 +159,19 @@ const releaseOwnedLock = async (
   await rm(lockPath, { force: true }).catch(() => undefined);
 };
 
+// A crashed host can leave a fresh lock whose expiry exceeds the next
+// operation's deadline. Only a definite "no such process" permits early takeover.
+const ownerExited = ({ pid }: LockGenerationSnapshot) => {
+  if (typeof pid !== "number" || !Number.isSafeInteger(pid) || pid <= 0 || pid === process.pid)
+    return false;
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch (error) {
+    return getErrorCode(error) === "ESRCH";
+  }
+};
+
 /**
  * Serialize stale-lock eviction using an exclusive takeover guard and re-verify
  * the exact same generation (inode + ownership token + staleness) before unlinking.
@@ -166,7 +183,7 @@ const tryEvictStaleLock = async (
   openFn: typeof open = open,
 ): Promise<boolean> => {
   const firstSnap = await inspectLockGeneration(lockPath);
-  if (!firstSnap || nowFn() - firstSnap.mtimeMs <= staleMs) {
+  if (!firstSnap || (nowFn() - firstSnap.mtimeMs <= staleMs && !ownerExited(firstSnap))) {
     return false;
   }
 
@@ -202,7 +219,7 @@ const tryEvictStaleLock = async (
       confirmedSnap &&
       confirmedSnap.ino === firstSnap.ino &&
       confirmedSnap.token === firstSnap.token &&
-      nowFn() - confirmedSnap.mtimeMs > staleMs
+      (nowFn() - confirmedSnap.mtimeMs > staleMs || ownerExited(confirmedSnap))
     ) {
       await rm(lockPath, { force: true }).catch(() => undefined);
       return true;

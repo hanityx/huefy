@@ -244,6 +244,18 @@ suite(`Isolated host two-process recovery (${phase})`, () => {
         },
       };
       await api.themeApplyController.applyLiveThemePayload(livePayload);
+      await api.themeApplyController.applyLiveThemePayload({
+        ...livePayload,
+        "editor.semanticTokenColorCustomizations": {
+          rules: { keyword: { foreground: "#1177bb" } },
+        },
+      });
+      const afterLive = vscode.workspace
+        .getConfiguration()
+        .inspect<{ rules: Record<string, unknown> }>(
+          "editor.semanticTokenColorCustomizations",
+        )?.globalValue;
+      assert.deepStrictEqual(afterLive?.rules.keyword, { foreground: "#1177bb" });
 
       const postLiveWorkbench = vscode.workspace
         .getConfiguration()
@@ -307,6 +319,7 @@ suite(`Isolated host two-process recovery (${phase})`, () => {
       }>("editor.semanticTokenColorCustomizations")?.globalValue;
       assert.deepStrictEqual(revertedSemantic?.rules, {
         function: { foreground: "#7aa2f7", italic: true },
+        keyword: { foreground: "#569cd6", italic: true },
       });
 
       // Global and workspace-only font overrides preserved.

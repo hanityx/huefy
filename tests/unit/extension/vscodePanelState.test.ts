@@ -602,6 +602,40 @@ describe("studioDraftStore 4-state lifecycle, timeout, Retry, and request-ID gua
     reopened.dispose();
   });
 
+  it("loads the same sparse installed theme after dark and light sources", () => {
+    const mock = createMockTransport();
+    const store = createStudioDraftStore({ transport: mock.transport });
+    store.start();
+    mock.emitDraftState({
+      type: "studio-draft-state",
+      requestId: mock.postedRestores[0]!,
+      ok: true,
+      draft: null,
+    });
+    const load = (uiTheme: string, colors: Record<string, string>) => {
+      const { requestId } = store.requestLoadInstalledTheme(uiTheme);
+      mock.emitSnapshot({
+        type: "current-theme-snapshot",
+        requestId,
+        themeId: uiTheme,
+        payload: { name: uiTheme, uiTheme, colors },
+      });
+      return store.getState().source.theme;
+    };
+    const sparse = { "editor.foreground": "#292929" };
+    const first = load("hc-light", sparse);
+    load("hc-black", {
+      "editor.background": "#000000",
+      "editor.selectionBackground": "#434548",
+      "editor.lineHighlightBackground": "#303030",
+    });
+    const second = load("hc-light", sparse);
+    expect(second.ui.background).toBe("#ffffff");
+    expect(second.ui).toEqual(first.ui);
+    expect(second.tokens).toEqual(first.tokens);
+    store.dispose();
+  });
+
   it("persists normalized RGB from an RGBA source without losing opacity in original-document export", async () => {
     const mock = createMockTransport();
     const store = createStudioDraftStore({ transport: mock.transport });
@@ -958,6 +992,70 @@ describe("extension host message handler: colorsOnly compatibility & panel ID is
     });
   });
 
+  it("does not recreate a cleared overlay when resetting or editing a different role after Revert", () => {
+    const mock = createMockTransport();
+    const store = createStudioDraftStore({ transport: mock.transport });
+    store.start();
+    mock.emitDraftState({
+      type: "studio-draft-state",
+      ok: true,
+      draft: null,
+      requestId: mock.postedRestores[0],
+    });
+    store.setTokenColor("keyword", "#c34455");
+    const apply = store.applyExplicit();
+    mock.emitResult({ type: "apply-result", requestId: apply.requestId!, ok: true });
+    const revert = store.revertHostTheme();
+    mock.emitResult({ type: "revert-result", requestId: revert.requestId!, ok: true });
+    expect(store.getState().editing.theme.tokens.keyword.color).toBe("#c34455");
+    store.resetEditingToSource();
+    expect(store.applyExplicit()).toEqual({ sent: false, reason: "no-changes" });
+    store.setUiColor("background", "#120037");
+    store.applyExplicit();
+    expect(mock.postedApplies.at(-1)?.payload).toEqual({
+      "workbench.colorCustomizations": { "editor.background": "#120037" },
+    });
+    store.dispose();
+  });
+
+  it("switches Live previews with the source and restores the active base without painting over it", () => {
+    const mock = createMockTransport();
+    const store = createStudioDraftStore({ transport: mock.transport });
+    store.start();
+    mock.emitDraftState({
+      type: "studio-draft-state",
+      ok: true,
+      draft: null,
+      requestId: mock.postedRestores[0],
+      activeThemeId: "native",
+    });
+    store.setLiveEnabled(true);
+    const imported = cloneTheme(defaultTheme);
+    imported.ui.background = "#012345";
+    store.applyImportedSourceTheme(imported, { kind: "installed", id: "other" });
+    const live = mock.postedApplies.at(-1);
+    expect(live?.live).toBe(true);
+    expect(live?.payload["workbench.colorCustomizations"]?.["editor.background"]).toBe(
+      imported.ui.background,
+    );
+    mock.emitResult({ type: "apply-result", requestId: live!.requestId, ok: true, live: true });
+    store.applyImportedSourceTheme(defaultTheme, { kind: "active", id: "native" });
+    expect(mock.postedReverts).toHaveLength(1);
+    // The host drops queued Live writes during Revert. Only send the newest edit after its ACK.
+    const sent = mock.postedApplies.length;
+    store.setUiColor("background", "#126789");
+    store.setUiColor("background", "#124567");
+    expect(mock.postedApplies).toHaveLength(sent);
+    mock.emitResult({ type: "revert-result", requestId: mock.postedReverts[0]!, ok: true });
+    expect(store.getState().hostApply.hasHostAppliedState).toBe(false);
+    expect(store.getState().hostApply.liveEnabled).toBe(true);
+    expect(mock.postedApplies).toHaveLength(sent + 1);
+    expect(mock.postedApplies.at(-1)?.payload).toEqual({
+      "workbench.colorCustomizations": { "editor.background": "#124567" },
+    });
+    store.dispose();
+  });
+
   it("dispatches full 14-role colors-only apply for unedited curated starters and non-active installed themes, while active unmodified theme returns no-changes", () => {
     const mock = createMockTransport();
     const store = createStudioDraftStore({ transport: mock.transport });
@@ -1006,6 +1104,14 @@ describe("extension host message handler: colorsOnly compatibility & panel ID is
       "editor.foreground": "#c0caf5",
       "editor.selectionBackground": tokyoNight.ui.selection.toLowerCase(),
       "editor.lineHighlightBackground": tokyoNight.ui.activeLine.toLowerCase(),
+      "editor.inactiveSelectionBackground": tokyoNight.ui.selection + "88",
+      "editorBracketHighlight.foreground1": tokyoNight.tokens.keyword.color,
+      "editorBracketHighlight.foreground2": tokyoNight.tokens.function.color,
+      "editorBracketHighlight.foreground3": tokyoNight.tokens.type.color,
+      "editorBracketHighlight.foreground4": tokyoNight.tokens.string.color,
+      "editorBracketHighlight.foreground5": tokyoNight.tokens.number.color,
+      "editorBracketHighlight.foreground6": tokyoNight.tokens.property.color,
+      "editorBracketHighlight.unexpectedBracket.foreground": tokyoNight.tokens.error.color,
     });
     expect(samplePatch["editor.tokenColorCustomizations"]?.textMateRules).toHaveLength(10);
     expect(Object.keys(samplePatch).sort()).toEqual([

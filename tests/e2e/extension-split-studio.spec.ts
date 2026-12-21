@@ -186,25 +186,29 @@ async function checkReachable(page: Page, layer: "dock" | "picker") {
     layer === "picker"
       ? page.getByTestId("ext-theme-picker")
       : page.locator('[data-route="extension-studio"]');
-  const blocked = await root.locator("button:visible, input:visible").evaluateAll((nodes) =>
-    nodes
-      .filter((node) => node.getAttribute("role") !== "option")
-      .flatMap((node) => {
-        const { left, top, right, bottom, width, height } = node.getBoundingClientRect();
-        const hit = document.elementFromPoint(left + width / 2, top + height / 2);
-        if (
-          left >= -1 &&
-          right <= innerWidth + 1 &&
-          top >= -1 &&
-          bottom <= innerHeight + 1 &&
-          width >= 20 &&
-          hit &&
-          node.contains(hit)
-        )
-          return [];
-        return [{ name: node.textContent || node.getAttribute("placeholder"), left, right, width }];
-      }),
-  );
+  const blocked = await root
+    .locator("button:visible, input:visible, select:visible")
+    .evaluateAll((nodes) =>
+      nodes
+        .filter((node) => node.getAttribute("role") !== "option")
+        .flatMap((node) => {
+          const { left, top, right, bottom, width, height } = node.getBoundingClientRect();
+          const hit = document.elementFromPoint(left + width / 2, top + height / 2);
+          if (
+            left >= -1 &&
+            right <= innerWidth + 1 &&
+            top >= -1 &&
+            bottom <= innerHeight + 1 &&
+            width >= 20 &&
+            hit &&
+            node.contains(hit)
+          )
+            return [];
+          return [
+            { name: node.textContent || node.getAttribute("placeholder"), left, right, width },
+          ];
+        }),
+    );
   expect(blocked, layer + " " + JSON.stringify(page.viewportSize())).toEqual([]);
 }
 
@@ -233,6 +237,68 @@ test("split panes keep the source, search and live/revert/apply actions fully re
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
   }
+});
+
+test("picking a function in the preview edits its HEX, not the clipboard or other roles", async ({
+  page,
+}) => {
+  const preview = page.locator("#huefy-extension-preview");
+  const name = preview.getByText("evaluateQuota", { exact: true }).first();
+  await name.click();
+  const hex = page.getByRole("textbox", { name: "HEX · Function", exact: true });
+  const before = await hex.inputValue();
+  await hex.fill("123");
+  await hex.press("Escape");
+  await expect(hex).toHaveValue(before);
+  await hex.fill("CC5500");
+  await hex.press("Enter");
+  await expect(name).toHaveCSS("color", "rgb(204, 85, 0)");
+  await expect(page.locator("button[data-hex]")).toHaveAttribute("data-hex", /#cc5500/i);
+  await page.getByRole("button", { name: "Original", exact: true }).click();
+  await expect(page.getByText("Original " + before, { exact: true })).toBeVisible();
+  await expect(hex).toHaveValue("#CC5500");
+});
+
+test("Reset draft stays clickable while Fine-tune is open in a split editor", async ({ page }) => {
+  await page.getByRole("button", { name: "Fine-tune", exact: true }).click();
+  const color = page.getByRole("textbox", { name: "Function HEX value", exact: true });
+  const original = await color.inputValue();
+  await color.fill("#CC5500");
+  await color.press("Enter");
+  await expect(color).toHaveValue("#CC5500");
+  await page.setViewportSize({ width: 378, height: 619 });
+  await page.getByRole("button", { name: "Reset draft", exact: true }).click();
+  await expect(color).toHaveValue(original);
+});
+
+test("Terminal keeps the Black swatch under a stationary pointer in a narrow editor", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.getByTestId("extension-preview-tab-terminal").click();
+  await expect(page.getByTestId("terminal-ansi-readout")).toContainText("1–6, 9–14 min");
+  const black = page.getByRole("button", { name: /^0 Black · / });
+  await expect(black).toHaveAttribute("aria-pressed", "false");
+  await page.evaluate(() => document.fonts.ready);
+  const center = await black.evaluate((button) => {
+    const rect = button.getBoundingClientRect();
+    return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+  });
+
+  // A locator click can follow the moving button and hide a missed click.
+  await page.mouse.move(center.x, center.y);
+  const stayedUnderPointer = await black.evaluate(async (button, { x, y }) => {
+    for (let frame = 0; frame < 12; frame++) {
+      await new Promise(requestAnimationFrame);
+      if (!button.contains(document.elementFromPoint(x, y))) return false;
+    }
+    return true;
+  }, center);
+  expect(stayedUnderPointer).toBe(true);
+  await page.mouse.click(center.x, center.y);
+  await page.mouse.move(0, 0);
+  await expect(black).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("terminal-ansi-readout")).toContainText("0 Black");
 });
 
 test("Studio preview metadata stays readable without changing theme syntax tokens", async ({
@@ -510,5 +576,124 @@ test("right vertical composer panel stays localized and overflow-free across all
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(overflow, hostLocale).toBe(0);
+  }
+});
+
+test("pinning after removing #9 of 10 pins generates a unique next name without duplicate #10", async ({
+  page,
+}) => {
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  const sheet = page.getByRole("region", { name: "Export", exact: true });
+  const pinBtn = sheet.getByRole("button", { name: "Pin variant", exact: true });
+  for (let i = 0; i < 10; i += 1) {
+    await pinBtn.click();
+  }
+  await expect(pinBtn).toBeDisabled();
+  await sheet.getByRole("button", { name: /Remove .* #9$/ }).click();
+  await expect(pinBtn).toBeEnabled();
+  await pinBtn.click();
+  const pinLabels = await sheet.locator("button").filter({ hasText: /#\d+$/ }).allTextContents();
+  expect(pinLabels).toHaveLength(10);
+  expect(new Set(pinLabels).size).toBe(10);
+  expect(pinLabels.some((label) => /#11$/.test(label))).toBe(true);
+  expect(pinLabels.filter((label) => /#10$/.test(label))).toHaveLength(1);
+});
+
+test("Export JSON and Copy palette JSON emit distinct copy feedback for their distinct payloads", async ({
+  page,
+}) => {
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  const sheet = page.getByRole("region", { name: "Export", exact: true });
+  await sheet.getByRole("button", { name: "Copy palette JSON", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: /^Palette JSON copied$/ })).toBeVisible();
+  await sheet.getByRole("button", { name: "Export JSON", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: /^Draft JSON copied$/ })).toBeVisible();
+  const payloads = await page.evaluate(() =>
+    (
+      window as Window & { __huefyMockVsCodeMessages: { type: string; text?: string }[] }
+    ).__huefyMockVsCodeMessages
+      .filter((m) => m.type === "copy-text" && typeof m.text === "string")
+      .map((m) => JSON.parse(m.text!) as Record<string, unknown>),
+  );
+  expect(payloads).toHaveLength(2);
+  expect(payloads[0]).toHaveProperty("colors");
+  expect(payloads[1]).toHaveProperty("editingTheme");
+});
+
+test("Packs apply buttons expose distinct accessible names while keeping visible text and Packs tab fits at 220px", async ({
+  page,
+  baseURL,
+}) => {
+  await page.getByRole("navigation").getByRole("button", { name: "Packs", exact: true }).click();
+  const articles = page.locator('[data-route="extension-explore"] article');
+  await expect(articles).toHaveCount(12);
+  const buttons = await articles.locator("button").evaluateAll((els) =>
+    els.map((el) => ({
+      text: el.textContent?.trim() ?? "",
+      aria: el.getAttribute("aria-label") ?? "",
+    })),
+  );
+  expect(buttons.every((b) => b.text === "Apply theme")).toBe(true);
+  expect(new Set(buttons.map((b) => b.aria)).size).toBe(12);
+
+  for (const [hostLocale, packsLabel] of [
+    ["en-US", "Packs"],
+    ["ja-JP", "テーマパック"],
+    ["es-MX", "Paquetes"],
+    ["pt-BR", "Pacotes"],
+  ] as const) {
+    await page.route("**/*", async (route) => {
+      if (route.request().resourceType() !== "document") return route.continue();
+      const response = await route.fetch();
+      const body = (await response.text()).replace(
+        "<html",
+        `<html data-huefy-vscode-locale="${hostLocale}"`,
+      );
+      return route.fulfill({ response, body });
+    });
+    await page.setViewportSize({ width: 220, height: 740 });
+    await page.goto(baseURL ?? "http://127.0.0.1:4174");
+    const packsTab = page
+      .getByRole("navigation")
+      .getByRole("button", { name: packsLabel, exact: true });
+    await expect(packsTab).toBeVisible();
+    const boxInStudio = await packsTab.boundingBox();
+    expect(boxInStudio, hostLocale).not.toBeNull();
+    expect(boxInStudio!.x + boxInStudio!.width, hostLocale).toBeLessThanOrEqual(220.5);
+    await packsTab.click();
+    const boxInPacks = await packsTab.boundingBox();
+    expect(boxInPacks, hostLocale).not.toBeNull();
+    expect(boxInPacks!.x + boxInPacks!.width, hostLocale).toBeLessThanOrEqual(220.5);
+    await page.unroute("**/*");
+  }
+});
+
+test("a narrow editor switches between one role and the entire palette", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const scope = page.getByRole("combobox", { name: "ROLES" });
+  const wheel = page.getByRole("slider", { name: "Color composer" });
+  await expect(scope).toHaveValue("");
+  await scope.selectOption({ label: "String" });
+  await expect(wheel).toHaveAttribute("aria-valuetext", /^String · /);
+  const hex = page.getByRole("textbox", { name: "HEX · String" });
+  const start = await hex.inputValue();
+  await wheel.press("ArrowRight");
+  await expect(hex).not.toHaveValue(start);
+  await scope.selectOption({ label: "All" });
+  await expect(wheel).toHaveAttribute("aria-valuetext", /^All · /);
+});
+
+test("very short split editors keep all action centers clickable inside the viewport", async ({
+  page,
+}) => {
+  const hex = page.locator('[class*="composer-hex-row"] input');
+  await hex.fill("#CC5500");
+  await hex.press("Enter");
+  for (const [width, height] of [
+    [488, 148],
+    [402, 117],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await checkReachable(page, "dock");
   }
 });

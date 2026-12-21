@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { translateExtensionStudio } from "../../../src/product/extensionStudioCopy";
 import { presentExtensionStudioStatus } from "../../../src/product/extensionStudioStatus";
+import { translate } from "../../../src/shared/model/i18n";
 import { createStudioDraftStore } from "../../../src/shared/infra/studioDraftStore";
 import type {
   HostRevertedMessage,
@@ -58,7 +59,49 @@ describe("Extension Studio status presentation", () => {
     expect(present({ status: "saved", hydrated: true }, {}, { changedCount: 2 }).draft.text).toBe(
       "2 edits · saved",
     );
+    expect(present({ status: "saved", hydrated: true }, {}, { changedCount: 1 }).draft.text).toBe(
+      "1 edit · saved",
+    );
     expect(present({ status: "saved", hydrated: true }).draft.text).toBe("saved");
+  });
+
+  it("uses singular grammar for single edit and single role fix in EN and PT-BR", () => {
+    const presentIn = (locale: "en" | "pt-BR", changedCount: number) =>
+      presentExtensionStudioStatus(
+        {
+          draft: {
+            status: "saved",
+            hydrated: true,
+            cachedInWebview: false,
+            failedAction: null,
+            canRetry: false,
+            lastError: null,
+          },
+          host: {
+            status: "idle",
+            pendingKind: null,
+            liveEnabled: false,
+            lastAppliedAt: null,
+            hasHostAppliedState: false,
+          },
+          changedCount,
+          hasVariants: false,
+        },
+        (key, params) => translateExtensionStudio(locale, key, params),
+      ).draft.text;
+
+    expect(presentIn("en", 1)).toBe("1 edit · saved");
+    expect(presentIn("en", 2)).toBe("2 edits · saved");
+    expect(presentIn("pt-BR", 1)).toBe("1 edição · salvo");
+    expect(presentIn("pt-BR", 2)).toBe("2 edições · salvo");
+    expect(translate("en", "studio.toolsFixRole", { count: 1 })).toBe("Fix 1 role");
+    expect(translate("pt-BR", "studio.toolsFixRole", { count: 1 })).toBe("Corrigir 1 função");
+    expect(translate("en", "composer.fromBaseEditedOne", { name: "Nord", count: 1 })).toBe(
+      "from Nord · 1 edit",
+    );
+    expect(translate("pt-BR", "composer.fromBaseEditedOne", { name: "Nord", count: 1 })).toBe(
+      "de Nord · 1 edição",
+    );
   });
 
   it("routes the banner to draft recovery before an independent Apply/Revert failure", () => {

@@ -1,5 +1,7 @@
 {
   "Huefy Live Apply": "Huefy 实时应用",
+  "Huefy no longer provides a base theme. Choose one in VS Code.": "Huefy 不再提供基础主题。请在 VS Code 中选择主题。",
+  "Choose Color Theme": "选择颜色主题",
   "Huefy: nothing to revert.": "Huefy：没有可还原的更改。",
   "Huefy: reverted.": "Huefy：已还原到之前的主题。",
   "Huefy: iTerm2 auto-apply skipped ({0})": "Huefy：已跳过 iTerm2 自动应用（{0}）。",
@@ -18,5 +20,9 @@
   "Huefy live apply skipped ({0})": "已跳过 Huefy 实时应用（{0}）",
   "Huefy revert failed: {0}": "无法恢复原主题：{0}",
   "Huefy could not back up the latest edits. Keep the panel open and retry saving.": "无法备份最近的更改。请保持面板打开并重新保存。",
-  "Huefy retained an unreadable recovery file and opened the saved draft.": "已保留无法读取的恢复文件，并打开了已保存的草稿。"
+  "Huefy retained an unreadable recovery file and opened the saved draft.": "已保留无法读取的恢复文件，并打开了已保存的草稿。",
+  "Blocked by {0} overriding {1}. Remove or update those overrides in settings, then apply again.": "由于{0}覆盖了 {1}，已阻止应用。请在设置中移除或更新这些覆盖项后重新应用。",
+  "Workspace settings": "工作区设置",
+  "Workspace settings ({0})": "工作区设置（{0}）",
+  "User settings ({0})": "用户设置（{0}）"
 }

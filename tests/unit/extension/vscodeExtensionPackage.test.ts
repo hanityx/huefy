@@ -25,6 +25,7 @@ describe("VS Code extension package scripts", () => {
       "onCommand:huefy.openPanel",
       "onCommand:huefy.openFocusPanel",
       "onCommand:huefy.revertAppliedTheme",
+      "onWebviewPanel:huefy.panel",
     ]);
     expect(activationEvents).not.toContain("onCommand:huefy.applyQaFullTheme");
     expect(activationEvents).not.toContain("onCommand:huefy.applyPreviewTypography");

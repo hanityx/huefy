@@ -1,3 +1,12 @@
+.disconnected {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  background: var(--huefy-webview-bg);
+}
+
 .shell {
   --huefy-webview-fg: var(--cb-page-fg);
   --huefy-webview-muted: var(--cb-muted-readable);
@@ -152,5 +161,42 @@
 
   .brand {
     gap: var(--cb-space-2);
+  }
+}
+
+@media (max-width: 340px) {
+  .chrome {
+    height: auto;
+    min-height: 0;
+    padding: var(--cb-space-2);
+  }
+  .brand {
+    flex: 0 1 auto;
+    max-width: 100%;
+    flex-wrap: wrap;
+    row-gap: var(--cb-space-1);
+  }
+  .tabs {
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-height: 220px) {
+  .chrome {
+    height: auto;
+    min-height: 0;
+    padding: var(--cb-space-1) var(--cb-space-2);
+  }
+  .brand {
+    gap: var(--cb-space-1);
+  }
+  .brandMarkWrap {
+    display: none;
+  }
+  .tab {
+    height: 22px;
+    min-height: 22px;
+    padding: var(--cb-space-0) var(--cb-space-1-5);
   }
 }

@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { open, utimes } from "node:fs/promises";
 import os from "node:os";
@@ -462,6 +463,27 @@ describe("Settings transaction durability and cross-window safety", () => {
 });
 
 describe("Profile file lock ownership, deadlines, and stale takeover", () => {
+  it("recovers a fresh lock left by a terminated host, but never takes one from a live host", async () => {
+    const lockPath = path.join(makeTempDir("huefy-restart-"), "applied-state.lock");
+    const child = spawnSync(process.execPath, ["--version"]);
+    expect(child.status).toBe(0);
+    const seed = (pid: number) =>
+      writeFileSync(
+        lockPath,
+        JSON.stringify({ token: `${pid}-test`, pid, acquiredAt: Date.now() }),
+      );
+    const options = { timeoutMs: 300, staleMs: 15_000 };
+    seed(child.pid);
+    await expect(withProfileFileLock(lockPath, async () => "recovered", options)).resolves.toBe(
+      "recovered",
+    );
+    seed(process.pid);
+    await expect(withProfileFileLock(lockPath, async () => "never", options)).rejects.toThrow(
+      "Timed out",
+    );
+    expect(JSON.parse(readFileSync(lockPath, "utf8")).pid).toBe(process.pid);
+  });
+
   it("enforces deadline on repeated EPERM lock attempts and prevents stale holder from unlinking a new owner's lock", async () => {
     const dir = makeTempDir("huefy-lock-eperm-");
     const lockPath = path.join(dir, "applied-state.lock");

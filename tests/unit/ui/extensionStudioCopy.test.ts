@@ -6,7 +6,7 @@ import type { Locale } from "../../../src/shared/model/i18n";
 describe("ExtensionStudio copy & unified store wiring", () => {
   it("translates VS Code webview controls for Korean", () => {
     expect(translateExtensionStudio("ko", "action.apply")).toBe("VS Code에 적용");
-    expect(translateExtensionStudio("ko", "action.revert")).toBe("되돌리기");
+    expect(translateExtensionStudio("ko", "action.revert")).toBe("적용 취소");
     expect(translateExtensionStudio("ko", "nav.packs")).toBe("테마 팩");
     expect(translateExtensionStudio("ko", "live.shortOn")).toBe("라이브");
     expect(translateExtensionStudio("ko", "live.shortOff")).toBe("라이브");
@@ -49,7 +49,6 @@ describe("ExtensionStudio copy & unified store wiring", () => {
     expect(source).toContain("store.revertHostTheme()");
     expect(source).toContain("store.setLiveEnabled(!state.hostApply.liveEnabled)");
     expect(source).toContain("store.requestInstalledThemes()");
-    expect(source).toContain("requestPickerSource(item.id)");
     expect(source).toContain("store.requestLoadInstalledTheme(themeId)");
     expect(source).toContain("store.requestActiveThemeSnapshot()");
     expect(source).toContain("store.retryPersistence()");
@@ -86,11 +85,11 @@ describe("ExtensionStudio copy & unified store wiring", () => {
     const previews = readFileSync("src/features/builder/usePaletteToolPreviews.ts", "utf8");
 
     expect(source).toContain("aria-pressed={state.hostApply.liveEnabled}");
-    expect(source).toContain("usePaletteToolPreviews(editingTheme, wcagTarget)");
+    expect(source).toContain("usePaletteToolPreviews(editingTheme, wcagTarget, lockedRoles)");
     expect(source).toContain("store.setEditingTheme(contrastTheme)");
     expect(source).toContain("store.setEditingTheme(pairedPreviewTheme)");
-    expect(previews).toContain("autoFixThemeContrast(theme, wcagTarget)");
-    expect(previews).toContain("generatePairedTheme(theme, appearance)");
+    expect(previews).toContain("autoFixThemeContrast(theme, {");
+    expect(previews).toContain("generatePairedTheme(theme, appearance, {");
     expect(source).toContain("checkSyntaxColorConflicts(editingTheme)");
     expect(source).toContain("simulateColorBlindTheme");
     expect(source).not.toContain("LIVE_APPLY_THROTTLE_MS");

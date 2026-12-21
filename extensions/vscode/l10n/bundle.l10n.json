@@ -1,5 +1,7 @@
 {
   "Huefy Live Apply": "Huefy Live Apply",
+  "Huefy no longer provides a base theme. Choose one in VS Code.": "Huefy no longer provides a base theme. Choose one in VS Code.",
+  "Choose Color Theme": "Choose Color Theme",
   "Huefy: nothing to revert.": "Huefy: nothing to revert.",
   "Huefy: reverted.": "Huefy: reverted.",
   "Huefy: iTerm2 auto-apply skipped ({0})": "Huefy: iTerm2 auto-apply skipped ({0})",
@@ -18,5 +20,9 @@
   "Huefy live apply skipped ({0})": "Huefy live apply skipped ({0})",
   "Huefy revert failed: {0}": "Huefy revert failed: {0}",
   "Huefy could not back up the latest edits. Keep the panel open and retry saving.": "Huefy could not back up the latest edits. Keep the panel open and retry saving.",
-  "Huefy retained an unreadable recovery file and opened the saved draft.": "Huefy retained an unreadable recovery file and opened the saved draft."
+  "Huefy retained an unreadable recovery file and opened the saved draft.": "Huefy retained an unreadable recovery file and opened the saved draft.",
+  "Blocked by {0} overriding {1}. Remove or update those overrides in settings, then apply again.": "Blocked by {0} overriding {1}. Remove or update those overrides in settings, then apply again.",
+  "Workspace settings": "Workspace settings",
+  "Workspace settings ({0})": "Workspace settings ({0})",
+  "User settings ({0})": "User settings ({0})"
 }

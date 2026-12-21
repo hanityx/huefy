@@ -45,7 +45,7 @@ export type AppliedState = {
   settings: Record<string, KeyBackup>;
   colorTheme: KeyBackup | null;
   ownedTextMateRules?: OwnedTextMateRule[];
-  pendingOwnedTextMateRules?: OwnedTextMateRule[];
+  pendingOwnedTextMateRules?: (OwnedTextMateRule & { expectedCopies?: number })[];
   textMateRulesExisted?: boolean;
   semanticEntries?: SemanticBackupEntry[];
   semanticContainers?: string[][];
@@ -106,7 +106,7 @@ const sanitizeBackupMap = (input: unknown): Record<string, KeyBackup> => {
   return next;
 };
 
-const sanitizeOwnedTextMateRule = (input: unknown): OwnedTextMateRule | null => {
+const sanitizeOwnedTextMateRule = (input: unknown, pending: boolean) => {
   if (!isPlainObject(input)) return null;
   const rawScope = input.scope;
   let scope: string | string[] | null = null;
@@ -124,14 +124,20 @@ const sanitizeOwnedTextMateRule = (input: unknown): OwnedTextMateRule | null => 
   return {
     scope,
     settings: { ...input.settings },
+    ...(pending &&
+    typeof input.expectedCopies === "number" &&
+    Number.isSafeInteger(input.expectedCopies) &&
+    input.expectedCopies > 1
+      ? { expectedCopies: input.expectedCopies }
+      : {}),
   };
 };
 
-const sanitizeOwnedTextMateRules = (input: unknown): OwnedTextMateRule[] | undefined => {
+const sanitizeOwnedTextMateRules = (input: unknown, pending = false) => {
   if (!Array.isArray(input)) return undefined;
   const list = input
-    .map(sanitizeOwnedTextMateRule)
-    .filter((item): item is OwnedTextMateRule => item !== null);
+    .map((rule) => sanitizeOwnedTextMateRule(rule, pending))
+    .filter((item) => item !== null);
   return list.length > 0 ? list : undefined;
 };
 
@@ -228,7 +234,7 @@ export const sanitizeAppliedState = (input: unknown): AppliedState | null => {
   const settings = sanitizeBackupMap(raw.settings);
   const colorTheme = sanitizeKeyBackup(raw.colorTheme);
   const ownedTextMateRules = sanitizeOwnedTextMateRules(raw.ownedTextMateRules);
-  const pendingOwnedTextMateRules = sanitizeOwnedTextMateRules(raw.pendingOwnedTextMateRules);
+  const pendingOwnedTextMateRules = sanitizeOwnedTextMateRules(raw.pendingOwnedTextMateRules, true);
   const textMateRulesExisted =
     typeof raw.textMateRulesExisted === "boolean" ? raw.textMateRulesExisted : undefined;
   const semanticEntries = sanitizeSemanticEntries(raw.semanticEntries);

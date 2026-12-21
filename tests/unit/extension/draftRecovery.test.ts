@@ -144,6 +144,7 @@ describe("studio pending draft recovery", () => {
   it.each([false, true])(
     "recovers queued edits after timeout, failed first lock, concurrent change and close (pagehide=%s)",
     async (hide) => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       const f = profile();
       const sibling = f.makeStorage();
       await sibling.saveDraft(f.seed);
@@ -162,6 +163,7 @@ describe("studio pending draft recovery", () => {
       first.store.setTokenColor("keyword", "#112233");
       await started.entered;
       first.store.setTokenColor("string", "#445566");
+      vi.advanceTimersByTime(80);
       await vi.waitFor(() => {
         expect(first.state().draftPersistence.status).toBe("error");
         expect(f.snapshot().draft.editingTheme.tokens.string.color).toBe("#445566");

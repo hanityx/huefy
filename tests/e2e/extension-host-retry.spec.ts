@@ -97,6 +97,34 @@ test("Retry on the host error banner retries Revert instead of re-applying the p
   expect(await hostActions(page)).toEqual(["apply-theme", "revert-theme", "revert-theme"]);
 });
 
+test("a disconnected host cannot consume clicks and reconnect never replays an edit", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await addControlledHost(page);
+  await page.goto("/");
+  await editBackground(page);
+  const alive = () =>
+    page.evaluate(() =>
+      window.dispatchEvent(new MessageEvent("message", { data: { type: "host-alive" } })),
+    );
+  const revert = studio(page).getByRole("button", { name: "Revert", exact: true });
+  const box = await revert.boundingBox();
+  if (!box) throw new Error("Revert was not available before disconnect");
+  await alive();
+  await page.clock.fastForward(3000);
+  const checking = page.getByText("checking VS Code…", { exact: true });
+  await expect(checking).toBeVisible();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  expect(await hostActions(page)).toEqual([]);
+  await alive();
+  await expect(checking).toBeHidden();
+  await expect(revert).toBeEnabled();
+  expect(await hostActions(page)).toEqual([]);
+  await revert.click();
+  expect(await hostActions(page)).toEqual(["revert-theme"]);
+});
+
 test("Retry also keeps the normal Apply path when Apply itself failed", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await addControlledHost(page, { failApplyAt: 1 });

@@ -120,7 +120,11 @@ const buildCurrentThemeSnapshot = async (appliedState?: AppliedState | null) => 
   });
 };
 
-export const resolveCurrentActiveHostTheme = (): { id?: string; label?: string } => {
+export const resolveCurrentActiveHostTheme = (): {
+  id?: string;
+  label?: string;
+  uiTheme?: string;
+} => {
   const activeColorTheme = vscode.workspace
     .getConfiguration("workbench")
     .get<string>("colorTheme")
@@ -128,6 +132,7 @@ export const resolveCurrentActiveHostTheme = (): { id?: string; label?: string }
   const active = resolveActiveInstalledTheme(collectInstalledThemeExtensions(), activeColorTheme);
   return {
     ...(active?.id ? { id: active.id } : {}),
+    ...(active?.uiTheme ? { uiTheme: active.uiTheme } : {}),
     ...(active?.label
       ? { label: active.label }
       : activeColorTheme
@@ -152,7 +157,7 @@ export const postCurrentThemeSnapshot = async (
     if (options?.isStale?.()) return;
     await postToPanel({
       type: "current-theme-snapshot",
-      payload: snapshot,
+      payload: active.uiTheme ? { ...snapshot, uiTheme: active.uiTheme } : snapshot,
       ...(active.id ? { themeId: active.id } : {}),
       ...(requestId ? { requestId } : {}),
       ...(options?.liveSync ? { liveSync: true } : {}),

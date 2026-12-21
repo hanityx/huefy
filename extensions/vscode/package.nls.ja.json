@@ -3,8 +3,5 @@
   "command.focus": "Huefy: 集中編集パネルを開く",
   "command.studio": "Huefy: ライブスタジオを開く",
   "command.revert": "Huefy: 適用したテーマを元に戻す",
-  "config.iterm": "現在の iTerm2 セッションにもターミナルの配色を反映します。",
-  "config.mode": "Huefy がテーマの配色を適用する方法を選びます。",
-  "config.overlay": "現在のテーマに配色を重ねます。",
-  "config.slot": "拡張機能に付属の Huefy テーマに配色を適用します。"
+  "config.iterm": "現在の iTerm2 セッションにもターミナルの配色を反映します。"
 }

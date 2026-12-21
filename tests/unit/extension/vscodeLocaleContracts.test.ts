@@ -53,13 +53,10 @@ describe("shipped locale contract", () => {
     }
   });
 
-  it("maps each manifest placeholder to English and keeps the runtime theme slot literal", () => {
+  it("maps each manifest placeholder to English", () => {
     const manifest = JSON.parse(readFileSync("extensions/vscode/package.json", "utf8"));
     const refs = [...JSON.stringify(manifest).matchAll(/"%([^%"]+)%"/g)].map((m) => m[1]);
     expect(refs.sort()).toEqual(Object.keys(read("package.nls.json")).sort());
-    expect(manifest.contributes.themes.map((theme: { label: string }) => theme.label)).toContain(
-      "Huefy",
-    );
     expect(manifest.l10n).toBe("./l10n");
   });
 });

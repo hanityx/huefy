@@ -21,10 +21,12 @@ import { registerWebviewMessageController } from "./messageController";
 
 type OpenPanelOptions = {
   immersive?: boolean;
+  restore?: vscode.WebviewPanel;
+  reconnect?: vscode.Tab[];
 };
 
 type ThemeApplyControllerLike = {
-  applyLiveThemePayload: (payload: ThemePayload) => Promise<void>;
+  applyLiveThemePayload: (payload: ThemePayload, options?: ApplyModeOptions) => Promise<void>;
   applyThemePayloadByMode: (payload: ThemePayload, options?: ApplyModeOptions) => Promise<void>;
   revertTheme: (silent?: boolean) => Promise<boolean | void>;
   hasAppliedState: () => boolean;
@@ -107,11 +109,18 @@ export const createPanelController = ({
   const prepareFocusLayout = async (immersive: boolean) => {
     const actions = resolvePanelPreOpenLayoutActions({ immersive });
 
+    if (actions.closeAllEditors) {
+      const closed = await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+      if (
+        closed === false ||
+        vscode.window.tabGroups?.all.some((group) =>
+          group.tabs.some((tab) => tab.isDirty && !tab.isPinned),
+        )
+      )
+        return false;
+    }
     if (actions.joinAllGroups) {
       await vscode.commands.executeCommand("workbench.action.joinAllGroups");
-    }
-    if (actions.closeAllEditors) {
-      await vscode.commands.executeCommand("workbench.action.closeAllEditors");
     }
     if (actions.closePrimarySideBar) {
       await vscode.commands.executeCommand("workbench.action.closeSidebar");
@@ -140,7 +149,7 @@ export const createPanelController = ({
 
   const openPanel = async (context: vscode.ExtensionContext, options: OpenPanelOptions = {}) => {
     const immersive = Boolean(options.immersive);
-    await prepareFocusLayout(immersive);
+    if (immersive && (await prepareFocusLayout(immersive)) === false) return;
     const editorColumn = vscode.window.activeTextEditor?.viewColumn;
     const hasEditor = editorColumn !== undefined;
     const preserveFocus = !immersive && hasEditor;
@@ -152,6 +161,8 @@ export const createPanelController = ({
     );
 
     if (state.panel) {
+      // A late serializer may race an explicit Open or host restart recovery.
+      if (options.restore && options.restore !== state.panel) options.restore.dispose();
       if (!immersive && state.panel.visible) return;
       const existingColumn = state.panel.viewColumn;
       const keepGroup =
@@ -160,20 +171,32 @@ export const createPanelController = ({
       return;
     }
 
-    const panel = vscode.window.createWebviewPanel(
-      "huefy.panel",
-      vscode.l10n.t("Huefy Live Apply"),
-      { viewColumn, preserveFocus },
-      {
-        enableScripts: true,
-        retainContextWhenHidden: true,
-        localResourceRoots: [getDistUri(context.extensionUri)],
-      },
-    );
+    const webviewOptions = {
+      enableScripts: true,
+      localResourceRoots: [getDistUri(context.extensionUri)],
+    };
+    const detached = options.reconnect ?? [];
+    const target =
+      detached.find((tab) => tab.isActive && tab.group.isActive) ??
+      detached.find((tab) => tab.isActive) ??
+      detached[0];
+    const panel =
+      options.restore ??
+      vscode.window.createWebviewPanel(
+        "huefy.panel",
+        vscode.l10n.t("Huefy Live Apply"),
+        {
+          viewColumn: target?.group.viewColumn ?? viewColumn,
+          preserveFocus: target ? !target.group.isActive : preserveFocus,
+        },
+        { ...webviewOptions, retainContextWhenHidden: true },
+      );
+    if (options.restore) panel.webview.options = webviewOptions;
 
     const panelId = state.nextPanelId();
     state.panel = panel;
     let isPanelDisposed = false;
+    let heartbeat: NodeJS.Timeout | undefined;
 
     // Panel ID isolation: completions from a disposed or replaced panel never leak to a new panel.
     const postToPanel = async (message: unknown): Promise<boolean> => {
@@ -187,25 +210,25 @@ export const createPanelController = ({
       }
     };
 
-    try {
-      panel.webview.html = await getWebviewHtml(panel.webview, context.extensionUri);
-    } catch (error) {
-      if (state.panel === panel) state.panel = null;
-      panel.dispose();
-      throw error;
-    }
-    installPanelWatcher(panel, panelId, context);
+    const signalReady = () => {
+      if (panel.visible && state.readyPanelId === panelId) void postToPanel({ type: "host-alive" });
+    };
+    panel.onDidChangeViewState?.(signalReady);
 
     const controller = registerWebviewMessageController({
       state,
       panel,
       panelId,
       postToPanel,
-      applyLiveThemePayload: themeApplyController.applyLiveThemePayload,
-      applyThemePayloadByMode: themeApplyController.applyThemePayloadByMode,
-      revertTheme: async () => {
-        await themeApplyController.revertTheme();
-      },
+      // Studio sends the complete set of currently edited roles, not an incremental delta.
+      applyLiveThemePayload: (payload) =>
+        themeApplyController.applyLiveThemePayload(payload, { replaceColors: true }),
+      applyThemePayloadByMode: (payload, options) =>
+        themeApplyController.applyThemePayloadByMode(payload, {
+          ...options,
+          replaceColors: options?.colorsOnly,
+        }),
+      revertTheme: () => themeApplyController.revertTheme(true),
       postCurrentThemeSnapshot: (requestId) =>
         postCurrentThemeSnapshot(postToPanel, requestId, {
           getAppliedState: themeApplyController.getAppliedState,
@@ -226,6 +249,10 @@ export const createPanelController = ({
       onWebviewReady: async () => {
         if (isPanelDisposed || state.panel !== panel || state.panelId !== panelId) return;
         state.readyPanelId = panelId;
+        // An old webview can survive Restart Extension Host without a message receiver.
+        signalReady();
+        heartbeat ??= setInterval(signalReady, 1000);
+        themeSync.notifyActiveThemeChanged();
         await flushPendingApplyRecipe();
       },
       acknowledgePendingApplyRecipe: (commandId: string) => {
@@ -270,6 +297,7 @@ export const createPanelController = ({
     ];
 
     panel.onDidDispose(() => {
+      clearInterval(heartbeat);
       isPanelDisposed = true;
       activePanels.delete(panelRegistration);
       themeSync.dispose();
@@ -288,6 +316,26 @@ export const createPanelController = ({
         }
       }
     });
+
+    try {
+      panel.webview.html = await getWebviewHtml(panel.webview, context.extensionUri);
+    } catch (error) {
+      if (state.panel === panel) state.panel = null;
+      panel.dispose();
+      throw error;
+    }
+    installPanelWatcher(panel, panelId, context);
+    if (detached.length && state.panel === panel) {
+      // Only retire the tabs captured before creation, never a newly restored panel.
+      const stale = detached.filter((tab) => tab.group.tabs.includes(tab));
+      if (stale.length) {
+        try {
+          await vscode.window.tabGroups.close(stale, true);
+        } catch (error) {
+          console.warn("Huefy: could not close detached Studio tabs", error);
+        }
+      }
+    }
 
     if (
       context.extensionMode !== vscode.ExtensionMode.Production &&

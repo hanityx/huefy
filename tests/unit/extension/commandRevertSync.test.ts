@@ -378,6 +378,7 @@ describe("Command Palette Huefy: Revert Applied Theme host/panel sync", () => {
       applyThemePayloadByMode: async () => undefined,
       revertTheme: async () => {
         await revertGate;
+        return false;
       },
       postCurrentThemeSnapshot: async () => undefined,
       postInstalledThemes: async () => undefined,
@@ -405,9 +406,12 @@ describe("Command Palette Huefy: Revert Applied Theme host/panel sync", () => {
     await handler.liveApplyQueue.waitForIdle();
 
     expect(appliedBgs).toEqual([]);
-    expect(posted).toContainEqual(
-      expect.objectContaining({ type: "revert-result", requestId: "rev-1", ok: true }),
-    );
+    expect(posted).toContainEqual({
+      type: "revert-result",
+      requestId: "rev-1",
+      ok: true,
+      reverted: false,
+    });
   });
 
   it("parses host-reverted bridge messages cleanly", () => {

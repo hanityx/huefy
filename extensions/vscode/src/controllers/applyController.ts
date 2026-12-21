@@ -7,6 +7,7 @@ import {
   type ProfileFileLockLease,
 } from "../host/atomicFile";
 import { applyIterm2Palette } from "../host/iterm2Apply";
+import { mergeMatchingThemeScopedMaps } from "../themeArtifacts/themeSnapshot";
 import type { ExtensionState } from "../host/extensionState";
 import {
   sanitizeAppliedState,
@@ -17,15 +18,48 @@ import {
   createSettingsTransactionManager,
   type GlobalInspection,
 } from "../themeArtifacts/settingsTransaction";
-import { hasAppliedEntries } from "../themeArtifacts/themeApply";
-import { HUEFY_THEME_FILE } from "../themeArtifacts/themeSlot";
+import { hasAppliedEntries, HUEFY_THEME_LABEL } from "../themeArtifacts/themeApply";
 
 // Host lifecycle boundary: all settings writes share one single serial transaction chain.
 const APPLIED_STATE_KEY = "huefy.appliedState.v1";
-const APPLY_MODE_SETTING_KEY = "applyMode";
 
 export type ApplyModeOptions = {
   colorsOnly?: boolean;
+  replaceColors?: boolean;
+};
+
+// Don't apply half a palette when VS Code will keep a higher-priority surface color.
+const checkColorOverrides = (payload: ThemePayload) => {
+  const requested = payload["workbench.colorCustomizations"];
+  if (!Object.keys(requested).length) return;
+  const setting = "workbench.colorCustomizations";
+  const layers = vscode.workspace.getConfiguration().inspect<Record<string, unknown>>(setting);
+  if (!layers) return;
+  const theme = vscode.workspace.getConfiguration("workbench").get<string>("colorTheme") ?? "";
+  const workspace = { ...layers.workspaceValue, ...layers.workspaceFolderValue };
+  const scoped = mergeMatchingThemeScopedMaps(layers.globalValue ?? {}, theme);
+  const local = mergeMatchingThemeScopedMaps(workspace, theme);
+  for (const [key, desired] of Object.entries(requested)) {
+    const actual = local[key] ?? scoped[key] ?? workspace[key];
+    if (
+      typeof desired !== "string" ||
+      typeof actual !== "string" ||
+      actual.toLowerCase() === desired.toLowerCase()
+    )
+      continue;
+    const source = local[key]
+      ? vscode.l10n.t("Workspace settings ({0})", theme)
+      : scoped[key]
+        ? vscode.l10n.t("User settings ({0})", theme)
+        : vscode.l10n.t("Workspace settings");
+    throw new Error(
+      vscode.l10n.t(
+        "Blocked by {0} overriding {1}. Remove or update those overrides in settings, then apply again.",
+        source,
+        setting + " / " + key,
+      ),
+    );
+  }
 };
 
 export const createThemeApplyController = (state: ExtensionState) => {
@@ -128,19 +162,6 @@ export const createThemeApplyController = (state: ExtensionState) => {
     state.appliedState = normalized;
   };
 
-  const writeSlotThemeFile = async (themeJson: unknown) => {
-    if (!state.context) throw new Error("Huefy: extension context unavailable");
-    if (activeLockLease) {
-      await activeLockLease.assertStillOwned();
-    }
-    const filePath = path.join(state.context.extensionPath, HUEFY_THEME_FILE);
-    await writeFileAtomic(
-      filePath,
-      `${JSON.stringify(themeJson, null, 2)}\n`,
-      activeLockLease ? { beforeRename: () => activeLockLease!.assertStillOwned() } : undefined,
-    );
-  };
-
   const withProfileLock = async <T>(operation: () => Promise<T>): Promise<T> => {
     const lockPath = getProfileLockPath(state.context);
     if (!lockPath) return operation();
@@ -157,52 +178,50 @@ export const createThemeApplyController = (state: ExtensionState) => {
   const transactions = createSettingsTransactionManager({
     settingsStore: { inspectGlobal, updateGlobal },
     journalStore: { read: readJournal, write: writeJournal },
-    writeSlotThemeFile,
     withLock: withProfileLock,
   });
 
   const applyThemePayload = async (payload: ThemePayload, options?: ApplyModeOptions) => {
+    checkColorOverrides(payload);
     await transactions.applyOverlay(payload, options);
   };
 
-  const applyThemeSlot = async (payload: ThemePayload) => {
-    await transactions.applySlot(payload);
+  const applyLiveThemePayload = async (payload: ThemePayload, options?: ApplyModeOptions) => {
+    checkColorOverrides(payload);
+    await transactions.applyLive(payload, options);
   };
 
-  const applyLiveThemePayload = async (payload: ThemePayload) => {
-    await transactions.applyLive(payload);
+  // A picker selection outside the old slot writer has no trustworthy backup.
+  const offerBaseTheme = () => {
+    if (vscode.workspace.getConfiguration("workbench").get("colorTheme") !== HUEFY_THEME_LABEL) {
+      return false;
+    }
+    const choose = vscode.l10n.t("Choose Color Theme");
+    void vscode.window
+      .showInformationMessage(
+        vscode.l10n.t("Huefy no longer provides a base theme. Choose one in VS Code."),
+        choose,
+      )
+      .then((action) => {
+        if (action === choose)
+          return vscode.commands.executeCommand("workbench.action.selectTheme");
+      });
+    return true;
   };
 
   const revertTheme = async (silent = false): Promise<boolean> => {
     const { reverted } = await transactions.revert();
-    if (!reverted) {
-      if (!silent) {
-        vscode.window.showInformationMessage(vscode.l10n.t("Huefy: nothing to revert."));
-      }
-      return false;
+    if (!offerBaseTheme() && !silent) {
+      const message = reverted
+        ? vscode.l10n.t("Huefy: reverted.")
+        : vscode.l10n.t("Huefy: nothing to revert.");
+      void vscode.window.showInformationMessage(message);
     }
-
-    if (!silent) {
-      vscode.window.showInformationMessage(vscode.l10n.t("Huefy: reverted."));
-    }
-    return true;
+    return reverted;
   };
 
   const applyThemePayloadByMode = async (payload: ThemePayload, options?: ApplyModeOptions) => {
-    // colorsOnly:true fine-tune overlays NEVER trigger slot mode, even when huefy.applyMode=slot.
-    if (options?.colorsOnly === true) {
-      await applyThemePayload(payload, { colorsOnly: true });
-    } else {
-      const applyMode = vscode.workspace
-        .getConfiguration("huefy")
-        .get<string>(APPLY_MODE_SETTING_KEY, "overlay");
-
-      if (applyMode === "slot") {
-        await applyThemeSlot(payload);
-      } else {
-        await applyThemePayload(payload, { colorsOnly: false });
-      }
-    }
+    await applyThemePayload(payload, options);
 
     // Explicit applies only (Studio Apply, Packs, deep links). Live orb drags go through
     // applyLiveThemePayload and never reach iTerm2. Failures warn but never undo the theme.
@@ -217,7 +236,8 @@ export const createThemeApplyController = (state: ExtensionState) => {
 
   const restoreAppliedState = (context: vscode.ExtensionContext) => {
     state.context = context;
-    transactions.reloadJournal();
+    const journal = transactions.reloadJournal();
+    if (!journal?.colorTheme) offerBaseTheme();
   };
 
   return {

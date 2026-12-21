@@ -68,14 +68,58 @@ export function activate(context: vscode.ExtensionContext) {
     context.extensionMode === vscode.ExtensionMode.Production &&
     !context.globalState.get<boolean>(STUDIO_OPENED_KEY);
   let pendingWelcome: vscode.Disposable | undefined;
+  const groups = vscode.window.tabGroups;
+  const detachedTabs = () => {
+    if (state.panel || !groups || typeof vscode.TabInputWebview !== "function") return [];
+    return groups.all
+      .flatMap((group) => group.tabs)
+      .filter(
+        (tab) =>
+          tab.input instanceof vscode.TabInputWebview &&
+          ["huefy.panel", "mainThreadWebview-huefy.panel"].includes(tab.input.viewType),
+      );
+  };
   const openStudio = async (immersive = false) => {
     pendingWelcome?.dispose();
     pendingWelcome = undefined;
-    await panelController.openPanel(context, { immersive });
-    if (needsWelcome()) {
+    await panelController.openPanel(context, {
+      immersive,
+      reconnect: immersive ? undefined : detachedTabs(),
+    });
+    if (state.panel && needsWelcome()) {
       await context.globalState.update(STUDIO_OPENED_KEY, true);
     }
   };
+
+  if (typeof vscode.window.registerWebviewPanelSerializer === "function") {
+    context.subscriptions.push(
+      vscode.window.registerWebviewPanelSerializer("huefy.panel", {
+        deserializeWebviewPanel: async (webviewPanel) => {
+          pendingWelcome?.dispose();
+          pendingWelcome = undefined;
+          await panelController.openPanel(context, { restore: webviewPanel });
+        },
+      }),
+    );
+  }
+
+  // Restart Extension Host can leave a visible tab without a controller. Normal
+  // window restoration is handled by the serializer; only reconnect a stale owner.
+  if (groups && typeof vscode.TabInputWebview === "function") {
+    const reconnect = () => {
+      const tabs = detachedTabs();
+      if (tabs.some((tab) => tab.isActive))
+        void panelController.openPanel(context, { reconnect: tabs }).catch(console.error);
+    };
+    const startup = setTimeout(reconnect, 0);
+    context.subscriptions.push(
+      { dispose: () => clearTimeout(startup) },
+      groups.onDidChangeTabs(({ changed }) => {
+        if (changed.some((tab) => tab.isActive && tab.input instanceof vscode.TabInputWebview))
+          reconnect();
+      }),
+    );
+  }
 
   context.subscriptions.push(
     vscode.window.registerUriHandler({

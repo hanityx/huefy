@@ -1,5 +1,7 @@
 {
   "Huefy Live Apply": "Huefy 실시간 적용",
+  "Huefy no longer provides a base theme. Choose one in VS Code.": "Huefy 기본 테마 지원이 종료됐습니다. VS Code에서 사용할 테마를 선택하세요.",
+  "Choose Color Theme": "색 테마 선택",
   "Huefy: nothing to revert.": "Huefy: 되돌릴 변경 사항이 없습니다.",
   "Huefy: reverted.": "Huefy: 이전 테마로 되돌렸어요.",
   "Huefy: iTerm2 auto-apply skipped ({0})": "Huefy: iTerm2에 자동 적용하지 못했어요. ({0})",
@@ -18,5 +20,9 @@
   "Huefy live apply skipped ({0})": "Huefy 실시간 적용을 건너뛰었어요. ({0})",
   "Huefy revert failed: {0}": "원래 테마로 되돌리지 못했어요: {0}",
   "Huefy could not back up the latest edits. Keep the panel open and retry saving.": "최신 변경 사항을 백업하지 못했어요. 패널을 열어 둔 채로 다시 저장해 주세요.",
-  "Huefy retained an unreadable recovery file and opened the saved draft.": "읽을 수 없는 복구 파일은 보관하고 저장된 초안을 열었어요."
+  "Huefy retained an unreadable recovery file and opened the saved draft.": "읽을 수 없는 복구 파일은 보관하고 저장된 초안을 열었어요.",
+  "Blocked by {0} overriding {1}. Remove or update those overrides in settings, then apply again.": "{0}에서 {1} 항목을 우선 덮어쓰고 있어 적용하지 않았어요. 설정에서 해당 항목을 정리한 뒤 다시 적용해 주세요.",
+  "Workspace settings": "작업 영역 설정",
+  "Workspace settings ({0})": "작업 영역 설정({0})",
+  "User settings ({0})": "사용자 설정({0})"
 }

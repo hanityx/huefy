@@ -3,8 +3,5 @@
   "command.focus": "Huefy: Open Focus Panel",
   "command.studio": "Huefy: Live Studio",
   "command.revert": "Huefy: Revert Applied Theme",
-  "config.iterm": "Also send terminal colors to the current iTerm2 session.",
-  "config.mode": "Choose where Huefy applies theme colors.",
-  "config.overlay": "Apply on top of the current theme.",
-  "config.slot": "Use the bundled Huefy theme slot."
+  "config.iterm": "Also send terminal colors to the current iTerm2 session."
 }

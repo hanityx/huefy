@@ -5,17 +5,14 @@ import {
   buildLiveApplyPlan,
   buildPreparedJournalState,
   buildRevertPlan,
-  buildSlotApplyPlan,
   deepClone,
   deepEqual,
   hasAppliedEntries,
-  hasOverlayEntries,
   makeEmptyAppliedState,
   reconcilePendingAppliedState,
   type ThemeSettingKey,
   type ThemeStateSnapshot,
 } from "./themeApply";
-import { buildSlotThemeJson, HUEFY_THEME_LABEL } from "./themeSlot";
 
 export type GlobalInspection = {
   existed: boolean;
@@ -35,9 +32,10 @@ export type JournalStore = {
 export type CreateSettingsTransactionManagerOptions = {
   settingsStore: SettingsStore;
   journalStore: JournalStore;
-  writeSlotThemeFile?: (themeJson: unknown) => Promise<void>;
   withLock?: <T>(operation: () => Promise<T>) => Promise<T>;
 };
+
+type OverlayOptions = { colorsOnly?: boolean; live?: boolean; replaceColors?: boolean };
 
 type WriteCategory = "workbench" | "token" | "semantic" | "colorTheme" | "setting";
 
@@ -52,6 +50,30 @@ type PlannedWrite = {
 
 const isPlainObject = (input: unknown): input is Record<string, unknown> =>
   Boolean(input) && typeof input === "object" && !Array.isArray(input);
+
+const omitsAppliedColors = (state: AppliedState, payload: ThemePayload) => {
+  const workbench = payload["workbench.colorCustomizations"];
+  const tokens = payload["editor.tokenColorCustomizations"];
+  const semantic = payload["editor.semanticTokenColorCustomizations"];
+  const rules = tokens.textMateRules;
+  return (
+    Object.keys(state.workbench).some((key) => !(key in workbench)) ||
+    Object.keys(state.token).some((key) => !(key in tokens)) ||
+    Object.keys(state.semantic).some((key) => !(key in semantic)) ||
+    state.semanticEntries?.some(
+      ({ path }) =>
+        path.reduce<unknown>(
+          (value, key) => (isPlainObject(value) ? value[key] : undefined),
+          semantic,
+        ) === undefined,
+    ) ||
+    state.ownedTextMateRules?.some(
+      ({ scope }) =>
+        !Array.isArray(rules) ||
+        !rules.some((rule) => isPlainObject(rule) && deepEqual(rule.scope, scope)),
+    )
+  );
+};
 
 const matchesInspection = (inspection: GlobalInspection, targetValue: unknown): boolean => {
   if (targetValue === undefined) {
@@ -248,7 +270,6 @@ const mergeReplannedCategoryBackup = (
 export const createSettingsTransactionManager = ({
   settingsStore,
   journalStore,
-  writeSlotThemeFile,
   withLock,
 }: CreateSettingsTransactionManagerOptions) => {
   let currentAppliedState: AppliedState | null = journalStore.read();
@@ -271,7 +292,7 @@ export const createSettingsTransactionManager = ({
 
   const applyOverlayInternal = async (
     payload: ThemePayload,
-    options: { colorsOnly?: boolean; live?: boolean } = {},
+    options: OverlayOptions = {},
   ): Promise<{ changed: boolean }> => {
     const colorsOnly = options.colorsOnly === true;
     const live = options.live === true;
@@ -280,9 +301,21 @@ export const createSettingsTransactionManager = ({
     // Reload authoritative journal under lock and reconcile any unresolved pending values
     // against actual settings before planning so multi-window and consecutive interrupted
     // transactions never lose prior backups or committed values.
-    const rawJournalState = syncJournalFromStore();
-    const current = readGlobalSnapshot(settingsStore);
-    const previousAppliedState = reconcilePendingAppliedState(rawJournalState, current);
+    let rawJournalState = syncJournalFromStore();
+    let current = readGlobalSnapshot(settingsStore);
+    let previousAppliedState = reconcilePendingAppliedState(rawJournalState, current);
+    if (
+      options.replaceColors &&
+      previousAppliedState &&
+      omitsAppliedColors(previousAppliedState, payload)
+    ) {
+      // Narrowing a preview (e.g. Pack -> just keyword): remove the previous layer
+      // under the same profile lock. Never reset a root directly or infer its defaults.
+      await revertInternal(true);
+      rawJournalState = syncJournalFromStore();
+      current = readGlobalSnapshot(settingsStore);
+      previousAppliedState = reconcilePendingAppliedState(rawJournalState, current);
+    }
     const computePlan = (snapshot: ThemeStateSnapshot, targetPayload: ThemePayload = payload) =>
       live
         ? buildLiveApplyPlan({
@@ -363,13 +396,22 @@ export const createSettingsTransactionManager = ({
 
     let finalAppliedState = plan.appliedState;
     const journalChanged = !deepEqual(previousAppliedState, finalAppliedState);
-    if (writes.length === 0 && !journalChanged) {
+    // A no-op cannot settle a failed write still open in a dirty settings buffer.
+    if (writes.length === 0) {
       return { changed: false };
     }
 
     // Persist prepared recovery journal (preserving last-committed + pending values)
     // strictly BEFORE any settings write.
-    let preparedState = buildPreparedJournalState(previousAppliedState, finalAppliedState);
+    const prepare = (state: AppliedState) => {
+      const token = writes.find((write) => write.category === "token")?.nextValue;
+      return buildPreparedJournalState(
+        previousAppliedState,
+        state,
+        isPlainObject(token) ? token.textMateRules : undefined,
+      );
+    };
+    let preparedState = prepare(finalAppliedState);
     if (journalChanged) {
       await journalStore.write(preparedState);
       currentAppliedState = deepClone(preparedState);
@@ -377,6 +419,7 @@ export const createSettingsTransactionManager = ({
 
     const attemptedWrites: PlannedWrite[] = [];
     let writeError: unknown = null;
+    let recoveryState = rawJournalState;
 
     for (const write of writes) {
       try {
@@ -436,9 +479,13 @@ export const createSettingsTransactionManager = ({
             write.deltaAppliedState = freshDelta;
           }
 
-          if (!deepEqual(nextFinalState, finalAppliedState)) {
+          const nextPrepared = prepare(nextFinalState);
+          if (
+            !deepEqual(nextFinalState, finalAppliedState) ||
+            !deepEqual(nextPrepared, preparedState)
+          ) {
             finalAppliedState = nextFinalState;
-            preparedState = buildPreparedJournalState(previousAppliedState, finalAppliedState);
+            preparedState = nextPrepared;
             await journalStore.write(preparedState);
             currentAppliedState = deepClone(preparedState);
             // Re-inspect after the journal await in case another concurrent edit landed.
@@ -459,7 +506,19 @@ export const createSettingsTransactionManager = ({
           continue;
         }
 
-        await settingsStore.updateGlobal(write.key, write.nextValue);
+        await settingsStore.updateGlobal(write.key, write.nextValue).catch((error) => {
+          // VS Code may stage this write in a dirty settings.json before the save fails.
+          // Only this root may surface later; other planned writes were never attempted.
+          if (/\b(EACCES|EPERM|EROFS|ENOSPC|NoPermissions)\b/.test(String(error))) {
+            const staged = mergeReplannedCategoryBackup(
+              previousAppliedState ?? makeEmptyAppliedState(),
+              finalAppliedState,
+              write,
+            );
+            recoveryState = prepare(staged);
+          }
+          throw error;
+        });
         attemptedWrites.push(write);
       } catch (error) {
         writeError = error;
@@ -513,8 +572,8 @@ export const createSettingsTransactionManager = ({
 
       if (rollbackComplete) {
         try {
-          await journalStore.write(previousAppliedState);
-          currentAppliedState = previousAppliedState;
+          await journalStore.write(recoveryState);
+          currentAppliedState = recoveryState;
         } catch {
           // Retain persisted recovery journal if journal rollback fails.
         }
@@ -535,9 +594,11 @@ export const createSettingsTransactionManager = ({
     return { changed: writes.length > 0 || journalChanged };
   };
 
-  const revertInternal = async (): Promise<{ reverted: boolean }> => {
-    const activeState = syncJournalFromStore();
-    if (!activeState || !hasAppliedEntries(activeState)) {
+  const revertInternal = async (colorsOnly = false): Promise<{ reverted: boolean }> => {
+    const journal = syncJournalFromStore();
+    if (!journal) return { reverted: false };
+    const activeState = colorsOnly ? { ...journal, colorTheme: null, settings: {} } : journal;
+    if (!hasAppliedEntries(activeState)) {
       return { reverted: false };
     }
 
@@ -627,7 +688,8 @@ export const createSettingsTransactionManager = ({
       }
     }
 
-    const remainingState = deepClone(activeState);
+    const remainingState = deepClone(journal);
+    let reverted = false;
     let revertError: unknown = null;
 
     for (const write of writes) {
@@ -666,6 +728,7 @@ export const createSettingsTransactionManager = ({
         }
 
         await settingsStore.updateGlobal(write.key, nextRevertValue);
+        reverted = true;
         if (write.category === "colorTheme") {
           remainingState.colorTheme = null;
         } else if (write.category === "workbench") {
@@ -701,69 +764,13 @@ export const createSettingsTransactionManager = ({
       throw revertError;
     }
 
-    await journalStore.write(null);
-    currentAppliedState = null;
-    return { reverted: true };
-  };
-
-  const applySlotInternal = async (payload: ThemePayload): Promise<void> => {
-    if (!writeSlotThemeFile) {
-      throw new Error("Huefy: slot theme writer unavailable");
-    }
-
-    syncJournalFromStore();
-    if (hasOverlayEntries(currentAppliedState)) {
-      await revertInternal();
-    }
-
-    const themeJson = buildSlotThemeJson(payload, HUEFY_THEME_LABEL);
-    await writeSlotThemeFile(themeJson);
-
-    const rawSlotJournal = syncJournalFromStore();
-    const slotSnapshot = readGlobalSnapshot(settingsStore);
-    const previousAppliedState = reconcilePendingAppliedState(rawSlotJournal, slotSnapshot);
-    const colorThemeInspect = settingsStore.inspectGlobal("workbench.colorTheme");
-    const slotPlan = buildSlotApplyPlan({
-      appliedState: previousAppliedState,
-      currentColorThemeExisted: colorThemeInspect.existed,
-      currentColorTheme: colorThemeInspect.value,
-    });
-
-    const journalChanged = !deepEqual(previousAppliedState, slotPlan.appliedState);
-    const preparedSlotState = buildPreparedJournalState(
-      previousAppliedState,
-      slotPlan.appliedState,
-    );
-    if (journalChanged) {
-      await journalStore.write(preparedSlotState);
-      currentAppliedState = deepClone(preparedSlotState);
-    }
-
-    if (slotPlan.shouldWriteColorTheme) {
-      try {
-        await settingsStore.updateGlobal("workbench.colorTheme", slotPlan.colorTheme);
-      } catch (error) {
-        const postFailInspect = settingsStore.inspectGlobal("workbench.colorTheme");
-        if (!matchesInspection(postFailInspect, slotPlan.colorTheme)) {
-          try {
-            await journalStore.write(previousAppliedState);
-            currentAppliedState = previousAppliedState;
-          } catch {
-            // Retain journal if restoration fails.
-          }
-        }
-        throw error;
-      }
-    }
-
-    if (journalChanged && !deepEqual(preparedSlotState, slotPlan.appliedState)) {
-      try {
-        await journalStore.write(slotPlan.appliedState);
-        currentAppliedState = deepClone(slotPlan.appliedState);
-      } catch {
-        // Keep prepared journal intact so Revert reconciles pending colorTheme.
-      }
-    }
+    const retained =
+      colorsOnly && (journal.colorTheme || Object.keys(journal.settings).length)
+        ? { ...makeEmptyAppliedState(), colorTheme: journal.colorTheme, settings: journal.settings }
+        : null;
+    await journalStore.write(retained);
+    currentAppliedState = retained;
+    return { reverted };
   };
 
   return {
@@ -774,13 +781,10 @@ export const createSettingsTransactionManager = ({
       return currentAppliedState ? deepClone(currentAppliedState) : null;
     },
     runExclusive: runSerial,
-    applyOverlay: (payload: ThemePayload, options?: { colorsOnly?: boolean }) =>
-      runSerial(() =>
-        applyOverlayInternal(payload, { colorsOnly: options?.colorsOnly, live: false }),
-      ),
-    applyLive: (payload: ThemePayload) =>
-      runSerial(() => applyOverlayInternal(payload, { colorsOnly: true, live: true })),
-    applySlot: (payload: ThemePayload) => runSerial(() => applySlotInternal(payload)),
+    applyOverlay: (payload: ThemePayload, options?: OverlayOptions) =>
+      runSerial(() => applyOverlayInternal(payload, { ...options, live: false })),
+    applyLive: (payload: ThemePayload, options?: OverlayOptions) =>
+      runSerial(() => applyOverlayInternal(payload, { ...options, colorsOnly: true, live: true })),
     revert: () => runSerial(() => revertInternal()),
   };
 };

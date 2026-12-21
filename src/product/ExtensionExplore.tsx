@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { applyThemeToVsCodeHost } from "@/shared/infra/vscodeLiveApplyHost";
 import {
   postRevertThemeToVsCode,
@@ -36,7 +36,6 @@ export function ExtensionExplore() {
   const [status, setStatus] = useState<string | null>(null);
   const [pendingRequestId, setPendingRequestId] = useState<string | null>(null);
   const [pendingThemeName, setPendingThemeName] = useState<string | null>(null);
-  const requestCounterRef = useRef(0);
   const items = useMemo(() => sortSampleItems(SAMPLE, "Popular").slice(0, 12), []);
 
   useEffect(() => {
@@ -47,7 +46,7 @@ export function ExtensionExplore() {
       if (message.type === "revert-result") {
         setStatus(
           message.ok
-            ? tx("status.reverted")
+            ? tx(message.reverted === false ? "status.nothingToRevert" : "status.reverted")
             : tx("status.revertFailed", { error: message.error ?? tx("status.unknown") }),
         );
         return;
@@ -73,8 +72,7 @@ export function ExtensionExplore() {
   }, [pendingRequestId, pendingThemeName, tx]);
 
   const nextRequestId = () => {
-    requestCounterRef.current += 1;
-    return `explore-apply-${requestCounterRef.current}`;
+    return `explore-apply-${crypto.randomUUID()}`;
   };
 
   return (
@@ -90,6 +88,7 @@ export function ExtensionExplore() {
             size="sm"
             className={styles.secondaryAction}
             disabled={pendingRequestId !== null}
+            title={tx("action.revertHint")}
             onClick={() => {
               const requestId = nextRequestId();
               setPendingRequestId(requestId);
@@ -131,6 +130,11 @@ export function ExtensionExplore() {
                 size="sm"
                 className={styles.secondaryAction}
                 disabled={pendingRequestId !== null}
+                aria-label={
+                  pendingRequestId && pendingThemeName === themeName
+                    ? tx("explore.status.applying", { name: themeName })
+                    : tx("a11y.applyPackTheme", { name: themeName })
+                }
                 onClick={() => {
                   const requestId = nextRequestId();
                   setPendingRequestId(requestId);

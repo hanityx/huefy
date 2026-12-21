@@ -3,8 +3,5 @@
   "command.focus": "Huefy: Abrir el panel de edición sin distracciones",
   "command.studio": "Huefy: Abrir el estudio en vivo",
   "command.revert": "Huefy: Revertir el tema aplicado",
-  "config.iterm": "Aplica también los colores del terminal a la sesión actual de iTerm2.",
-  "config.mode": "Elige cómo aplica Huefy los colores del tema.",
-  "config.overlay": "Aplica los colores sobre el tema actual.",
-  "config.slot": "Aplica los colores al tema Huefy incluido en la extensión."
+  "config.iterm": "Aplica también los colores del terminal a la sesión actual de iTerm2."
 }

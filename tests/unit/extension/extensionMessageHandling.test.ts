@@ -68,8 +68,6 @@ describe("VS Code extension message handling", () => {
     );
 
     expect(applyController).toContain("createSettingsTransactionManager");
-    expect(applyController).toContain("if (options?.colorsOnly === true)");
-    expect(applyController).toContain("transactions.applyLive(payload)");
     expect(applyController).toContain("inspected.globalValue");
 
     expect(messageHandler).toContain("createLatestOnlyLiveApplyQueue");

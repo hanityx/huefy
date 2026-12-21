@@ -5,11 +5,10 @@ import {
   buildApplyPlan,
   buildLiveApplyPlan,
   buildRevertPlan,
-  buildSlotApplyPlan,
+  HUEFY_THEME_LABEL,
   hasThemePayloadEntries,
   makeEmptyAppliedState,
 } from "../../../extensions/vscode/src/themeArtifacts/themeApply";
-import { HUEFY_THEME_LABEL } from "../../../extensions/vscode/src/themeArtifacts/themeSlot";
 
 const EMPTY_PAYLOAD = {
   "workbench.colorCustomizations": {},
@@ -195,23 +194,17 @@ describe("theme overlay apply plan (base preservation & absent original settings
 });
 
 describe("slot ownership and legacy colorTheme compatibility", () => {
-  it("records appliedValue=Huefy on slot apply and restores base only while Huefy is still selected", () => {
-    const slotPlan = buildSlotApplyPlan({
-      appliedState: null,
-      currentColorThemeExisted: true,
-      currentColorTheme: "Tokyo Night",
-    });
-
-    expect(slotPlan.colorTheme).toBe(HUEFY_THEME_LABEL);
-    expect(slotPlan.appliedState.colorTheme).toEqual({
+  it("restores a saved slot backup only while Huefy is still selected", () => {
+    const appliedState = makeEmptyAppliedState();
+    appliedState.colorTheme = {
       existed: true,
       value: "Tokyo Night",
       appliedValue: HUEFY_THEME_LABEL,
-    });
+    };
 
     // When current colorTheme is still Huefy -> restores Tokyo Night.
     const revertMatching = buildRevertPlan({
-      appliedState: slotPlan.appliedState,
+      appliedState,
       current: {
         colorTheme: HUEFY_THEME_LABEL,
         colorThemeExisted: true,
@@ -226,7 +219,7 @@ describe("slot ownership and legacy colorTheme compatibility", () => {
 
     // When user switched to Default Dark Modern -> preserves user choice!
     const revertUserSwitched = buildRevertPlan({
-      appliedState: slotPlan.appliedState,
+      appliedState,
       current: {
         colorTheme: BASE_COLOR_THEME,
         colorThemeExisted: true,
@@ -240,7 +233,7 @@ describe("slot ownership and legacy colorTheme compatibility", () => {
 
     // When user explicitly removed workbench.colorTheme -> preserves removal!
     const revertUserRemoved = buildRevertPlan({
-      appliedState: slotPlan.appliedState,
+      appliedState,
       current: {
         colorThemeExisted: false,
         workbench: {},

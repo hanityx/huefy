@@ -1,5 +1,7 @@
 {
   "Huefy Live Apply": "Huefy: aplicación en tiempo real",
+  "Huefy no longer provides a base theme. Choose one in VS Code.": "Huefy ya no incluye un tema base. Elige uno en VS Code.",
+  "Choose Color Theme": "Elegir tema de color",
   "Huefy: nothing to revert.": "Huefy: no hay cambios que revertir.",
   "Huefy: reverted.": "Huefy: se ha restaurado el tema anterior.",
   "Huefy: iTerm2 auto-apply skipped ({0})": "Huefy: se ha omitido la aplicación automática en iTerm2 ({0}).",
@@ -18,5 +20,9 @@
   "Huefy live apply skipped ({0})": "Se ha omitido la aplicación en vivo de Huefy ({0}).",
   "Huefy revert failed: {0}": "No se ha podido restablecer el tema anterior: {0}",
   "Huefy could not back up the latest edits. Keep the panel open and retry saving.": "No se ha podido hacer una copia de los últimos cambios. Deja el panel abierto y vuelve a guardar.",
-  "Huefy retained an unreadable recovery file and opened the saved draft.": "Se ha conservado el archivo de recuperación ilegible y se ha abierto el borrador guardado."
+  "Huefy retained an unreadable recovery file and opened the saved draft.": "Se ha conservado el archivo de recuperación ilegible y se ha abierto el borrador guardado.",
+  "Blocked by {0} overriding {1}. Remove or update those overrides in settings, then apply again.": "Bloqueado porque {0} invalida {1}. Elimina o actualiza esas invalidaciones en la configuración y vuelve a aplicar.",
+  "Workspace settings": "la configuración del área de trabajo",
+  "Workspace settings ({0})": "la configuración del área de trabajo ({0})",
+  "User settings ({0})": "la configuración de usuario ({0})"
 }

@@ -118,7 +118,7 @@ export type CreateWebviewMessageHandlerOptions = {
   postToPanel: (message: unknown) => Promise<boolean>;
   applyLiveThemePayload: (payload: ThemePayload) => Promise<void>;
   applyThemePayloadByMode: (payload: ThemePayload, options?: ApplyModeOptions) => Promise<void>;
-  revertTheme: () => Promise<void>;
+  revertTheme: () => Promise<boolean | void>;
   postCurrentThemeSnapshot: (requestId?: string) => Promise<void>;
   postInstalledThemes: (requestId?: string) => Promise<void>;
   postInstalledThemeSnapshot: (themeId: string, requestId?: string) => Promise<void>;
@@ -358,16 +358,18 @@ export const createWebviewMessageHandler = ({
 
     if (message.type === "revert-theme") {
       try {
-        await liveApplyQueue.runExclusive(async () => {
-          await revertTheme();
+        const reverted = await liveApplyQueue.runExclusive(async () => {
+          const result = await revertTheme();
           liveApplyQueue.clearPending();
+          return result !== false;
         });
         if (message.requestId) {
           await postToPanel({
             type: "revert-result",
             requestId: message.requestId,
             ok: true,
-            revertedAt: Date.now(),
+            reverted,
+            ...(reverted ? { revertedAt: Date.now() } : {}),
           });
         }
       } catch (error) {

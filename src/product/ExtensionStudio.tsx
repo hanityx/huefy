@@ -14,7 +14,11 @@ import {
   EXTENSION_WIDE_COMPOSER_QUERY,
   useFloatingComposer,
 } from "@/features/builder/useBuilderStudioLayout";
-import { usePaletteToolPreviews } from "@/features/builder/usePaletteToolPreviews";
+import {
+  describeContrastToolsState,
+  usePaletteToolPreviews,
+} from "@/features/builder/usePaletteToolPreviews";
+import { formatContrastRatio } from "@/shared/domain/wcagAutoFix";
 import { useDockSheet } from "@/shared/ui/useDockSheet";
 import { themeToComposerPalette } from "@/shared/domain/composerPalette";
 import {
@@ -59,7 +63,13 @@ import {
   type Locale,
   type MessageKey,
 } from "@/shared/model/i18n";
-import { defaultTheme, tokenKeys, type Theme, type TokenKey } from "@/shared/model/models";
+import {
+  defaultTheme,
+  withPaletteBase,
+  tokenKeys,
+  type Theme,
+  type TokenKey,
+} from "@/shared/model/models";
 import { SURFACE_DEFAULTS } from "@/shared/model/surfaceDefaults";
 import { Button, FineTuneHexField, Toast } from "@/shared/ui";
 import {
@@ -133,6 +143,12 @@ const makeTheme = (recipe: ThemeRecipe): Theme => {
   };
 };
 
+const nextVariantName = (baseName: string, existing: readonly { name: string }[]): string => {
+  let index = existing.length + 1;
+  while (existing.some((variant) => variant.name === `${baseName} #${index}`)) index++;
+  return `${baseName} #${index}`;
+};
+
 type ExtensionStudioProps = {
   isActive?: boolean;
   deeplinkRecipe?: DeeplinkRecipe | null;
@@ -160,11 +176,14 @@ export function ExtensionStudio({
     [locale],
   );
 
+  const [statusFeedback, setStatusFeedback] = useState<string | null>(null);
   const [store] = useState(
     () =>
       draftStore ??
       createStudioDraftStore({
         initialTheme: makeTheme(DEFAULT_EXTENSION_RECIPE),
+        onRevert: (reverted) =>
+          setStatusFeedback(tx(reverted ? "status.reverted" : "status.nothingToRevert")),
         initialSourceLabel: DEFAULT_EXTENSION_RECIPE.name ?? "Huefy Graphite",
       }),
   );
@@ -181,14 +200,28 @@ export function ExtensionStudio({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerTab, setPickerTab] = useState<PickerTab>("installed");
   const [compareMode, setCompareMode] = useState<"edited" | "original">("edited");
-  const [activeRoleKey, setActiveRoleKey] = useState<RecipeRole>("keyword");
+  const [activeRoleKey, setActiveRoleKey] = useState<RecipeRole | null>(null);
+  const [lockedRoles, setLockedRoles] = useState<readonly RecipeRole[]>([]);
   const [wcagTarget, setWcagTarget] = useState<WcagTargetLevel>("AA");
   const [colorBlindMode, setColorBlindMode] = useState<ColorBlindMode>("none");
-  const [statusFeedback, setStatusFeedback] = useState<string | null>(null);
   const prevActiveRef = useRef(isActive);
+  const toolbarRef = useRef<HTMLElement | null>(null);
   const sourceRegionRef = useRef<HTMLDivElement | null>(null);
   const dockRailRef = useRef<HTMLDivElement | null>(null);
   const dockMountRef = useRef<HTMLDivElement | null>(null);
+
+  // In split editors the toolbar wraps as the draft status and actions change.
+  useEffect(() => {
+    const toolbar = toolbarRef.current;
+    const sheet = sheetRegionRef.current;
+    if (!activeSheet || !toolbar || !sheet) return;
+    const observer = new ResizeObserver(() => {
+      sheet.style.setProperty("--toolbar-bottom", `${toolbar.getBoundingClientRect().bottom}px`);
+    });
+    observer.observe(toolbar);
+    return () => observer.disconnect();
+  }, [activeSheet, sheetRegionRef]);
+
   const handleOpenFloatingComposer = useCallback(() => {
     closeSheet();
     setPickerOpen(false);
@@ -442,16 +475,19 @@ export function ExtensionStudio({
     [colorBlindMode, editingTheme],
   );
   const previewTheme = useMemo(() => {
-    if (compareMode === "edited") return cvdSimulatedTheme;
+    if (compareMode === "edited") return withPaletteBase(cvdSimulatedTheme, sourceTheme);
     return colorBlindMode === "none"
       ? sourceTheme
       : simulateColorBlindTheme(sourceTheme, colorBlindMode);
   }, [colorBlindMode, compareMode, cvdSimulatedTheme, sourceTheme]);
 
   const {
-    contrast: { theme: contrastTheme, fixes: failingFixes },
-    pair: { theme: pairedPreviewTheme, appearance: targetAppearance },
-  } = usePaletteToolPreviews(editingTheme, wcagTarget);
+    contrast: contrastPreview,
+    pair: { theme: pairedPreviewTheme, appearance: targetAppearance, hasChanges: pairHasChanges },
+  } = usePaletteToolPreviews(editingTheme, wcagTarget, lockedRoles);
+  const contrastTheme = contrastPreview.theme;
+  const failingFixes = contrastPreview.fixes;
+  const contrastTools = describeContrastToolsState(contrastPreview, sharedT);
   const conflictReport = useMemo(() => checkSyntaxColorConflicts(editingTheme), [editingTheme]);
   const cvdReport = useMemo(
     () =>
@@ -518,7 +554,8 @@ export function ExtensionStudio({
   const commitPickerItem = useCallback(
     (item: PickerItemModel) => {
       if (item.source === "installed") {
-        requestPickerSource(item.id);
+        // An active theme includes the user's customizations, not just the installed file.
+        requestPickerSource(item.isHostActive ? null : item.id);
         return;
       }
       try {
@@ -644,7 +681,7 @@ export function ExtensionStudio({
   const showFontSwitcher = isRunningInVsCodeWebview() || installedFonts.length > 0;
 
   const handleExportDraftJson = () => {
-    copyWithHostAck(store.exportDraftJson(), sharedT("composer.paletteJsonCopied"));
+    copyWithHostAck(store.exportDraftJson(), tx("status.draftJsonCopied"));
   };
 
   const handleCopySettings = () => {
@@ -725,6 +762,7 @@ export function ExtensionStudio({
         size="sm"
         className={styles.secondaryAction}
         disabled={studioStatus.busy}
+        title={tx("action.revertHint")}
         onClick={() => store.revertHostTheme()}
       >
         {studioStatus.revertLabel}
@@ -765,6 +803,8 @@ export function ExtensionStudio({
       >
         <FineTuneHexField
           label={label}
+          hexAriaLabel={sharedT("composer.hexValue", { role: label })}
+          pickerAriaLabel={sharedT("composer.colorPicker", { role: label })}
           color={hex}
           hexValidationMessage={tx("error.hexFormat")}
           onCommitColor={commitColor}
@@ -827,7 +867,7 @@ export function ExtensionStudio({
       data-composer-layout={composerFloating ? "side" : "dock"}
     >
       {/* Unified 56px Extension Header */}
-      <header className={styles.toolbar} aria-label={tx("toolbar.aria")}>
+      <header ref={toolbarRef} className={styles.toolbar} aria-label={tx("toolbar.aria")}>
         <div ref={sourceRegionRef} className={styles.toolbarLeft}>
           {headerBrandSlot ? (
             <>
@@ -946,6 +986,17 @@ export function ExtensionStudio({
               {changedCount > 0 ? <span className={styles.abBadge}>{changedCount}</span> : null}
             </Button>
           </div>
+          {changedCount > 0 && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className={styles.abBtn}
+              title={sharedT("composer.discardChanges")}
+              onClick={() => store.resetEditingToSource()}
+            >
+              {tx("action.resetDraft")}
+            </Button>
+          )}
         </div>
       </header>
 
@@ -1035,6 +1086,7 @@ export function ExtensionStudio({
         <div className={styles.workspace}>
           <CodePreviewCanvas
             theme={previewTheme}
+            onSelectToken={setActiveRoleKey}
             previewAriaLabel={tx("preview.aria")}
             terminalTabLabel={sharedT("export.category.terminal")}
             terminalPreviewAriaLabel={sharedT("preview.terminalTitle")}
@@ -1076,16 +1128,25 @@ export function ExtensionStudio({
             displayNameOverride={editingTheme.name}
             subtitle={
               changedRoleSet.size > 0
-                ? sharedT("composer.fromBaseEdited", {
-                    name: sourceLabel,
-                    count: changedRoleSet.size,
-                  })
+                ? sharedT(
+                    changedRoleSet.size === 1
+                      ? "composer.fromBaseEditedOne"
+                      : "composer.fromBaseEdited",
+                    {
+                      name: sourceLabel,
+                      count: changedRoleSet.size,
+                    },
+                  )
                 : sharedT("composer.fromBase", { name: sourceLabel })
             }
             items={[]}
             paletteOverride={composerPalette}
+            originalPalette={
+              compareMode === "original" ? themeToComposerPalette(sourceTheme) : undefined
+            }
             activeRoleKey={activeRoleKey}
             onSelectRole={setActiveRoleKey}
+            onLockedRolesChange={setLockedRoles}
             onPreviewPalette={(palette) => {
               store.updatePalette(palette);
             }}
@@ -1120,6 +1181,7 @@ export function ExtensionStudio({
                   : activeSheet === "tools"
                     ? tx("sheet.tools")
                     : tx("sheet.export")}
+                {activeSheet === "export" && changedCount > 0 && ` · ${sharedT("studio.edited")}`}
               </span>
               <div className={styles.dockSheetHeadRight}>
                 <Button
@@ -1191,51 +1253,55 @@ export function ExtensionStudio({
                       </div>
                     </div>
                     <div className={styles.toolsList}>
-                      {failingFixes.length === 0 ? (
-                        <p className={styles.toolsMuted}>
-                          {sharedT("studio.toolsContrastAllPass", { level: wcagTarget })}
+                      {failingFixes.slice(0, 3).map((fix) => (
+                        <div key={fix.role} className={styles.toolsRow}>
+                          <span className={styles.toolsRowLead}>
+                            <span
+                              className={styles.toolsMiniSwatch}
+                              style={{ "--swatch-color": fix.beforeHex } as CSSProperties}
+                              aria-hidden="true"
+                            />
+                            <span aria-hidden="true">→</span>
+                            <span
+                              className={styles.toolsMiniSwatch}
+                              style={{ "--swatch-color": fix.afterHex } as CSSProperties}
+                              aria-hidden="true"
+                            />
+                            <span>{formatRoleName(fix.role)}</span>
+                          </span>
+                          <span className={styles.toolsDiff}>
+                            <span className={styles.roleCrFail}>
+                              {formatContrastRatio(fix.beforeRatio, fix.targetRatio)}
+                            </span>
+                            <span aria-hidden="true">→</span>
+                            <span className={fix.passes ? undefined : styles.roleCrFail}>
+                              {formatContrastRatio(fix.afterRatio, fix.targetRatio)}
+                            </span>
+                          </span>
+                        </div>
+                      ))}
+                      {contrastTools.statusMessage ? (
+                        <p
+                          className={`${styles.toolsMuted} ${
+                            contrastTools.statusTone === "fail" ? styles.roleCrFail : ""
+                          }`}
+                          role="status"
+                        >
+                          {contrastTools.statusMessage}
                         </p>
-                      ) : (
-                        failingFixes.slice(0, 3).map((fix) => (
-                          <div key={fix.role} className={styles.toolsRow}>
-                            <span className={styles.toolsRowLead}>
-                              <span
-                                className={styles.toolsMiniSwatch}
-                                style={{ "--swatch-color": fix.beforeHex } as CSSProperties}
-                                aria-hidden="true"
-                              />
-                              <span aria-hidden="true">→</span>
-                              <span
-                                className={styles.toolsMiniSwatch}
-                                style={{ "--swatch-color": fix.afterHex } as CSSProperties}
-                                aria-hidden="true"
-                              />
-                              <span>{formatRoleName(fix.role)}</span>
-                            </span>
-                            <span className={styles.toolsDiff}>
-                              <span className={styles.roleCrFail}>
-                                {fix.beforeRatio.toFixed(1)}
-                              </span>
-                              <span aria-hidden="true">→</span>
-                              <span>{fix.afterRatio.toFixed(1)}</span>
-                            </span>
-                          </div>
-                        ))
-                      )}
+                      ) : null}
                     </div>
                     <div className={styles.toolsBtnRow}>
                       <Button
                         variant="primary"
                         size="sm"
                         className={styles.toolsPrimaryBtn}
-                        disabled={failingFixes.length === 0}
-                        onClick={() => store.setEditingTheme(contrastTheme)}
+                        disabled={!contrastTools.canApply}
+                        onClick={() => {
+                          if (contrastTools.canApply) store.setEditingTheme(contrastTheme);
+                        }}
                       >
-                        {failingFixes.length > 0
-                          ? sharedT("studio.toolsFixRoles", {
-                              count: failingFixes.length,
-                            })
-                          : sharedT("studio.toolsAllPassBtn")}
+                        {contrastTools.buttonLabel}
                       </Button>
                       <Button
                         variant="secondary"
@@ -1294,7 +1360,10 @@ export function ExtensionStudio({
                         variant="secondary"
                         size="sm"
                         className={styles.toolsSecondaryBtn}
-                        onClick={() => store.setEditingTheme(pairedPreviewTheme)}
+                        disabled={!pairHasChanges}
+                        onClick={() => {
+                          if (pairHasChanges) store.setEditingTheme(pairedPreviewTheme);
+                        }}
                       >
                         {targetAppearance === "light"
                           ? sharedT("studio.toolsGenerateLight")
@@ -1387,9 +1456,7 @@ export function ExtensionStudio({
                         className={styles.toolsSecondaryBtn}
                         disabled={state.savedVariants.length >= MAX_STUDIO_SAVED_VARIANTS}
                         onClick={() =>
-                          store.saveVariant(
-                            `${editingTheme.name} #${state.savedVariants.length + 1}`,
-                          )
+                          store.saveVariant(nextVariantName(editingTheme.name, state.savedVariants))
                         }
                       >
                         {tx("variants.save")}

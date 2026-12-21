@@ -597,7 +597,7 @@ const extractMatchingThemeScopedBlocks = (
   return blocks;
 };
 
-const mergeMatchingThemeScopedMaps = (
+export const mergeMatchingThemeScopedMaps = (
   input: Record<string, unknown>,
   themeName: string,
 ): Record<string, unknown> => {
