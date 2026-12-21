@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 
 type UseUndoRedoHotkeysParams = {
+  enabled?: boolean;
   onUndo: () => void;
   onRedo: () => void;
 };
@@ -59,10 +60,15 @@ export const isTextEditingTarget = (target: EventTarget | null) => {
   return Boolean(element.isContentEditable);
 };
 
-export const useUndoRedoHotkeys = ({ onUndo, onRedo }: UseUndoRedoHotkeysParams) => {
+export const useUndoRedoHotkeys = ({
+  enabled = true,
+  onUndo,
+  onRedo,
+}: UseUndoRedoHotkeysParams) => {
   useEffect(() => {
+    if (!enabled) return;
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (isTextEditingTarget(event.target)) return;
+      if (event.defaultPrevented || isTextEditingTarget(event.target)) return;
 
       const userAgentPlatform = (navigator as NavigatorWithUAData).userAgentData?.platform;
       const isMac = isMacPlatform(userAgentPlatform, navigator.userAgent);
@@ -90,5 +96,5 @@ export const useUndoRedoHotkeys = ({ onUndo, onRedo }: UseUndoRedoHotkeysParams)
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onRedo, onUndo]);
+  }, [enabled, onRedo, onUndo]);
 };

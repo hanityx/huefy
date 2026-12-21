@@ -359,7 +359,7 @@ export const ZH_CN_MESSAGES: Record<MessageKey, string> = {
   "studio.groupEditor": "编辑器",
   "studio.groupSyntax": "语法",
   "studio.toolsContrastTitle": "对比度自动修复",
-  "studio.toolsContrastAllPass": "所有角色均符合 WCAG {{level}}（{{target}}:1）。",
+  "studio.toolsContrastAllPass": "所有角色均符合 WCAG {{level}}。",
   "studio.toolsContrastUnreachable":
     "当前背景无法达到 WCAG {{level}}（{{target}}:1），最高对比度为 {{max}}:1。请调整背景色。",
   "studio.toolsContrastUnreachableBtn": "无法达到 {{level}}（最高 {{max}}:1）",

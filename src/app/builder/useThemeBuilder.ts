@@ -8,7 +8,7 @@ import { useThemePersistence } from "@/app/persistence/useThemePersistence";
 import { usePins } from "@/app/pins/usePins";
 import { useThemePerformance } from "@/app/metrics/useThemePerformance";
 import { useReferenceTheme } from "@/app/reference/useReferenceTheme";
-import { useUndoRedoHotkeys } from "@/app/history/useUndoRedoHotkeys";
+import { useUndoRedoHotkeys } from "@/shared/ui/useUndoRedoHotkeys";
 import type { Translator } from "@/app/panel/usePanelComposition.types";
 import { useToast } from "@/app/toast/useToast";
 import type { UseThemeBuilderState } from "@/app/builder/useThemeBuilder.types";

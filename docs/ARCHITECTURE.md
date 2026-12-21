@@ -5,7 +5,7 @@ A [`ThemeRecipe`](../src/shared/domain/themeRecipe.ts) stores a hue, mood, seed,
 ## From a drag to a file
 
 1. [Studio](../src/features/builder/ColorComposer.tsx) edits a palette of 14 colors. The site’s menus and buttons use separate `--cb-*` tokens so changing the palette keeps the controls readable.
-2. [Monaco preview](../src/features/editor/monacoLivePreview.ts) paints the code, gutter, and minimap together as the palette changes. Releasing the pointer commits one edit without repainting an unchanged palette.
+2. [Monaco preview](../src/features/editor/monacoLivePreview.ts) updates the code, gutter, and minimap together as you drag. Releasing the pointer adds one edit to the undo history.
 3. The web app and [CLI](../cli/huefy.ts) share the [VS Code exporter](../src/shared/infra/vscodePayload.ts) and [target registry](../src/shared/targets/index.ts).
 
 The CLI builds `vscode` separately. The registry handles `jetbrains`, `iterm2`, `windowsterminal` (alias `windows`), `alacritty`, `kitty`, `ghostty`, and `cmux`.
@@ -25,6 +25,8 @@ The host records the old and applied values under a profile lock. It writes `app
 ## Backend
 
 The gallery reads themes from Supabase. Anonymous publishing, deletion, and likes go through [Vercel functions](../api/) that check the request origin and JSON body, then hash the IP address for rate limiting.
+
+If you retry a publish request after a timeout, the browser reuses the request ID. The [publish endpoint](../api/publish.ts) uses that ID to return the existing theme instead of creating a duplicate.
 
 The browser keeps the delete token. Clearing site data can remove it. If only session storage works, closing the tab removes it too.
 

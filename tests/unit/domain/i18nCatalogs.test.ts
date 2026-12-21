@@ -74,7 +74,7 @@ describe("i18n catalogs", () => {
   it("localizes threshold-aware unfixable and locked contrast feedback across all six catalogs", () => {
     for (const { value } of LOCALE_OPTIONS) {
       const messages = MESSAGE_CATALOGS[value];
-      expect(messages["studio.toolsContrastAllPass"], value).toContain("{{target}}");
+      expect(placeholders(messages["studio.toolsContrastAllPass"]), value).toEqual(["{{level}}"]);
       expect(messages["studio.toolsContrastUnreachable"], value).toContain("{{level}}");
       expect(messages["studio.toolsContrastUnreachable"], value).toContain("{{target}}");
       expect(messages["studio.toolsContrastUnreachable"], value).toContain("{{max}}");

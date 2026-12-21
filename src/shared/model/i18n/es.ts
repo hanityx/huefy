@@ -376,13 +376,13 @@ export const ES_MESSAGES: Record<MessageKey, string> = {
   "studio.groupEditor": "Editor",
   "studio.groupSyntax": "Sintaxis",
   "studio.toolsContrastTitle": "Ajuste automático de contraste",
-  "studio.toolsContrastAllPass": "Todos los roles cumplen WCAG {{level}} ({{target}}:1).",
+  "studio.toolsContrastAllPass": "Todos los roles cumplen WCAG {{level}}.",
   "studio.toolsContrastUnreachable":
     "WCAG {{level}} ({{target}}:1) no es alcanzable con este fondo (máx. {{max}}:1). Cambia el fondo.",
   "studio.toolsContrastUnreachableBtn": "{{level}} inalcanzable (máx. {{max}}:1)",
-  "studio.toolsContrastMaxRolesBtn": "Subir {{count}} roles (máx. {{max}}:1)",
+  "studio.toolsContrastMaxRolesBtn": "Subir contraste ({{count}}) · máx. {{max}}:1",
   "studio.toolsContrastLockedBlocked":
-    "{{count}} roles bloqueados siguen por debajo de WCAG {{level}} ({{target}}:1). Desbloquéalos para corregirlos.",
+    "Colores bloqueados por debajo de WCAG {{level}} ({{target}}:1): {{count}}. Desbloquea los colores para ajustar el contraste.",
   "studio.toolsContrastLockedBtn": "{{count}} bloqueados bajo {{level}}",
   "studio.toolsFixRole": "Corregir {{count}} rol",
   "studio.toolsFixRoles": "Corregir {{count}} roles",

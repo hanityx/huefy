@@ -6,11 +6,11 @@ Design a theme for your editor and terminal.
 
 ![Editing a theme in Huefy Studio](docs/assets/studio-demo.webp)
 
-If you like a theme but its comments are hard to read, select **Comment** and drag the color wheel. Switch between **Original** and **Edited** to compare the same code.
+If the comments in a theme are hard to read, select **Comment** and drag the color wheel to change just that color. Choose **All** to adjust the unlocked colors together. Switch between **Original** and **Edited** to compare the same code.
 
 Start with one of 30 palettes or import a VS Code theme. Adjust 14 colors in OKLCH, preview them in the terminal, and export to VS Code, JetBrains, iTerm2, Windows Terminal, Alacritty, Kitty, Ghostty, or cmux.
 
-In the VS Code extension, turn on **Live** to try colors in your own code. **Revert** restores your previous colors.
+In the VS Code extension, turn on **Live** to try colors in your own code. **Revert** restores your previous colors without discarding your draft.
 
 ## Export from the command line
 

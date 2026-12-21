@@ -22,40 +22,15 @@ export function cycleBuilderColorBlindMode(mode: ColorBlindMode) {
 
 // Keep this in sync with BuilderPanel.module.css's desktop/mobile dock switch.
 const mobileDockQuery = "(max-width: 640px)";
-// Keep this in sync with ExtensionStudio.module.css's wide/narrow studio switch.
-export const EXTENSION_WIDE_COMPOSER_QUERY = "(min-width: 961px)";
-
-function useMediaQueryMatch(query?: string): boolean {
-  const [matches, setMatches] = useState(() => {
-    if (!query || typeof window === "undefined") return true;
-    return window.matchMedia ? window.matchMedia(query).matches : true;
-  });
-
-  useEffect(() => {
-    if (!query || typeof window === "undefined" || !window.matchMedia) return;
-    const screen = window.matchMedia(query);
-    const update = (next: boolean) => setMatches(next);
-    update(screen.matches);
-    const onChange = (event: MediaQueryListEvent) => update(event.matches);
-    screen.addEventListener("change", onChange);
-    return () => screen.removeEventListener("change", onChange);
-  }, [query]);
-
-  return query ? matches : true;
-}
-
 export function useFloatingComposer({
   enabled = true,
-  minWidthQuery,
   onOpenFloating,
 }: {
   enabled?: boolean;
-  minWidthQuery?: string;
   onOpenFloating?: () => void;
 } = {}) {
-  const canFloat = useMediaQueryMatch(minWidthQuery);
   const [requested, setRequested] = useState(false);
-  const composerFloating = enabled && canFloat && requested;
+  const composerFloating = enabled && requested;
 
   useEffect(() => {
     if (!enabled) return;
@@ -73,18 +48,16 @@ export function useFloatingComposer({
       const target = typeof detail === "string" ? detail : detail?.target;
       if (target !== "composer") return;
       event.preventDefault();
-      if (!canFloat) return;
       onOpenFloating?.();
       setRequested(true);
     };
 
     window.addEventListener("huefy:open-dock", onOpenDock);
     return () => window.removeEventListener("huefy:open-dock", onOpenDock);
-  }, [canFloat, enabled, onOpenFloating]);
+  }, [enabled, onOpenFloating]);
 
   const closeFloatingComposer = useCallback(() => setRequested(false), []);
   return {
-    canFloatComposer: canFloat,
     composerFloating,
     closeFloatingComposer,
   };

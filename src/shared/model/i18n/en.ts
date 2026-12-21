@@ -346,13 +346,13 @@ export const EN_MESSAGES = {
   "studio.groupEditor": "Editor",
   "studio.groupSyntax": "Syntax",
   "studio.toolsContrastTitle": "Contrast Auto-Fix",
-  "studio.toolsContrastAllPass": "All roles pass WCAG {{level}} ({{target}}:1).",
+  "studio.toolsContrastAllPass": "All roles pass WCAG {{level}}.",
   "studio.toolsContrastUnreachable":
     "WCAG {{level}} ({{target}}:1) is unreachable on this background (max {{max}}:1). Change the background.",
   "studio.toolsContrastUnreachableBtn": "{{level}} unreachable (max {{max}}:1)",
-  "studio.toolsContrastMaxRolesBtn": "Raise {{count}} roles (max {{max}}:1)",
+  "studio.toolsContrastMaxRolesBtn": "Boost contrast ({{count}}) · max {{max}}:1",
   "studio.toolsContrastLockedBlocked":
-    "{{count}} locked roles stay below WCAG {{level}} ({{target}}:1). Unlock to auto-fix.",
+    "Locked colors below WCAG {{level}} ({{target}}:1): {{count}}. Unlock to auto-fix.",
   "studio.toolsContrastLockedBtn": "{{count}} locked below {{level}}",
   "studio.toolsFixRole": "Fix {{count}} role",
   "studio.toolsFixRoles": "Fix {{count}} roles",

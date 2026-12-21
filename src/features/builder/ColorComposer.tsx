@@ -111,7 +111,6 @@ export function ColorComposer({
   portableSourceName,
   subtitle,
   variant = "default",
-  hideAppearanceToggle = false,
   customActionsSlot,
   dockPinsSlot,
   onSelectRole,
@@ -125,7 +124,6 @@ export function ColorComposer({
   t,
   showShowcaseActions = true,
   openFloatingControls = false,
-  showFloatingToggle = true,
   floatingControlsOpen = false,
   onCloseFloatingControls,
   shortcutsEnabled = true,
@@ -813,26 +811,24 @@ export function ColorComposer({
             <small className={composerClass("color-composer-subtitle")}>{subtitle}</small>
           ) : null}
         </div>
-        {!hideAppearanceToggle && (
-          <div
-            className={composerClass("composer-appearance")}
-            role="group"
-            aria-label={t("composer.appearance")}
-          >
-            {(["dark", "light"] as const).map((item) => (
-              <Button
-                key={item}
-                variant="ghost"
-                size="sm"
-                data-active={appearance === item || undefined}
-                aria-pressed={appearance === item}
-                onClick={() => applyAppearance(item)}
-              >
-                {item === "dark" ? t("composer.appearanceDark") : t("composer.appearanceLight")}
-              </Button>
-            ))}
-          </div>
-        )}
+        <div
+          className={composerClass("composer-appearance")}
+          role="group"
+          aria-label={t("composer.appearance")}
+        >
+          {(["dark", "light"] as const).map((item) => (
+            <Button
+              key={item}
+              variant="ghost"
+              size="sm"
+              data-active={appearance === item || undefined}
+              aria-pressed={appearance === item}
+              onClick={() => applyAppearance(item)}
+            >
+              {item === "dark" ? t("composer.appearanceDark") : t("composer.appearanceLight")}
+            </Button>
+          ))}
+        </div>
         {variant !== "extension" && (
           <Button
             variant="ghost"
@@ -866,12 +862,13 @@ export function ColorComposer({
             </svg>
           </Button>
         )}
-        {openFloatingControls && showFloatingToggle ? (
+        {openFloatingControls ? (
           <Button
             variant="ghost"
             size="sm"
             className={composerClass("color-composer-toggle")}
             onClick={openFullControls}
+            aria-expanded={toggleButtonActive}
             aria-label={toggleButtonLabel}
             title={toggleButtonLabel}
           >

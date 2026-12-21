@@ -3,7 +3,7 @@ import {
   isMacPlatform,
   isTextEditingTarget,
   resolveHistoryHotkeyAction,
-} from "../../../src/app/history/useUndoRedoHotkeys";
+} from "../../../src/shared/ui/useUndoRedoHotkeys";
 
 describe("isTextEditingTarget", () => {
   it("detects input-like elements", () => {

@@ -26,6 +26,8 @@ export type HostThemeMismatchState = {
 };
 
 export type StudioDraftState = {
+  canUndo: boolean;
+  canRedo: boolean;
   source: {
     theme: Theme;
     label?: string;

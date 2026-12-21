@@ -365,13 +365,13 @@ export const KO_MESSAGES: Record<MessageKey, string> = {
   "studio.groupEditor": "에디터",
   "studio.groupSyntax": "구문",
   "studio.toolsContrastTitle": "대비 자동 보정",
-  "studio.toolsContrastAllPass": "모든 역할이 WCAG {{level}}({{target}}:1) 기준을 통과했어요.",
+  "studio.toolsContrastAllPass": "모든 역할이 WCAG {{level}} 기준을 통과했어요.",
   "studio.toolsContrastUnreachable":
-    "이 배경에서는 WCAG {{level}}({{target}}:1)에 도달하지 못합니다(최대 {{max}}:1). 배경색을 조정하세요.",
+    "이 배경의 최대 대비는 {{max}}:1이에요. WCAG {{level}}({{target}}:1) 기준을 맞추려면 배경색을 바꿔 주세요.",
   "studio.toolsContrastUnreachableBtn": "{{level}} 불가 (최대 {{max}}:1)",
-  "studio.toolsContrastMaxRolesBtn": "{{count}}개 역할 최대 보정 ({{max}}:1)",
+  "studio.toolsContrastMaxRolesBtn": "색상 {{count}}개 보정 (최대 {{max}}:1)",
   "studio.toolsContrastLockedBlocked":
-    "잠긴 역할 {{count}}개가 WCAG {{level}}({{target}}:1) 미만입니다. 자동 보정하려면 잠금을 해제하세요.",
+    "잠긴 색상 {{count}}개가 WCAG {{level}}({{target}}:1) 기준에 못 미쳐요. 자동으로 보정하려면 잠금을 풀어 주세요.",
   "studio.toolsContrastLockedBtn": "잠김 {{count}}개 ({{level}} 미달)",
   "studio.toolsFixRole": "{{count}}개 역할 보정",
   "studio.toolsFixRoles": "{{count}}개 역할 보정",
@@ -453,13 +453,14 @@ export const KO_MESSAGES: Record<MessageKey, string> = {
   "publish.errorHandleNotAllowed": "다른 핸들을 입력하세요.",
   "publish.errorHandleReserved": "이미 예약된 핸들입니다. 다른 핸들을 입력하세요.",
   "publish.errorRateLimited": "잠시 등록 횟수가 초과됐습니다. 나중에 다시 시도하세요.",
-  "publish.removed": "이미 삭제된 테마입니다. 다시 등록하려면 이 창을 닫고 등록을 새로 시작하세요.",
-  "publish.unconfirmed": "등록 여부를 확인하지 못했습니다. 같은 내용으로 다시 시도하세요.",
+  "publish.removed": "이미 삭제된 테마예요. 다시 등록하려면 등록 창을 닫았다가 다시 열어 주세요.",
+  "publish.unconfirmed":
+    "테마가 등록됐는지 확인하지 못했어요. 내용을 바꾸지 말고 다시 시도해 주세요.",
   "publish.errorDisabled": "현재 테마 등록이 일시 중지됐습니다.",
   "themeDetail.delete": "삭제",
   "themeDetail.deleteConfirm": "삭제 확인",
   "themeDetail.deleting": "삭제 중…",
-  "themeDetail.deleteFailed": "삭제 여부를 확인하지 못했습니다. 다시 시도하세요.",
+  "themeDetail.deleteFailed": "테마가 삭제됐는지 확인하지 못했어요. 다시 시도해 주세요.",
   "publish.deleteTokenNotSaved":
     "테마를 등록했어요. 브라우저 저장소에 저장하지 못해 이 탭을 닫으면 삭제 권한도 사라져요.",
   "publish.errorStorageUnavailable":

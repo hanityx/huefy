@@ -18,7 +18,6 @@ After [extension setup](../.github/CONTRIBUTING.md#work-on-the-vs-code-extension
 npm test
 npx playwright test tests/e2e/portable-locales.spec.ts tests/e2e/webview-locales.spec.ts
 npm run extension:package
-python3 scripts/release/verify-vsix-locales.py extensions/vscode/huefy-0.1.0.vsix
 ```
 
-Use the VSIX filename printed by the build. Check the Command Palette and a narrow Studio panel in VS Code with the language pack installed.
+Run `python3 scripts/release/verify-vsix-locales.py` with the path to the VSIX printed by the build. With the language pack installed, check the Command Palette and a narrow Studio panel in VS Code.

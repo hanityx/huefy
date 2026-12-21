@@ -4,13 +4,19 @@ Edit your theme beside the file you’re working on.
 
 ![Editing a theme in Huefy for VS Code](/public/vscode/huefy-vscode-demo.webp)
 
-Live Studio opens beside your first text editor after installation. To bring it back, run **Huefy: Live Studio** from the Command Palette.
+Live Studio opens to the right of your first text editor after installation. To reopen it, run **Huefy: Live Studio** from the Command Palette.
 
-1. Click the theme name and pick an installed theme or a starter palette.
-2. Turn on **Live** and drag the color wheel. With Live off, click **Apply** when you’re ready.
-3. **Revert** removes Huefy’s colors from VS Code without discarding your draft. Use **Reset draft** in Studio to reset the draft to its source. Turn off **Live** first to reset only the draft.
+1. Click the theme name to choose an installed theme or a starter palette.
+2. The wheel starts in **All** mode. Drag it to adjust the unlocked colors together, or select **Comment** to change just the comments.
+3. Turn on **Live** to see changes in your code as you edit, or leave it off and click **Apply** when you’re ready.
 
-In a wide panel, **Expand composer** moves the color wheel to the right. Press **Esc** to return it to the bottom.
+**Expand composer** shows the lightness and chroma sliders and six palette suggestions. Press **Esc** to return to the dock.
+
+## Undo, revert, or start over
+
+- **Undo** and **Redo** step through your edits. One drag counts as one edit.
+- **Revert** restores your previous VS Code colors. You keep your draft and any manual changes you made in VS Code after applying it.
+- **Reset draft** starts over from the theme you picked. Turn off **Live** first if you want to change only the draft.
 
 ## Save and export
 
@@ -27,6 +33,8 @@ Pick an installed font from the font menu. **Restore original** brings back your
 
 ## Settings
 
-Studio, Packs, and web links layer colors over your current theme. If VS Code still has the old Huefy theme selected, use **Preferences: Color Theme** to choose your base theme.
+Huefy applies colors on top of your current VS Code theme. If you used the bundled **Huefy** theme in an earlier version, choose a different one with **Preferences: Color Theme**.
+
+If **Apply** or **Live** is blocked, check the workspace or theme-specific setting named in the message. Update or remove the conflicting color and try again.
 
 On macOS, turn on `huefy.applyIterm2OnApply` to send colors to the active iTerm2 session when you apply a theme from Studio, Packs, or a web link. **Live** previews stay in VS Code.

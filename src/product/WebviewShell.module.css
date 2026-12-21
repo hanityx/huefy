@@ -69,36 +69,9 @@
   gap: var(--cb-space-3);
 }
 
-.brand {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--cb-space-3-5);
-  min-width: 0;
-  flex: 0 0 auto;
-}
-
-.brandMarkWrap {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--cb-space-2);
-  color: var(--cb-text-strong);
-}
-
-.brandMark {
-  flex: 0 0 auto;
-  color: var(--cb-text-strong);
-}
-
-.title {
-  color: var(--cb-text-strong);
-  font-size: var(--cb-text-15);
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  line-height: 1;
-}
-
 .tabs {
   display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: var(--cb-space-half);
   padding: var(--cb-space-half);
@@ -137,6 +110,8 @@
 }
 
 .stage {
+  /* Only Packs has a separate header. Studio still needs the full remaining row. */
+  grid-row: 2;
   min-height: 0;
   overflow: auto;
   display: flex;
@@ -158,10 +133,6 @@
   .chrome {
     padding: var(--cb-space-0) var(--cb-space-3);
   }
-
-  .brand {
-    gap: var(--cb-space-2);
-  }
 }
 
 @media (max-width: 340px) {
@@ -169,12 +140,6 @@
     height: auto;
     min-height: 0;
     padding: var(--cb-space-2);
-  }
-  .brand {
-    flex: 0 1 auto;
-    max-width: 100%;
-    flex-wrap: wrap;
-    row-gap: var(--cb-space-1);
   }
   .tabs {
     max-width: 100%;
@@ -187,12 +152,6 @@
     height: auto;
     min-height: 0;
     padding: var(--cb-space-1) var(--cb-space-2);
-  }
-  .brand {
-    gap: var(--cb-space-1);
-  }
-  .brandMarkWrap {
-    display: none;
   }
   .tab {
     height: 22px;

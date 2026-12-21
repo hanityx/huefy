@@ -161,13 +161,25 @@ async function run(initial) {
       : installCandidate();
     await withEditor(args, async (page, check) => {
       await check("rgb(86, 156, 214)", "normal");
-      await command(page, "Huefy: Live Studio");
+      // A fresh install must open Studio by itself. Invoking the command here
+      // would hide a regression in the first-run experience.
+      if (upgradeFrom) await command(page, "Huefy: Live Studio");
       const studio = page
         .frameLocator("iframe.webview")
         .frameLocator("iframe#active-frame")
         .locator('[data-route="extension-studio"]');
       const button = (name) => studio.getByRole("button", { name, exact: true });
-      await expect(button("Live")).toHaveAttribute("aria-pressed", "false");
+      await expect(button("Live")).toHaveAttribute("aria-pressed", "false", { timeout: 15000 });
+      if (!upgradeFrom) {
+        const code = await page
+          .locator(".monaco-editor .view-lines")
+          .getByText("welcome", { exact: true })
+          .first()
+          .boundingBox();
+        const panel = await studio.boundingBox();
+        expect(panel.x).toBeGreaterThan(code.x + code.width);
+        console.log("PASS: Studio opened beside the first file without a command");
+      }
       await studio.getByTestId("ext-source-trigger").click();
       const picker = studio.getByTestId("ext-theme-picker");
       // The 0.1.0 picker loads the bundled theme, not the user's overrides.

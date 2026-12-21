@@ -10,10 +10,9 @@ import {
   type ReactNode,
 } from "react";
 import { ColorComposer } from "@/features/builder/ColorComposer";
-import {
-  EXTENSION_WIDE_COMPOSER_QUERY,
-  useFloatingComposer,
-} from "@/features/builder/useBuilderStudioLayout";
+import { HistoryButtons } from "@/features/builder/HistoryButtons";
+import { useFloatingComposer } from "@/features/builder/useBuilderStudioLayout";
+import { useUndoRedoHotkeys } from "@/shared/ui/useUndoRedoHotkeys";
 import {
   describeContrastToolsState,
   usePaletteToolPreviews,
@@ -153,7 +152,7 @@ type ExtensionStudioProps = {
   isActive?: boolean;
   deeplinkRecipe?: DeeplinkRecipe | null;
   onConsumeDeeplinkRecipe?: (commandId: string, hostCommandId?: string) => void;
-  headerBrandSlot?: ReactNode;
+  navigation?: ReactNode;
   draftStore?: StudioDraftStore;
 };
 
@@ -161,7 +160,7 @@ export function ExtensionStudio({
   isActive = true,
   deeplinkRecipe = null,
   onConsumeDeeplinkRecipe,
-  headerBrandSlot,
+  navigation,
   draftStore,
 }: ExtensionStudioProps = {}) {
   const [locale] = useState<Locale>(() => loadExtensionStudioLocale());
@@ -204,6 +203,13 @@ export function ExtensionStudio({
   const [lockedRoles, setLockedRoles] = useState<readonly RecipeRole[]>([]);
   const [wcagTarget, setWcagTarget] = useState<WcagTargetLevel>("AA");
   const [colorBlindMode, setColorBlindMode] = useState<ColorBlindMode>("none");
+  const undo = useCallback(() => {
+    if (store.undo().changed) setCompareMode("edited");
+  }, [store]);
+  const redo = useCallback(() => {
+    if (store.redo().changed) setCompareMode("edited");
+  }, [store]);
+  useUndoRedoHotkeys({ enabled: isActive && !pickerOpen, onUndo: undo, onRedo: redo });
   const prevActiveRef = useRef(isActive);
   const toolbarRef = useRef<HTMLElement | null>(null);
   const sourceRegionRef = useRef<HTMLDivElement | null>(null);
@@ -226,13 +232,8 @@ export function ExtensionStudio({
     closeSheet();
     setPickerOpen(false);
   }, [closeSheet]);
-  const {
-    canFloatComposer,
-    composerFloating,
-    closeFloatingComposer: dismissFloatingComposer,
-  } = useFloatingComposer({
+  const { composerFloating, closeFloatingComposer: dismissFloatingComposer } = useFloatingComposer({
     enabled: isActive,
-    minWidthQuery: EXTENSION_WIDE_COMPOSER_QUERY,
     onOpenFloating: handleOpenFloatingComposer,
   });
   const closeFloatingComposer = useCallback(() => {
@@ -354,7 +355,11 @@ export function ExtensionStudio({
       unsubscribeFonts();
       unsubscribeCopyResults();
       unsubscribeHostReverted();
-      store.dispose();
+      // React can replay the effect with the same store before unmounting it.
+      // Disposing that store permanently disconnects the theme picker and Live.
+      queueMicrotask(() => {
+        if (!mountedRef.current) store.dispose();
+      });
     };
   }, [store, tx]);
 
@@ -869,9 +874,9 @@ export function ExtensionStudio({
       {/* Unified 56px Extension Header */}
       <header ref={toolbarRef} className={styles.toolbar} aria-label={tx("toolbar.aria")}>
         <div ref={sourceRegionRef} className={styles.toolbarLeft}>
-          {headerBrandSlot ? (
+          {navigation ? (
             <>
-              {headerBrandSlot}
+              {navigation}
               <span className={styles.brandDivider} aria-hidden="true" />
             </>
           ) : null}
@@ -959,6 +964,16 @@ export function ExtensionStudio({
             </span>
           </div>
 
+          <div className={styles.history}>
+            <HistoryButtons
+              t={sharedT}
+              canUndo={state.canUndo}
+              canRedo={state.canRedo}
+              onUndo={undo}
+              onRedo={redo}
+              className={styles.historyButton}
+            />
+          </div>
           <div
             className={styles.abSegmented}
             role="group"
@@ -1119,9 +1134,7 @@ export function ExtensionStudio({
         <div ref={dockMountRef} className={styles.dockMount} aria-busy={studioStatus.busy}>
           <ColorComposer
             variant="extension"
-            hideAppearanceToggle
             openFloatingControls
-            showFloatingToggle={canFloatComposer}
             floatingControlsOpen={composerFloating}
             onCloseFloatingControls={closeFloatingComposer}
             shortcutsEnabled={isActive && !pickerOpen}
@@ -1147,10 +1160,8 @@ export function ExtensionStudio({
             activeRoleKey={activeRoleKey}
             onSelectRole={setActiveRoleKey}
             onLockedRolesChange={setLockedRoles}
-            onPreviewPalette={(palette) => {
-              store.updatePalette(palette);
-            }}
-            onCommitThemePreview={() => {}}
+            onPreviewPalette={store.previewPalette}
+            onCommitThemePreview={store.commitPalettePreview}
             customActionsSlot={dockActionButtons}
             showShowcaseActions={false}
             t={sharedT}

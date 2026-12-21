@@ -421,21 +421,79 @@ test("editor and syntax rows reset their own role, not the other edits", async (
   await expect(keyword).toHaveValue(originalKeyword);
 });
 
-test("wide Focus Panel toggles bottom dock and right vertical panel while preserving state and hiding toggle when narrow", async ({
+test("split Studio edits the real palette, and undo and redo follow gestures rather than frames", async ({
+  page,
+}) => {
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const preview = page.locator("#huefy-extension-preview");
+  const background = () =>
+    preview.evaluate((el) => el.style.getPropertyValue("--huefy-preview-bg").trim().toUpperCase());
+  const undo = button("Undo");
+  const redo = button("Redo");
+  await expect(undo).toBeDisabled();
+  await expect(redo).toBeDisabled();
+  const original = await background();
+  await button("Light").click();
+  await expect.poll(background).toBe("#FFFFFF");
+  await undo.click();
+  await expect.poll(background).toBe(original);
+  await expect(undo).toBeDisabled();
+  await redo.click();
+  await expect.poll(background).toBe("#FFFFFF");
+  await button("Dark").click();
+  await expect.poll(background).toBe("#121418");
+  await button("Expand composer").click();
+
+  const palette = () =>
+    page
+      .getByRole("button", { name: / color #[\da-f]{6}/i })
+      .evaluateAll((chips) =>
+        chips.map((chip) => chip.getAttribute("aria-label")!.match(/#[\da-f]{6}/i)![0]),
+      );
+  const before = await palette();
+  expect(before).toHaveLength(14);
+  const wheel = page.getByRole("slider", { name: "Color composer" });
+  const box = (await wheel.boundingBox())!;
+  await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.4);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.85, box.y + box.height * 0.6, { steps: 12 });
+  await page.mouse.up();
+  const after = await palette();
+  expect(after).not.toEqual(before);
+  await undo.click();
+  expect(await palette()).toEqual(before);
+  await redo.click();
+  expect(await palette()).toEqual(after);
+
+  await button("Generate new candidate palettes").click();
+  const shuffled = await palette();
+  expect(shuffled).not.toEqual(after);
+  await button("Apply option 6").click();
+  expect(await palette()).not.toEqual(shuffled);
+  await undo.click();
+  expect(await palette()).toEqual(shuffled);
+  await page.keyboard.press("Escape");
+  await expect(button("Expand composer")).toBeVisible();
+});
+
+test("Live Studio keeps the full composer available when a split editor changes width", async ({
   page,
 }) => {
   const studio = page.locator('[data-route="extension-studio"]');
   const expandBtn = page.getByRole("button", { name: "Expand composer", exact: true });
   const returnBtn = page.getByRole("button", { name: "Return to dock", exact: true });
 
-  // Narrow Live Studio (<= 960px): expand button stays hidden.
-  for (const width of [540, 760, 960]) {
+  for (const width of [320, 540, 760, 960]) {
     await page.setViewportSize({ width, height: 768 });
     await expect(studio).toHaveAttribute("data-composer-layout", "dock");
-    await expect(expandBtn).toHaveCount(0);
+    await expandBtn.click();
+    await expect(returnBtn).toBeVisible();
+    await expect(page.getByRole("slider", { name: "Lightness", exact: true })).toBeVisible();
+    await expect(page.getByRole("slider", { name: "Chroma", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Apply option [1-6]$/ })).toHaveCount(6);
+    await returnBtn.click();
   }
 
-  // Wide Focus Panel (> 960px): expand button appears next to reset and switches to right side panel.
   await page.setViewportSize({ width: 1280, height: 820 });
   await expect(expandBtn).toBeVisible();
   await checkReachable(page, "dock");
@@ -522,13 +580,12 @@ test("wide Focus Panel toggles bottom dock and right vertical panel while preser
   await expect(expandBtn).toBeVisible();
   await expect(page.getByRole("button", { name: "Fine-tune", exact: true })).toBeVisible();
 
-  // Re-open, resize narrow -> auto-returns to dock and hides expand button; widen -> restores side.
+  // Resizing a split editor must not close the controls or reset the draft.
   await expandBtn.click();
   await expect(studio).toHaveAttribute("data-composer-layout", "side");
   await page.setViewportSize({ width: 540, height: 768 });
-  await expect(studio).toHaveAttribute("data-composer-layout", "dock");
-  await expect(expandBtn).toHaveCount(0);
-  await expect(returnBtn).toHaveCount(0);
+  await expect(studio).toHaveAttribute("data-composer-layout", "side");
+  await expect(returnBtn).toBeVisible();
   await expect(lockBtn).toHaveAttribute("aria-pressed", "true");
   await expect(liveBtn).toHaveAttribute("aria-pressed", "true");
 
@@ -570,6 +627,20 @@ test("right vertical composer panel stays localized and overflow-free across all
     await expect(page.getByTestId("ext-source-trigger")).toBeVisible();
     const expandBtn = page.getByRole("button", { name: expandLabel, exact: true });
     await expect(expandBtn).toBeVisible();
+    // Editing adds the reset action and changes the width of the draft status.
+    const hex = page.locator('[class*="composer-hex-row"] input');
+    await hex.fill("#C0AA15");
+    await hex.press("Enter");
+    for (const [width, height] of [
+      [220, 740],
+      [275, 230],
+      [328, 350],
+      [1181, 810],
+      [1280, 820],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await checkReachable(page, "dock");
+    }
     await expandBtn.click();
     await expect(page.getByRole("button", { name: returnLabel, exact: true })).toBeVisible();
     const overflow = await page.evaluate(
@@ -696,4 +767,8 @@ test("very short split editors keep all action centers clickable inside the view
     await page.setViewportSize({ width, height });
     await checkReachable(page, "dock");
   }
+  await page.getByRole("button", { name: "Expand composer" }).click();
+  await expect(page.getByTestId("ext-source-trigger")).toBeHidden();
+  await page.keyboard.press("Escape");
+  await checkReachable(page, "dock");
 });

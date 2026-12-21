@@ -1,4 +1,5 @@
 import { Suspense, lazy, useMemo, useState, type MouseEvent } from "react";
+import { HistoryButtons } from "@/features/builder/HistoryButtons";
 import styles from "./../App.module.css";
 import type { useAppController } from "@/app/controller/useAppController";
 import {
@@ -182,46 +183,14 @@ export function AppShell({
   const topbarRightExtra = (
     <>
       <div className={styles["topbar-history"]}>
-        <Button
-          variant="ghost"
-          size="sm"
+        <HistoryButtons
+          t={t}
+          canUndo={historyCount > 0}
+          canRedo={futureCount > 0}
+          onUndo={builderPanelPropsBase.onUndo}
+          onRedo={builderPanelPropsBase.onRedo}
           className={styles["icon-btn"]}
-          disabled={historyCount === 0}
-          onClick={builderPanelPropsBase.onUndo}
-          aria-label={t("action.undo")}
-          title={t("action.undo")}
-        >
-          <svg width="13" height="13" viewBox="0 0 14 14" aria-hidden="true">
-            <path
-              d="M4.5 4.2 2 6.7l2.5 2.5M2.4 6.7h6.1a3.2 3.2 0 1 1 0 6.4H6.5"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.4"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          className={styles["icon-btn"]}
-          disabled={futureCount === 0}
-          onClick={builderPanelPropsBase.onRedo}
-          aria-label={t("action.redo")}
-          title={t("action.redo")}
-        >
-          <svg width="13" height="13" viewBox="0 0 14 14" aria-hidden="true">
-            <path
-              d="M9.5 4.2 12 6.7 9.5 9.2M11.6 6.7H5.5a3.2 3.2 0 1 0 0 6.4h2"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.4"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </Button>
+        />
       </div>
       <span className={styles["topbar-sep"]} aria-hidden="true" />
       <div className={styles["ab-segmented"]} role="group" aria-label={t("studio.compareAria")}>

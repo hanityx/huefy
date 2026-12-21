@@ -375,13 +375,13 @@ export const PT_BR_MESSAGES: Record<MessageKey, string> = {
   "studio.groupEditor": "Editor",
   "studio.groupSyntax": "Sintaxe",
   "studio.toolsContrastTitle": "Ajuste automático de contraste",
-  "studio.toolsContrastAllPass": "Todas as funções atendem WCAG {{level}} ({{target}}:1).",
+  "studio.toolsContrastAllPass": "Todas as funções atendem WCAG {{level}}.",
   "studio.toolsContrastUnreachable":
     "WCAG {{level}} ({{target}}:1) não é alcançável com este fundo (máx. {{max}}:1). Ajuste o fundo.",
   "studio.toolsContrastUnreachableBtn": "{{level}} inalcançável (máx. {{max}}:1)",
-  "studio.toolsContrastMaxRolesBtn": "Elevar {{count}} funções (máx. {{max}}:1)",
+  "studio.toolsContrastMaxRolesBtn": "Aumentar contraste ({{count}}) · máx. {{max}}:1",
   "studio.toolsContrastLockedBlocked":
-    "{{count}} funções bloqueadas continuam abaixo de WCAG {{level}} ({{target}}:1). Desbloqueie para corrigir.",
+    "Cores bloqueadas abaixo de WCAG {{level}} ({{target}}:1): {{count}}. Desbloqueie as cores para ajustar o contraste.",
   "studio.toolsContrastLockedBtn": "{{count}} bloqueadas abaixo de {{level}}",
   "studio.toolsFixRole": "Corrigir {{count}} função",
   "studio.toolsFixRoles": "Corrigir {{count}} funções",

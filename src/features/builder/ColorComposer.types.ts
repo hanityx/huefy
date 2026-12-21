@@ -22,7 +22,6 @@ export type ColorComposerProps = {
   portableSourceName?: string;
   subtitle?: string;
   variant?: "default" | "extension";
-  hideAppearanceToggle?: boolean;
   customActionsSlot?: ReactNode;
   dockPinsSlot?: ReactNode;
   onSelectRole?: (role: RecipeRole | null) => void;
@@ -36,7 +35,6 @@ export type ColorComposerProps = {
   t: (key: MessageKey, params?: Record<string, string | number>) => string;
   showShowcaseActions?: boolean;
   openFloatingControls?: boolean;
-  showFloatingToggle?: boolean;
   floatingControlsOpen?: boolean;
   onCloseFloatingControls?: () => void;
   shortcutsEnabled?: boolean;

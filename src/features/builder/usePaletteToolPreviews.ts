@@ -59,7 +59,7 @@ export function describeContrastToolsState(
     if (!canApply)
       buttonLabel = t("studio.toolsContrastLockedBtn", { count: lockedFailingCount, level });
   } else if (!canApply) {
-    statusMessage = t("studio.toolsContrastAllPass", { level, target });
+    statusMessage = t("studio.toolsContrastAllPass", { level: `${level} (${target}:1)` });
   }
   return {
     canApply,

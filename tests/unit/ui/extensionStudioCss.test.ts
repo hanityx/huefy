@@ -65,7 +65,7 @@ describe("ExtensionStudio CSS (Unified Floating Dock)", () => {
     expect(css).not.toContain("--huefy-webview-primary-bg: var(--vscode-button-background");
   });
 
-  it("supports the wide right-side composer layout while hiding the expand toggle in narrow splits", () => {
+  it("keeps the expanded composer scrollable in side-by-side and narrow layouts", () => {
     const css = readFileSync("src/product/ExtensionStudio.module.css", "utf8");
     const stageAreaFloating = css.match(
       /\.studio\.studioComposerFloating \.stageArea \{(?<body>[^}]+)\}/,
@@ -76,13 +76,13 @@ describe("ExtensionStudio CSS (Unified Floating Dock)", () => {
     const floatingOrb = css.match(
       /\.studio\.studioComposerFloating \.dockMount :global\(\[class\*="color-field"\]\) \{(?<body>[^}]+)\}/,
     )?.groups?.body;
-    const narrowSection = css.slice(css.indexOf("@media (max-width: 960px)"));
+    const narrowSection = css.slice(css.indexOf("@media (max-width: 600px)"));
 
     expect(stageAreaFloating).toContain("grid-template-columns: minmax(0, 1fr) 304px");
     expect(floatingComposer).toContain("display: grid");
     expect(floatingComposer).toContain("overflow-y: auto");
     expect(floatingOrb).toContain("inline-size: var(--cb-orb-size-expanded)");
     expect(css).toContain(".studio.studioComposerFloating .dockTools {\n  display: none;");
-    expect(narrowSection).toContain('.dockMount :global([class*="color-composer-toggle"])');
+    expect(narrowSection).toContain("grid-template-columns: minmax(0, 1fr);");
   });
 });

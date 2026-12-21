@@ -40,7 +40,7 @@ test.describe("Web Studio Tools contrast honesty & composer locks", () => {
     await expect(status).toContainText("7.0:1");
     await expect(status).toContainText("4.7:1");
 
-    const raiseBtn = tools.getByRole("button", { name: /Raise \d+ roles \(max 4\.7:1\)/ });
+    const raiseBtn = tools.getByRole("button", { name: /Boost contrast \(\d+\) · max 4\.7:1/ });
     await expect(raiseBtn).toBeEnabled();
     await raiseBtn.click();
 
@@ -56,8 +56,7 @@ test.describe("Web Studio Tools contrast honesty & composer locks", () => {
 
     // Switching to AA 4.5 on the same #777777 + #000000 palette genuinely passes.
     await tools.getByRole("button", { name: "AA 4.5", exact: true }).click();
-    await expect(status).toContainText("All roles pass");
-    await expect(status).toContainText("4.5:1");
+    await expect(status).toContainText("All roles pass WCAG AA (4.5:1).");
     await expect(tools.getByRole("button", { name: "All passing", exact: true })).toBeDisabled();
   });
 
@@ -74,7 +73,7 @@ test.describe("Web Studio Tools contrast honesty & composer locks", () => {
     await commentInput.press("Enter");
     await expect.poll(async () => (await currentWebPalette(page)).keyword).toBe("#222a38");
 
-    // Lock Keyword in ColorComposer (Keyword is active by default).
+    // In All mode the lock targets the reference color, initially Keyword.
     const lockBtn = page.getByTestId("composer-active-lock");
     await lockBtn.click();
     await expect(lockBtn).toHaveAttribute("aria-pressed", "true");
@@ -84,7 +83,7 @@ test.describe("Web Studio Tools contrast honesty & composer locks", () => {
     const tools = page.getByRole("region", { name: "Tools", exact: true });
     const status = tools.getByRole("status").filter({ hasText: "WCAG" });
     await expect(status).toContainText("Unlock to auto-fix");
-    await expect(status).toContainText("4.5:1");
+    await expect(status).toContainText("Locked colors below WCAG AA (4.5:1): 1.");
 
     await tools.getByRole("button", { name: "Fix 1 role", exact: true }).click();
     await expect.poll(async () => (await currentWebPalette(page)).comment).not.toBe("#262e3c");
@@ -151,7 +150,7 @@ test.describe("Extension Studio Tools contrast honesty & composer locks", () => 
     await expect(status).toContainText("7.0:1");
     await expect(status).toContainText("4.7:1");
 
-    await tools.getByRole("button", { name: /Raise \d+ roles \(max 4\.7:1\)/ }).click();
+    await tools.getByRole("button", { name: /Boost contrast \(\d+\) · max 4\.7:1/ }).click();
     await expect(status).toContainText("unreachable");
     await expect(
       tools.getByRole("button", { name: "AAA unreachable (max 4.7:1)", exact: true }),

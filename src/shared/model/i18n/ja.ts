@@ -373,7 +373,7 @@ export const JA_MESSAGES: Record<MessageKey, string> = {
   "studio.groupEditor": "エディター",
   "studio.groupSyntax": "構文",
   "studio.toolsContrastTitle": "コントラスト自動補正",
-  "studio.toolsContrastAllPass": "全ロールが WCAG {{level}}（{{target}}:1）を満たしています。",
+  "studio.toolsContrastAllPass": "全ロールが WCAG {{level}} を満たしています。",
   "studio.toolsContrastUnreachable":
     "この背景では WCAG {{level}}（{{target}}:1）に到達できません（最大 {{max}}:1）。背景色を調整してください。",
   "studio.toolsContrastUnreachableBtn": "{{level}} 到達不可（最大 {{max}}:1）",

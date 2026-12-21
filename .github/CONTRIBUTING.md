@@ -10,6 +10,8 @@ Run `npm run extension:install` from the repo root. Open the repo in VS Code, pr
 
 ## Pull requests
 
-For wording-only edits to existing strings in [the web catalogs](../src/shared/model/i18n) (`es`, `ja`, `ko`, `pt-BR`, `zh-CN`), keep keys and `{{placeholders}}` intact. Run `npm test -- i18n localeReviewMetadata copyTone`. CI also checks formatting, lint and types without running browser or extension tests.
+If you’re only rewording existing [web translations](../src/shared/model/i18n) in `es`, `ja`, `ko`, `pt-BR`, or `zh-CN`, keep the keys and `{{placeholders}}` unchanged. Run `npm test -- i18n localeReviewMetadata copyTone`. CI runs these tests along with formatting, lint, and type checks.
 
-For all other changes, run `npm run check` (requires Python 3.11+) and [test the part you changed](../scripts/README.md). In the PR, describe what changed and how you tested it.
+For other changes, run `npm run check` (requires Python 3.11+) and [test the part you changed](../scripts/README.md).
+
+In your PR, describe what changed and how you tested it.

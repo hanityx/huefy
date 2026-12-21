@@ -202,6 +202,164 @@ describe("vscodeBridgeApi namespaced state cache & reacquisition", () => {
   });
 });
 
+describe("Studio palette history", () => {
+  it("previews every drag sample but undoes and redoes the entire gesture once", () => {
+    const store = createStudioDraftStore({ transport: createMockTransport().transport });
+    const initial = store.getState().source.theme;
+    expect(store.getState()).toMatchObject({ canUndo: false, canRedo: false });
+
+    store.previewPalette({ background: "#123456" });
+    expect(store.getState().editing.theme.ui.background).toBe("#123456");
+    store.previewPalette({ background: "#203040", keyword: "#ff6699" });
+    store.commitPalettePreview();
+    store.commitPalettePreview();
+    expect(store.getState()).toMatchObject({ canUndo: true, canRedo: false });
+
+    store.undo();
+    expect(store.getState()).toMatchObject({
+      editing: { changedRoles: [], hasChangesFromSource: false },
+      canUndo: false,
+      canRedo: true,
+    });
+    expect(store.getState().editing.theme.ui).toEqual(initial.ui);
+    expect(store.getState().editing.theme.tokens).toEqual(initial.tokens);
+    store.redo();
+    expect(store.getState().editing.theme.ui.background).toBe("#203040");
+    expect(store.getState().editing.theme.tokens.keyword.color).toBe("#ff6699");
+    expect(store.getState().source.theme).toEqual(defaultTheme);
+    store.dispose();
+  });
+
+  it("keeps redo through no-op previews, but clears it on a new one-off edit", () => {
+    const store = createStudioDraftStore({ transport: createMockTransport().transport });
+    store.updatePalette({ background: "#223344" });
+    store.setTokenColor("keyword", "#aabbcc");
+    store.undo();
+    expect(store.getState().editing.changedRoles).toEqual(["ui.background"]);
+    store.previewPalette({ background: "#334455" });
+    store.previewPalette({ background: "#223344" });
+    store.commitPalettePreview();
+    store.setUiColor("background", "#223344");
+    expect(store.getState().canRedo).toBe(true);
+    store.resetEditingToSource();
+    expect(store.getState().canRedo).toBe(false);
+    store.redo();
+    expect(store.getState().editing.changedRoles).toEqual([]);
+    store.undo();
+    expect(store.getState().editing.theme.ui.background).toBe("#223344");
+    store.undo();
+    expect(store.getState().canUndo).toBe(false);
+    store.dispose();
+  });
+
+  it("drops undo, redo and an unfinished preview when replacing the source", () => {
+    const store = createStudioDraftStore({ transport: createMockTransport().transport });
+    store.updatePalette({ background: "#123456" });
+    store.setUiColor("background", "#234567");
+    store.undo();
+    store.previewPalette({ background: "#abcdef" });
+    const imported = cloneTheme(defaultTheme);
+    imported.ui.background = "#654321";
+    store.applyImportedSourceTheme(imported, { kind: "installed", id: "other" });
+    store.commitPalettePreview();
+    store.undo();
+    store.redo();
+    expect(store.getState()).toMatchObject({
+      canUndo: false,
+      canRedo: false,
+      source: { id: "other" },
+      editing: { theme: { ui: { background: "#654321" } }, changedRoles: [] },
+    });
+    store.dispose();
+  });
+
+  it("retains redo when Live echoes the same source after undoing to the original", () => {
+    const mock = createMockTransport();
+    const store = createStudioDraftStore({ transport: mock.transport });
+    store.start();
+    mock.emitDraftState({
+      type: "studio-draft-state",
+      ok: true,
+      draft: null,
+      requestId: mock.postedRestores[0],
+    });
+    const source = {
+      type: "current-theme-snapshot",
+      liveSync: true,
+      themeId: "test::Dark Modern",
+      payload: { name: "Dark Modern (Current)", colors: { "editor.background": "#1f1f1f" } },
+    } as const;
+    const ack = (revision: number) =>
+      mock.emitResult({
+        type: "studio-draft-result",
+        ok: true,
+        revision,
+        requestId: mock.postedSaves.at(-1)!.requestId,
+      });
+    mock.emitSnapshot(source);
+    store.setLiveEnabled(true);
+    store.updatePalette({ background: "#ffffff" });
+    ack(1);
+    store.undo();
+    ack(2);
+    expect(store.getState().canRedo).toBe(true);
+    // Installed themes use the plain label; the snapshot adds "(Current)".
+    mock.emitInstalledThemes({
+      type: "installed-themes",
+      themes: [],
+      activeThemeId: source.themeId,
+      activeThemeLabel: "Dark Modern",
+    });
+    mock.emitSnapshot(source);
+    expect(store.getState().canRedo).toBe(true);
+    store.redo();
+    expect(store.getState().editing.theme.ui.background.toLowerCase()).toBe("#ffffff");
+
+    ack(3);
+    store.undo();
+    ack(4);
+    mock.emitSnapshot({
+      ...source,
+      payload: { name: source.payload.name, colors: { "editor.background": "#272727" } },
+    });
+    expect(store.getState().editing.theme.ui.background).toBe("#272727");
+    expect(store.getState().canRedo).toBe(false);
+    store.dispose();
+  });
+
+  it("saves and applies undo through Live without rolling back pins or host settings", () => {
+    const mock = createMockTransport();
+    const store = createStudioDraftStore({ transport: mock.transport });
+    store.start();
+    mock.emitDraftState({
+      type: "studio-draft-state",
+      ok: true,
+      draft: null,
+      requestId: mock.postedRestores[0],
+    });
+    store.updatePalette({ background: "#123456" });
+    store.updatePalette({ background: "#abcdef" });
+    const pin = store.saveVariant("Pinned");
+    store.setLiveEnabled(true);
+    store.undo();
+    expect(store.getState().savedVariants).toEqual([pin]);
+    expect(store.getState().hostApply.liveEnabled).toBe(true);
+    expect(mock.getCachedDraft()).toMatchObject({
+      editingTheme: { ui: { background: "#123456" } },
+    });
+    expect(mock.postedApplies.at(-1)).toMatchObject({
+      live: true,
+      payload: { "workbench.colorCustomizations": { "editor.background": "#123456" } },
+    });
+    store.redo();
+    expect(mock.postedApplies.at(-1)).toMatchObject({
+      live: true,
+      payload: { "workbench.colorCustomizations": { "editor.background": "#abcdef" } },
+    });
+    store.dispose();
+  });
+});
+
 describe("studioDraftStore 4-state lifecycle, timeout, Retry, and request-ID guards", () => {
   it("completes host restore before saving/applying and honors latest-ID ACK only", () => {
     const mock = createMockTransport();

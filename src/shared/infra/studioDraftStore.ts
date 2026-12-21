@@ -5,6 +5,7 @@ import { isSameHexColor, normalizeHexStrict } from "@/shared/model/hexUtils";
 import {
   cloneTheme,
   defaultTheme,
+  MAX_HISTORY_COUNT,
   tokenKeys,
   touchTheme,
   type Theme,
@@ -152,6 +153,8 @@ export const createStudioDraftStore = (options: CreateStudioDraftStoreOptions = 
   };
 
   let state: StudioDraftState = {
+    canUndo: false,
+    canRedo: false,
     source: {
       theme: initialSource,
       ...(options.initialSourceLabel ? { label: options.initialSourceLabel } : {}),
@@ -245,9 +248,34 @@ export const createStudioDraftStore = (options: CreateStudioDraftStoreOptions = 
     }
   };
 
-  const setState = (next: StudioDraftState) => {
-    state = next;
+  const past: Theme[] = [];
+  const future: Theme[] = [];
+  let previewOrigin: Theme | null = null;
+
+  const rememberEdit = (before: Theme) => {
+    past.push(before);
+    if (past.length > MAX_HISTORY_COUNT) past.shift();
+    future.length = 0;
+  };
+
+  const setState = (next: StudioDraftState, change: "palette" | "other" = "other") => {
+    // A restore, source switch, pin or deeplink replaces the editing baseline.
+    // Host receipts and pin saves keep the same theme and must retain history.
+    if (change !== "palette" && next.editing.theme !== state.editing.theme) {
+      past.length = 0;
+      future.length = 0;
+      previewOrigin = null;
+    }
+    state = { ...next, canUndo: past.length > 0, canRedo: future.length > 0 };
     emit();
+  };
+
+  const commitPalettePreview = () => {
+    const before = previewOrigin;
+    previewOrigin = null;
+    if (!before || isSameThemePalette(before, state.editing.theme)) return;
+    rememberEdit(before);
+    setState(state);
   };
 
   // The store holds the sole observable state. The two protocol controllers
@@ -330,11 +358,19 @@ export const createStudioDraftStore = (options: CreateStudioDraftStoreOptions = 
   const commitEditingThemeChange = (
     nextEditing: Theme,
     newlyTouchedRoles: FineTuneRoleKey[],
+    mode: "edit" | "preview" | "replay" = "edit",
   ): { changed: boolean } => {
     if (isSameThemePalette(state.editing.theme, nextEditing)) {
       return { changed: false };
     }
     pendingPreHydrationDeeplink = null;
+
+    if (mode === "preview") {
+      previewOrigin ??= state.editing.theme;
+    } else if (mode === "edit") {
+      commitPalettePreview();
+      rememberEdit(state.editing.theme);
+    }
 
     const timestamp = now();
     const updatedEditing = touchTheme(nextEditing, timestamp);
@@ -356,7 +392,7 @@ export const createStudioDraftStore = (options: CreateStudioDraftStoreOptions = 
           ? "unapplied"
           : state.hostApply.status;
 
-    setState({
+    const next = {
       ...state,
       editing: {
         theme: updatedEditing,
@@ -370,7 +406,8 @@ export const createStudioDraftStore = (options: CreateStudioDraftStoreOptions = 
         status: nextHostStatus,
       },
       editGeneration: nextEditGeneration,
-    });
+    };
+    setState(next, "palette");
 
     if (state.draftPersistence.hydrated) {
       persistence.save();
@@ -382,6 +419,47 @@ export const createStudioDraftStore = (options: CreateStudioDraftStoreOptions = 
     }
 
     return { changed: true };
+  };
+
+  const stepHistory = (from: Theme[], to: Theme[]) => {
+    commitPalettePreview();
+    const target = from.pop();
+    if (!target) return { changed: false };
+    const current = state.editing.theme;
+    to.push(current);
+    return commitEditingThemeChange(target, getChangedFineTuneRoles(current, target), "replay");
+  };
+
+  const applyPalettePatch = (patch: PaletteColorPatch, mode: "edit" | "preview") => {
+    const nextEditing = cloneTheme(state.editing.theme);
+    const touched: FineTuneRoleKey[] = [];
+
+    for (const role of UI_ROLES) {
+      const raw = patch[role];
+      if (typeof raw !== "string") continue;
+      const normalized = normalizeStudioHex(raw);
+      if (!normalized || isSameHexColor(nextEditing.ui[role], normalized)) continue;
+      nextEditing.ui[role] = normalized;
+      touched.push(`ui.${role}`);
+    }
+
+    for (const key of tokenKeys) {
+      const raw = patch[key];
+      if (typeof raw !== "string") continue;
+      const normalized = normalizeStudioHex(raw);
+      if (!normalized || isSameHexColor(nextEditing.tokens[key].color, normalized)) continue;
+      nextEditing.tokens[key] = {
+        ...nextEditing.tokens[key],
+        color: normalized,
+      };
+      touched.push(`token.${key}`);
+    }
+
+    if (touched.length === 0) {
+      return { changed: false };
+    }
+
+    return commitEditingThemeChange(nextEditing, touched, mode);
   };
 
   // A sparse source inherits missing roles from its own appearance, not the last preview.
@@ -440,7 +518,14 @@ export const createStudioDraftStore = (options: CreateStudioDraftStoreOptions = 
       !persistence.blocksAmbientSync() &&
       !isExplicitExternalSource;
 
-    if (!canAdoptAsCleanSource) {
+    // The installed list and the current snapshot label the same theme
+    // differently. A Live echo after Undo must not start a new history.
+    const sameSource =
+      state.source.kind === "active" &&
+      (nextHostActive.id === null || state.source.id === nextHostActive.id) &&
+      (state.source.label ?? state.source.theme.name) === syncedTheme.name &&
+      isSameThemePalette(state.source.theme, syncedTheme);
+    if (!canAdoptAsCleanSource || sameSource) {
       if (hostActiveChanged) {
         const mismatchResolved =
           state.hostApply.mismatch !== null &&
@@ -455,15 +540,6 @@ export const createStudioDraftStore = (options: CreateStudioDraftStoreOptions = 
       return;
     }
 
-    if (
-      isSameThemePalette(state.source.theme, syncedTheme) &&
-      (state.source.label ?? state.source.theme.name) === syncedTheme.name &&
-      state.source.kind === "active" &&
-      (nextHostActive.id === null || state.source.id === nextHostActive.id) &&
-      !hostActiveChanged
-    ) {
-      return;
-    }
     const timestamp = now();
     const clonedSource = touchTheme(cloneTheme(syncedTheme), timestamp);
     const clonedEditing = cloneTheme(clonedSource);
@@ -830,7 +906,7 @@ export const createStudioDraftStore = (options: CreateStudioDraftStoreOptions = 
     if (started || disposed) return;
     started = true;
     const cached = persistence.readCachedState();
-    if (cached) state = cached;
+    if (cached) setState(cached);
 
     unsubscribers = [
       transport.subscribeResults(handleBridgeResult),
@@ -905,37 +981,11 @@ export const createStudioDraftStore = (options: CreateStudioDraftStoreOptions = 
       return commitEditingThemeChange(nextEditing, [`token.${role}`]);
     },
 
-    updatePalette(patch: PaletteColorPatch): { changed: boolean } {
-      const nextEditing = cloneTheme(state.editing.theme);
-      const touched: FineTuneRoleKey[] = [];
-
-      for (const role of UI_ROLES) {
-        const raw = patch[role];
-        if (typeof raw !== "string") continue;
-        const normalized = normalizeStudioHex(raw);
-        if (!normalized || isSameHexColor(nextEditing.ui[role], normalized)) continue;
-        nextEditing.ui[role] = normalized;
-        touched.push(`ui.${role}`);
-      }
-
-      for (const key of tokenKeys) {
-        const raw = patch[key];
-        if (typeof raw !== "string") continue;
-        const normalized = normalizeStudioHex(raw);
-        if (!normalized || isSameHexColor(nextEditing.tokens[key].color, normalized)) continue;
-        nextEditing.tokens[key] = {
-          ...nextEditing.tokens[key],
-          color: normalized,
-        };
-        touched.push(`token.${key}`);
-      }
-
-      if (touched.length === 0) {
-        return { changed: false };
-      }
-
-      return commitEditingThemeChange(nextEditing, touched);
-    },
+    updatePalette: (patch: PaletteColorPatch) => applyPalettePatch(patch, "edit"),
+    previewPalette: (patch: PaletteColorPatch) => applyPalettePatch(patch, "preview"),
+    commitPalettePreview,
+    undo: () => stepHistory(past, future),
+    redo: () => stepHistory(future, past),
 
     setEditingTheme(nextTheme: Theme): { changed: boolean } {
       if (isSameThemePalette(state.editing.theme, nextTheme)) {

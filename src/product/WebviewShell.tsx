@@ -6,7 +6,7 @@ import {
   postWebviewReadyToVsCode,
   subscribeToLoadRecipeMessages,
 } from "@/shared/infra/vscodeBridge";
-import { BrandMark, Button, ErrorBoundary } from "@/shared/ui";
+import { Button, ErrorBoundary } from "@/shared/ui";
 import styles from "./WebviewShell.module.css";
 
 import {
@@ -99,27 +99,21 @@ export function WebviewShell() {
     };
   }, []);
 
-  const brandNav = (
-    <div className={styles.brand}>
-      <span className={styles.brandMarkWrap}>
-        <BrandMark className={styles.brandMark} size={17} />
-        <strong className={styles.title}>Huefy</strong>
-      </span>
-      <nav className={styles.tabs} aria-label={tx("nav.views")}>
-        {(Object.keys(VIEW_META) as WebviewView[]).map((key) => (
-          <Button
-            key={key}
-            variant="ghost"
-            size="sm"
-            className={`${styles.tab} ${view === key ? styles.tabActive : ""}`}
-            aria-current={view === key ? "page" : undefined}
-            onClick={() => setView(key)}
-          >
-            {tx(VIEW_META[key].label)}
-          </Button>
-        ))}
-      </nav>
-    </div>
+  const navigation = (
+    <nav className={styles.tabs} aria-label={tx("nav.views")}>
+      {(Object.keys(VIEW_META) as WebviewView[]).map((key) => (
+        <Button
+          key={key}
+          variant="ghost"
+          size="sm"
+          className={`${styles.tab} ${view === key ? styles.tabActive : ""}`}
+          aria-current={view === key ? "page" : undefined}
+          onClick={() => setView(key)}
+        >
+          {tx(VIEW_META[key].label)}
+        </Button>
+      ))}
+    </nav>
   );
 
   return (
@@ -131,7 +125,7 @@ export function WebviewShell() {
       ) : null}
       {view === "explore" ? (
         <header inert={disconnected} className={styles.chrome} aria-label={tx("nav.panel")}>
-          <div className={styles.chromeInner}>{brandNav}</div>
+          <div className={styles.chromeInner}>{navigation}</div>
         </header>
       ) : null}
 
@@ -152,7 +146,7 @@ export function WebviewShell() {
               isActive={view === "create"}
               deeplinkRecipe={deeplinkRecipe}
               onConsumeDeeplinkRecipe={handleConsumeDeeplinkRecipe}
-              headerBrandSlot={brandNav}
+              navigation={navigation}
             />
           </ErrorBoundary>
         </section>
