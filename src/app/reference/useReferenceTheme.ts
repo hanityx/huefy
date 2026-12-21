@@ -1,4 +1,4 @@
-import { useCallback, type Dispatch, type SetStateAction } from "react";
+import { useCallback } from "react";
 import type { MessageKey } from "@/shared/model/i18n";
 import type { Theme } from "@/shared/model/models";
 import { decideReferenceDraftApply } from "@/app/reference/referenceDraft";
@@ -6,8 +6,8 @@ import { decideReferenceDraftApply } from "@/app/reference/referenceDraft";
 type Translator = (key: MessageKey, params?: Record<string, string | number>) => string;
 
 type UseReferenceThemeParams = {
-  referenceTheme: Theme;
-  setReferenceTheme: Dispatch<SetStateAction<Theme>>;
+  getReferenceTheme: () => Theme;
+  setReferenceTheme: (original: Theme) => void;
   showToast: (message: string) => void;
   t: Translator;
 };
@@ -24,14 +24,14 @@ export const readReferenceTextFromFile = async (file: TextReadableFile | null) =
 };
 
 export const useReferenceTheme = ({
-  referenceTheme,
+  getReferenceTheme,
   setReferenceTheme,
   showToast,
   t,
 }: UseReferenceThemeParams) => {
   const loadReferenceJson = useCallback(
     (raw: string) => {
-      const decision = decideReferenceDraftApply(raw, referenceTheme);
+      const decision = decideReferenceDraftApply(raw, getReferenceTheme());
       if (decision.error === "invalid_json" || !decision.shouldApply || !decision.parsed) {
         return;
       }
@@ -39,7 +39,7 @@ export const useReferenceTheme = ({
       setReferenceTheme(decision.parsed);
       showToast(t("toast.referenceImported"));
     },
-    [referenceTheme, setReferenceTheme, showToast, t],
+    [getReferenceTheme, setReferenceTheme, showToast, t],
   );
 
   return {

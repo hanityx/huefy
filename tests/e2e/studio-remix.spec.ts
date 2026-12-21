@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 const overrides = {
   background: "#121418",
@@ -28,18 +28,21 @@ const recipe = {
   overrides,
 };
 
-async function assertReplay(page: Page, expected: typeof recipe) {
+const basePicker = (page: Page) =>
+  page.getByRole("button", { name: "Choose base or sample theme", exact: true });
+
+async function assertReplay(page: Page, expected: typeof recipe, filename: string) {
   // Both actions live in the desktop toolbar. Mobile sharing is exercised below.
   await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(basePicker(page)).toContainText(expected.name);
   const applyLink = page.getByRole("link", { name: "Apply in VS Code" });
   await expect
-    .poll(async () => {
-      const href = await applyLink.getAttribute("href");
-      if (!href) return null;
-      const raw = new URL(href).searchParams.get("r");
-      return raw ? JSON.parse(Buffer.from(raw, "base64").toString("utf8")) : null;
-    })
-    .toMatchObject({ seed: expected.seed, overrides: expected.overrides });
+    .poll(() => applyRecipe(applyLink))
+    .toMatchObject({
+      seed: expected.seed,
+      overrides: expected.overrides,
+    });
+  const transfer = await applyRecipe(applyLink);
 
   await page.getByRole("button", { name: "Export", exact: true }).click();
   const [download] = await Promise.all([
@@ -54,14 +57,37 @@ async function assertReplay(page: Page, expected: typeof recipe) {
     rule.scope?.includes("keyword"),
   );
   expect(keyword?.settings.foreground.toLowerCase()).toBe(expected.overrides.keyword);
+  expect({
+    applyName: transfer.name,
+    exportedName: theme.name,
+    filename: download.suggestedFilename(),
+  }).toEqual({ applyName: expected.name, exportedName: expected.name, filename });
 }
 
 test("Studio uses shared recipe colors for both Apply and the downloaded theme", async ({
   page,
 }) => {
-  const query = encodeURIComponent(Buffer.from(JSON.stringify(recipe)).toString("base64"));
-  await page.goto(`/studio?recipe=${query}`);
-  await assertReplay(page, recipe);
+  await page.goto(recipePath());
+  await assertReplay(page, recipe, "remix-regression-fixture-color-theme.json");
+});
+
+test("a new Remix replaces the previous sample name and colors in Apply and export", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/studio");
+  await basePicker(page).click();
+  await page.getByRole("button", { name: /^Nord Blue-gray/ }).click();
+  await expect(basePicker(page)).toContainText("Nord");
+  const applyLink = page.getByRole("link", { name: "Apply in VS Code" });
+  await expect.poll(async () => (await applyRecipe(applyLink)).name).toBe("Nord");
+  const next = {
+    ...recipe,
+    name: "Midnight Ember",
+    overrides: { ...overrides, background: "#240d18", keyword: "#ffb977" },
+  };
+  await page.goto(recipePath(next.overrides, next.name));
+  await assertReplay(page, next, "midnight-ember-color-theme.json");
 });
 
 test("Feed card Remix preserves the encoded palette in Studio and export", async ({ page }) => {
@@ -87,23 +113,89 @@ test("Feed card Remix preserves the encoded palette in Studio and export", async
   expect(expected.overrides.keyword).toBe("#81c1e6");
   await remix.focus();
   await page.keyboard.press("Enter");
-  await assertReplay(page, expected);
+  expect(expected.name).toBe("Slate Studio");
+  await assertReplay(page, expected, "slate-studio-color-theme.json");
 });
 
-async function currentPalette(page: Page) {
-  const href = await page
-    .getByRole("link", { name: "Apply in VS Code", includeHidden: true })
-    .first()
-    .getAttribute("href");
+async function applyRecipe(link: Locator) {
+  const href = await link.getAttribute("href");
   const raw = href && new URL(href).searchParams.get("r");
   if (!raw) throw new Error("Expected a serialized Apply recipe");
-  return JSON.parse(Buffer.from(raw, "base64").toString("utf8")).overrides as typeof overrides;
+  return JSON.parse(Buffer.from(raw, "base64").toString("utf8")) as typeof recipe;
 }
 
-function recipePath(colors: Partial<typeof overrides> = overrides) {
-  const raw = Buffer.from(JSON.stringify({ ...recipe, overrides: colors })).toString("base64");
+async function currentPalette(page: Page) {
+  const link = page.getByRole("link", { name: "Apply in VS Code", includeHidden: true }).first();
+  return (await applyRecipe(link)).overrides;
+}
+
+function recipePath(colors: Partial<typeof overrides> = overrides, name = recipe.name) {
+  const raw = Buffer.from(JSON.stringify({ ...recipe, name, overrides: colors })).toString(
+    "base64",
+  );
   return `/studio?recipe=${encodeURIComponent(raw)}`;
 }
+
+test("an import after Remix keeps its own Original and one edited color across reload", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const parentId = "d0090020-4e7f-4f7b-a5bc-491d46012054";
+  const encoded = Buffer.from(JSON.stringify({ ...recipe, id: parentId })).toString("base64");
+  await page.goto(`/studio?recipe=${encodeURIComponent(encoded)}&locks=keyword&v=studio`);
+  await expect.poll(() => currentPalette(page)).toEqual(overrides);
+  const lock = page.getByRole("button", { name: /^Keyword color / });
+  await expect(lock).toHaveAttribute("aria-pressed", "true");
+  const link = page.getByRole("link", { name: /^Apply (Huefy palette )?in VS Code$/ });
+  expect(await applyRecipe(link)).toMatchObject({ parentId });
+  await basePicker(page).click();
+  const source = {
+    name: "Winter Ink",
+    colors: { "editor.background": "#182022", "editor.foreground": "#bcc4dd" },
+    tokenColors: [{ scope: "keyword", settings: { foreground: "#66dd88" } }],
+  };
+  await page.getByLabel("Drop or choose a theme JSON or JSONC file").setInputFiles({
+    name: "winter-ink.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(source)),
+  });
+  await expect(basePicker(page)).toContainText(source.name);
+  await page.keyboard.press("Escape");
+  const keyword = page.locator(".view-line").getByText("import", { exact: true }).first();
+  await expect(keyword).toHaveCSS("color", "rgb(102, 221, 136)");
+  await expect(lock).toHaveAttribute("aria-pressed", "false");
+  expect(await applyRecipe(link)).toMatchObject({ parentId: null });
+  expect(new URL(page.url()).searchParams.get("v")).toBe("studio");
+  const palette = async () => (await applyRecipe(link)).overrides;
+  const imported = await palette();
+  await keyword.click();
+  const field = page.getByRole("textbox", { name: "HEX · Keyword", exact: true });
+  await field.fill("#ff8800");
+  await field.press("Enter");
+
+  const background = page.locator(".monaco-editor .monaco-editor-background").first();
+  const edited = page.getByRole("button", { name: /^Edited\b/ });
+  const compare = async () => {
+    await expect.poll(palette).toEqual({ ...imported, keyword: "#ff8800" });
+    await expect(keyword).toHaveCSS("color", "rgb(255, 136, 0)");
+    await expect(background).toHaveCSS("background-color", "rgb(24, 32, 34)");
+    await page.getByRole("button", { name: "Original", exact: true }).click();
+    // The background should match both views. Wait for Monaco to leave Edited first.
+    await expect(keyword).not.toHaveCSS("color", "rgb(255, 136, 0)");
+    await Promise.all([
+      expect.soft(basePicker(page)).toContainText(source.name),
+      expect.soft(edited).toHaveAccessibleName("Edited 1"),
+      expect.soft(keyword).toHaveCSS("color", "rgb(102, 221, 136)"),
+      expect.soft(background).toHaveCSS("background-color", "rgb(24, 32, 34)"),
+    ]);
+    await edited.click();
+    await expect(keyword).toHaveCSS("color", "rgb(255, 136, 0)");
+    await expect(background).toHaveCSS("background-color", "rgb(24, 32, 34)");
+  };
+  await compare();
+  await page.reload();
+  await compare();
+});
 
 async function stubClipboard(page: Page) {
   await page.addInitScript(() => {
@@ -137,6 +229,7 @@ test("full palette remixes stay editable, keeping only intentional locks across 
   const keyword = page.getByRole("button", { name: /^Keyword color / }).first();
   const stringChip = page.getByRole("button", { name: /^String color / }).first();
   await keyword.click({ modifiers: ["Alt"] });
+  await keyword.click();
   // Stepping the wheel while the active role is locked keeps it untouched.
   await orb.press("ArrowRight");
   expect(await currentPalette(page)).toEqual(overrides);
@@ -160,6 +253,56 @@ test("full palette remixes stay editable, keeping only intentional locks across 
   await page.getByRole("button", { name: "Generate new candidate palettes" }).first().click();
   await expect.poll(async () => (await currentPalette(page)).string).not.toBe(edited.string);
   expect((await currentPalette(page)).keyword).toBe(overrides.keyword);
+});
+
+test("a legacy draft lock stays with its draft, not a new Remix", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript((palette) => {
+    if (localStorage.getItem("huefy:theme:v1")) return;
+    const { background, foreground, selection, activeLine, ...colors } = palette;
+    const tokens = Object.fromEntries(
+      Object.entries(colors).map(([key, color]) => [key, { color }]),
+    );
+    localStorage.setItem(
+      "huefy:theme:v1",
+      JSON.stringify({
+        ui: { background, foreground, selection, activeLine },
+        tokens: { ...tokens, keyword: { color: "#fe0041", locked: true } },
+      }),
+    );
+  }, overrides);
+  await page.goto(recipePath());
+  await expect.poll(() => currentPalette(page)).toEqual(overrides);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect.poll(async () => (await currentPalette(page)).keyword).toBe("#fe0041");
+  await page.getByRole("button", { name: "Redo", exact: true }).click();
+  const chip = page.getByRole("button", { name: /^String color / }).first();
+  await chip.click({ modifiers: ["Alt"] });
+  await page.reload();
+  await expect(chip).toHaveAttribute("data-locked", "true");
+  await expect.poll(() => currentPalette(page)).toEqual(overrides);
+});
+
+test("reloading an undone Remix keeps the old draft's token lock", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => {
+    if (localStorage.getItem("huefy:theme:v1")) return;
+    localStorage.setItem(
+      "huefy:theme:v1",
+      JSON.stringify({ tokens: { keyword: { color: "#fe0041", locked: true } } }),
+    );
+  });
+  const saved = () =>
+    page.evaluate(() => JSON.parse(localStorage.getItem("huefy:theme:v1")!).tokens.keyword);
+  await page.goto(recipePath());
+  await expect.poll(saved).toMatchObject({ color: overrides.keyword, locked: false });
+  const undo = page.getByRole("button", { name: "Undo", exact: true });
+  await undo.click();
+  await expect.poll(saved).toMatchObject({ color: "#fe0041", locked: true });
+  await page.reload();
+  await expect.poll(async () => (await currentPalette(page)).keyword).toBe("#fe0041");
+  await expect(undo).toBeDisabled();
+  expect(await saved()).toMatchObject({ color: "#fe0041", locked: true });
 });
 
 test("a sparse legacy override remains locked while other roles regenerate", async ({ page }) => {
@@ -226,6 +369,14 @@ test("the first interactive Remix frame copies the incoming palette, not the pri
   await page.setViewportSize({ width: 390, height: 844 });
   await stubClipboard(page);
   await page.addInitScript(() => {
+    const replace = history.replaceState.bind(history);
+    history.replaceState = (state, ...args) => {
+      const recipe = state?.huefyRemix?.recipe;
+      if (recipe && !sessionStorage.getItem("firstRemix")) {
+        sessionStorage.setItem("firstRemix", recipe);
+      }
+      replace(state, ...args);
+    };
     localStorage.setItem(
       "huefy:theme:v1",
       JSON.stringify({
@@ -250,6 +401,8 @@ test("the first interactive Remix frame copies the incoming palette, not the pri
   });
   await page.goto(recipePath() + "&locks=keyword#preview");
   const link = await copiedLink(page);
+  const first = await page.evaluate(() => sessionStorage.getItem("firstRemix"));
+  expect(JSON.parse(Buffer.from(first!, "base64").toString("utf8")).overrides).toEqual(overrides);
   const raw = link.searchParams.get("recipe");
   expect(raw).toBeTruthy();
   expect(JSON.parse(Buffer.from(raw!, "base64").toString("utf8")).overrides).toEqual(overrides);

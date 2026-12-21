@@ -7,9 +7,10 @@ import {
   type WcagTargetLevel,
 } from "@/shared/domain/colorEngine";
 import { tokenKeys, type TokenKey } from "@/shared/model/models";
+import { formatContrastRatio } from "@/shared/domain/wcagAutoFix";
 import { Button } from "@/shared/ui";
 import type { BuilderPanelProps } from "./BuilderPanel.types";
-import type { usePaletteToolPreviews } from "./usePaletteToolPreviews";
+import { describeContrastToolsState, type usePaletteToolPreviews } from "./usePaletteToolPreviews";
 import { BUILDER_CVD_MODES } from "./useBuilderStudioLayout";
 import styles from "./BuilderPanel.module.css";
 
@@ -40,9 +41,11 @@ export function BuilderPaletteTools({
   tokenLabel,
 }: Props) {
   const {
-    contrast: { fixes: failingFixes },
-    pair: { theme: pairedPreview, appearance: targetAppearance },
+    contrast,
+    pair: { theme: pairedPreview, appearance: targetAppearance, hasChanges: pairHasChanges },
   } = previews;
+  const failingFixes = contrast.fixes;
+  const contrastTools = describeContrastToolsState(contrast, t);
 
   const cvdReport = useMemo(
     () => (colorBlindMode === "none" ? null : analyzeColorBlindConflicts(theme, colorBlindMode)),
@@ -152,27 +155,39 @@ export function BuilderPaletteTools({
         </div>
 
         <div className={styles["tools-fix-list"]}>
-          {failingFixes.length === 0 ? (
-            <p className={styles["tools-pass-note"]}>
-              {t("studio.toolsContrastAllPass", { level: wcagTarget })}
-            </p>
-          ) : (
-            failingFixes.slice(0, 3).map((fix) => (
-              <div key={fix.role} className={styles["tools-fix-row"]}>
-                <span className={styles["tools-fix-role"]}>{formatRoleName(fix.role)}</span>
-                <span className={styles["tools-fix-diff"]}>
-                  <i className={styles["tiny-dot"]} style={{ background: fix.beforeHex }} />
-                  <span className={styles["tools-fix-before"]}>{fix.beforeRatio.toFixed(1)}</span>
-                  <span className={styles["tools-fix-arrow"]} aria-hidden="true">
-                    →
-                  </span>
-                  <i className={styles["tiny-dot"]} style={{ background: fix.afterHex }} />
-                  <strong className={styles["tools-fix-after"]}>{fix.afterRatio.toFixed(1)}</strong>
+          {failingFixes.slice(0, 3).map((fix) => (
+            <div key={fix.role} className={styles["tools-fix-row"]}>
+              <span className={styles["tools-fix-role"]}>{formatRoleName(fix.role)}</span>
+              <span className={styles["tools-fix-diff"]}>
+                <i className={styles["tiny-dot"]} style={{ background: fix.beforeHex }} />
+                <span className={styles["tools-fix-before"]}>
+                  {formatContrastRatio(fix.beforeRatio, fix.targetRatio)}
                 </span>
-                <code className={styles["tools-fix-hex"]}>{fix.afterHex.toUpperCase()}</code>
-              </div>
-            ))
-          )}
+                <span className={styles["tools-fix-arrow"]} aria-hidden="true">
+                  →
+                </span>
+                <i className={styles["tiny-dot"]} style={{ background: fix.afterHex }} />
+                <strong
+                  className={fix.passes ? styles["tools-fix-after"] : styles["dock-error-copy"]}
+                >
+                  {formatContrastRatio(fix.afterRatio, fix.targetRatio)}
+                </strong>
+              </span>
+              <code className={styles["tools-fix-hex"]}>{fix.afterHex.toUpperCase()}</code>
+            </div>
+          ))}
+          {contrastTools.statusMessage ? (
+            <p
+              className={
+                contrastTools.statusTone === "fail"
+                  ? styles["dock-error-copy"]
+                  : styles["tools-pass-note"]
+              }
+              role="status"
+            >
+              {contrastTools.statusMessage}
+            </p>
+          ) : null}
           <p className={styles["tools-note"]}>{t("studio.toolsLightnessOnlyNote")}</p>
         </div>
 
@@ -181,12 +196,10 @@ export function BuilderPaletteTools({
             variant="primary"
             size="sm"
             className={styles["tools-primary-btn"]}
-            disabled={failingFixes.length === 0}
+            disabled={!contrastTools.canApply}
             onClick={handleApplyWcagFix}
           >
-            {failingFixes.length > 0
-              ? t("studio.toolsFixRoles", { count: failingFixes.length })
-              : t("studio.toolsAllPassBtn")}
+            {contrastTools.buttonLabel}
           </Button>
           <Button
             variant="secondary"
@@ -256,6 +269,7 @@ export function BuilderPaletteTools({
               variant="secondary"
               size="sm"
               className={styles["tools-full-btn"]}
+              disabled={!pairHasChanges}
               onClick={handleFlipPair}
             >
               {targetAppearance === "light"

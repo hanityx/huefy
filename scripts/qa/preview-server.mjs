@@ -58,7 +58,8 @@ export const startStaticPreviewServer = async ({
 
       if (!filePath) {
         const ext = path.extname(pathname);
-        if (!ext || ext === ".html") {
+        // Profile handles can contain dots (e.g. sample.34); they aren't file extensions.
+        if (!ext || ext === ".html" || /^\/(?:[a-z-]+\/)?profile\/[^/]+\/?$/i.test(pathname)) {
           filePath = indexPath;
         }
       }

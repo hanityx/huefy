@@ -1,5 +1,5 @@
 import { usePortableThemeSource } from "@/app/builder/usePortableThemeSource";
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useContrastMetrics } from "@/app/metrics/useContrastMetrics";
 import { useThemeExports } from "@/app/exports/useThemeExports";
 import { useThemeHistory } from "@/app/history/useThemeHistory";
@@ -12,33 +12,32 @@ import { useUndoRedoHotkeys } from "@/app/history/useUndoRedoHotkeys";
 import type { Translator } from "@/app/panel/usePanelComposition.types";
 import { useToast } from "@/app/toast/useToast";
 import type { UseThemeBuilderState } from "@/app/builder/useThemeBuilder.types";
-import { buildPreviewPaletteThemePatch } from "@/app/preview/previewThemePatch";
-import { parseEncodedRecipe, recipeToPalette } from "@/shared/domain/themeRecipe";
+import { clearActiveRemixFromLocation } from "@/features/builder/colorComposerRecipe";
+import type { ThemeMutationInput } from "@/app/history/history";
+import { parseEncodedRecipe } from "@/shared/domain/themeRecipe";
 import { loadPins, loadPortableSourceBaseline, loadTheme } from "@/shared/infra/storage";
-import { cloneTheme, defaultTheme, type Theme } from "@/shared/model/models";
+import { defaultTheme, withPaletteBase, type Theme } from "@/shared/model/models";
 import { type MessageKey } from "@/shared/model/i18n";
 
 const translateReadyStatus = (t: Translator) => t("status.ready" satisfies MessageKey);
 
-const resolveInitialRemixTheme = (): Theme | null => {
-  if (typeof window === "undefined") return null;
-  const source = new URLSearchParams(window.location.search).get("recipe");
-  if (!source) return null;
-  const recipe = parseEncodedRecipe(source);
-  if (!recipe) return null;
-  const base = buildPreviewPaletteThemePatch(cloneTheme(defaultTheme), recipeToPalette(recipe));
-  const name = recipe.name?.trim();
-  return name ? { ...base, name } : base;
-};
-
 export const useThemeBuilder = (t: Translator): UseThemeBuilderState => {
-  const [theme, setTheme] = useState<Theme>(() => loadTheme(defaultTheme));
-  const [referenceTheme, setReferenceTheme] = useState<Theme>(() => {
-    const remix = resolveInitialRemixTheme();
-    if (remix) return remix;
-    const id = theme.meta.portableSource?.id;
-    return (id ? loadPortableSourceBaseline(id) : null) ?? cloneTheme(theme);
+  const [invalidRecipeVisible, setInvalidRecipeVisible] = useState(() => {
+    if (typeof window === "undefined") return false;
+    const raw = new URLSearchParams(window.location.search).get("recipe");
+    return raw !== null && !parseEncodedRecipe(raw.trim());
   });
+  const [theme, setTheme] = useState<Theme>(() => {
+    const saved = loadTheme(defaultTheme);
+    if (saved.meta.paletteBase) return saved;
+    const id = saved.meta.portableSource?.id;
+    return withPaletteBase(saved, (id && loadPortableSourceBaseline(id)) || saved);
+  });
+  const dismissInvalidRecipe = useCallback(() => {
+    setInvalidRecipeVisible(false);
+    clearActiveRemixFromLocation();
+  }, []);
+  const referenceTheme = useMemo(() => ({ ...theme, ...theme.meta.paletteBase }), [theme]);
   const [pins, setPins] = useState<Theme[]>(() => loadPins());
   const ready = translateReadyStatus(t);
   const [previousReady, setPreviousReady] = useState(ready);
@@ -71,6 +70,7 @@ export const useThemeBuilder = (t: Translator): UseThemeBuilderState => {
     history,
     future,
     isPreviewActive,
+    getLatestTheme,
     pushHistory,
     setThemePreview,
     commitThemePreview,
@@ -84,13 +84,20 @@ export const useThemeBuilder = (t: Translator): UseThemeBuilderState => {
     showToast,
     t,
   });
+  const pushSource = useCallback(
+    (next: ThemeMutationInput) => {
+      dismissInvalidRecipe();
+      pushHistory(next);
+    },
+    [dismissInvalidRecipe, pushHistory],
+  );
   const showOriginal = useCallback((original: Theme) => {
-    setReferenceTheme(original);
+    setTheme((current) => withPaletteBase(current, original));
   }, []);
-  const portableSource = usePortableThemeSource({ theme, pushTheme: pushHistory, showOriginal });
+  const portableSource = usePortableThemeSource({ theme, pushTheme: pushSource, showOriginal });
   const { loadReferenceJson } = useReferenceTheme({
-    referenceTheme,
-    setReferenceTheme,
+    getReferenceTheme: getLatestTheme,
+    setReferenceTheme: showOriginal,
     showToast,
     t,
   });
@@ -98,7 +105,7 @@ export const useThemeBuilder = (t: Translator): UseThemeBuilderState => {
     theme,
     pins,
     setPins,
-    pushHistory,
+    pushHistory: pushSource,
     setStatus,
     showToast,
     t,
@@ -106,6 +113,7 @@ export const useThemeBuilder = (t: Translator): UseThemeBuilderState => {
   const { setUiColor, setTokenColor, setTypographyValue, runGlobalAdjust, applyPopularTheme } =
     useThemeMutations({
       pushHistory,
+      pushSource,
       setStatus,
       showToast,
       t,
@@ -183,6 +191,10 @@ export const useThemeBuilder = (t: Translator): UseThemeBuilderState => {
 
   return {
     themeState,
+    invalidRecipeNotice: {
+      visible: invalidRecipeVisible,
+      dismiss: dismissInvalidRecipe,
+    },
     portableSource,
     reference,
     history: historyState,

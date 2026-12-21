@@ -1,21 +1,15 @@
-import { clampPercent } from "@/shared/domain/colorEngine";
-
 export type WheelPoint = { x: number; y: number };
 export type PolarPoint = { angle: number; radius: number };
 
-export const clampToWheel = (rawX: number, rawY: number): WheelPoint => {
-  const dx = rawX - 50;
-  const dy = rawY - 50;
-  const r = Math.sqrt(dx * dx + dy * dy);
-  if (r <= 50) {
-    return { x: clampPercent(rawX), y: clampPercent(rawY) };
-  }
-  const scale = 50 / r;
-  return {
-    x: clampPercent(50 + dx * scale),
-    y: clampPercent(50 + dy * scale),
-  };
-};
+const roundCoord = (value: number) => Number(value.toFixed(2));
+
+// A fixed-lightness slice contains just one color at either pole. Keep that
+// neutral at the center, opening up to pastel tints or deep shades at the rim.
+export function wheelLightness(center: number, radius: number): number {
+  if (center === 1) return 1 - 0.2 * radius * (2 - radius);
+  if (center === 0) return 0.38 * Math.sqrt(radius);
+  return center;
+}
 
 export const polarFromPoint = (px: number, py: number): PolarPoint => {
   const dx = px - 50;
@@ -33,7 +27,10 @@ export const pointerToWheelPercent = (
   rectTop: number,
   rectWidth: number,
   rectHeight: number,
-): WheelPoint => ({
-  x: Math.round(((clientX - rectLeft) / rectWidth) * 100),
-  y: Math.round(((clientY - rectTop) / rectHeight) * 100),
-});
+): WheelPoint => {
+  if (rectWidth <= 0 || rectHeight <= 0) return { x: 50, y: 50 };
+  return {
+    x: roundCoord(((clientX - rectLeft) / rectWidth) * 100),
+    y: roundCoord(((clientY - rectTop) / rectHeight) * 100),
+  };
+};

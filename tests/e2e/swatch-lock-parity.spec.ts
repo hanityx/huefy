@@ -46,7 +46,11 @@ for (const method of ["click", "Enter", "Space"] as const) {
     const string = chip(page, "String");
     const number = chip(page, "Number");
 
-    await expectChip(keyword, { current: true, locked: false, action: "Lock color" });
+    await expect(page.getByRole("button", { name: "All", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expectChip(keyword, { current: false, locked: false, action: "Select role" });
     await expectChip(string, { current: false, locked: false, action: "Select role" });
 
     // 1st activation on an inactive swatch only selects it.

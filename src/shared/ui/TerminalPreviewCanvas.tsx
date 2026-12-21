@@ -54,7 +54,10 @@ export const TerminalPreviewCanvas = memo(function TerminalPreviewCanvas({
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const [pinnedIndex, setPinnedIndex] = useState<number | null>(null);
 
-  const minContrast = useMemo(() => getMinChromaticContrast(ansi), [ansi]);
+  const minContrast = useMemo(
+    () => `1–6, 9–14 min ${formatContrast(getMinChromaticContrast(ansi))}`,
+    [ansi],
+  );
   const activeIndex = hoveredIndex ?? pinnedIndex;
   const activeSwatch = activeIndex !== null ? (ANSI_SWATCH_ITEMS[activeIndex] ?? null) : null;
 
@@ -195,7 +198,7 @@ export const TerminalPreviewCanvas = memo(function TerminalPreviewCanvas({
             <span className={cn(styles.brightGreen, styles.bold)}>44 passed</span>
             <span className={styles.muted}>·</span>
             <span className={styles.muted}>ANSI AA</span>
-            <span className={styles.brightCyan}>min {formatContrast(minContrast)}</span>
+            <span className={styles.brightCyan}>{minContrast}</span>
             <span className={styles.muted}>·</span>
             <span className={styles.brightMagenta}>palette synced</span>
           </div>
@@ -262,20 +265,23 @@ export const TerminalPreviewCanvas = memo(function TerminalPreviewCanvas({
           </div>
         </div>
 
-        <div className={styles.readout} data-testid="terminal-ansi-readout">
-          {activeDetails ? (
-            <>
+        <div className={styles.readoutSlot}>
+          <div
+            className={styles.readout}
+            aria-hidden={!!activeDetails}
+            data-testid={activeDetails ? undefined : "terminal-ansi-readout"}
+          >
+            <span className={styles.readoutMeta}>{targetSyncNote}</span>
+            <span className={styles.readoutStrong}>{minContrast}</span>
+          </div>
+          {activeDetails && (
+            <div className={styles.readout} data-testid="terminal-ansi-readout">
               <span className={styles.readoutStrong}>
                 {activeDetails.swatch.index} {activeDetails.swatch.label}
               </span>
               <span className={styles.readoutMeta}>{activeDetails.hex}</span>
               <span className={styles.readoutStrong}>{activeDetails.ratioLabel}</span>
-            </>
-          ) : (
-            <>
-              <span className={styles.readoutMeta}>{targetSyncNote}</span>
-              <span className={styles.readoutStrong}>min {formatContrast(minContrast)}</span>
-            </>
+            </div>
           )}
         </div>
       </div>

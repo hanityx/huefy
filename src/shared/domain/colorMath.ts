@@ -62,44 +62,35 @@ export const oklchToHex = ({ l, c, h }: OklchColor) =>
     h: clampHue(h),
   });
 
-const isInSrgbGamut = (rgb: { r?: number; g?: number; b?: number } | undefined) =>
-  Boolean(
-    rgb &&
-    (rgb.r ?? -1) >= -0.0005 &&
-    (rgb.r ?? 2) <= 1.0005 &&
-    (rgb.g ?? -1) >= -0.0005 &&
-    (rgb.g ?? 2) <= 1.0005 &&
-    (rgb.b ?? -1) >= -0.0005 &&
-    (rgb.b ?? 2) <= 1.0005,
-  );
-
-/**
- * Converts OKLCH to sRGB hex while binary-searching chroma down to stay inside
- * the sRGB gamut — preserving perceptual hue and lightness without channel-clipping drift.
- */
-export const oklchToGamutHex = ({ l, c, h }: OklchColor): string => {
-  const safeL = clamp01(l);
-  const safeC = clampChroma(c);
-  const safeH = clampHue(h);
-
-  const direct = toRgb({ mode: "oklch", l: safeL, c: safeC, h: safeH });
-  if (isInSrgbGamut(direct)) {
-    return formatHex({ mode: "oklch", l: safeL, c: safeC, h: safeH });
-  }
+// Find the edge before quantizing to HEX. The wheel and color edits need the
+// same continuous chroma limit, even on nearly black or white slices.
+export const fitSrgbChroma = (l: number, h: number, c = 0.4, tolerance = 0): number => {
+  const fits = (chroma: number) => {
+    const { r, g, b } = toRgb({ mode: "oklch", l, c: chroma, h });
+    return Math.min(r, g, b) >= -tolerance && Math.max(r, g, b) <= 1 + tolerance;
+  };
+  if (fits(c)) return c;
 
   let low = 0;
-  let high = safeC;
+  let high = c;
   for (let step = 0; step < 12; step += 1) {
     const mid = (low + high) / 2;
-    const candidate = toRgb({ mode: "oklch", l: safeL, c: mid, h: safeH });
-    if (isInSrgbGamut(candidate)) {
+    if (fits(mid)) {
       low = mid;
     } else {
       high = mid;
     }
   }
 
-  return formatHex({ mode: "oklch", l: safeL, c: low, h: safeH });
+  return low;
+};
+
+export const oklchToGamutHex = (color: OklchColor): string => {
+  const l = clamp01(color.l);
+  const h = clampHue(color.h);
+  // Retain the existing sub-byte rounding allowance for HEX exports.
+  const c = fitSrgbChroma(l, h, clampChroma(color.c), 0.0005);
+  return formatHex({ mode: "oklch", l, c, h });
 };
 
 export const hexToOklch = (input: string, fallback: OklchColor = { l: 0.7, c: 0.08, h: 220 }) => {

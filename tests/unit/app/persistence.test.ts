@@ -10,7 +10,12 @@ import {
   THEME_REVISION_STORAGE_KEY,
 } from "../../../src/app/persistence/useThemePersistence";
 import { THEME_STORAGE_KEY } from "../../../src/shared/infra/storage";
-import { cloneTheme, defaultTheme, type Theme } from "../../../src/shared/model/models";
+import {
+  cloneTheme,
+  defaultTheme,
+  withPaletteBase,
+  type Theme,
+} from "../../../src/shared/model/models";
 
 describe("isThemeListVisualEqual", () => {
   it("returns true for visually identical pin lists", () => {
@@ -96,6 +101,17 @@ describe("concurrent two-tab theme persistence merge", () => {
     expect(merged.tokens.keyword.color).toBe("#e3b960");
     expect(merged.tokens.keyword.locked).toBe(true);
     expect(merged.meta.updatedAt).toBe(2100);
+  });
+
+  it("keeps the original comparison on the first save of a pre-baseline draft", () => {
+    const legacy = cloneTheme(defaultTheme);
+    const loaded = withPaletteBase(legacy);
+    const edited = cloneTheme(loaded);
+    edited.tokens.comment.color = "#e68c52";
+
+    const saved = mergeThemeForPersistence(loaded, edited, legacy);
+    expect(saved.tokens.comment.color).toBe("#e68c52");
+    expect(saved.meta.paletteBase?.tokens.comment.color).toBe(legacy.tokens.comment.color);
   });
 
   it("merges disjoint portable source role edits for the same original id", () => {

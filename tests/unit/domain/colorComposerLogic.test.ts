@@ -4,6 +4,7 @@ import {
   getWcagMilestone,
   hexToOrbPoint,
   hueToComposerPoint,
+  stepRoleWheel,
   inferAppearanceFromPalette,
 } from "../../../src/features/builder/colorComposerLogic";
 import {
@@ -58,15 +59,32 @@ describe("color composer logic", () => {
     expect(Math.round(orb.hue)).toBe(60);
     expect(orb.chroma).toBeCloseTo(0.175, 2);
     expect(Number(orb.lightness.toFixed(2))).toBe(0.75);
+  });
 
-    // Ensure ColorComposer never diverges H/C/L readout from activeRoleOrb during drag.
-    const source = readFileSync("src/features/builder/ColorComposer.tsx", "utf8");
-    expect(source).toContain("const hueLabel = Math.round(activeRoleOrb.hue);");
-    expect(source).toContain(
-      "const lightnessReadout = Number(activeRoleOrb.lightness.toFixed(2));",
-    );
-    expect(source).toContain("const chromaReadout = Number(activeRoleOrb.chroma.toFixed(2));");
-    expect(source).toContain("const dialHueAngle = isDragging ? wheelAngle : activeRoleOrb.hue;");
+  it("reaches neutral black and white from a chromatic role", () => {
+    for (const hex of ["#6099B0", "#FF0000", "#0000FF"]) {
+      for (const value of [0, 1]) {
+        const result = stepRoleWheel("keyword", hex, false, null, { kind: "lightness", value });
+        expect(result).toMatchObject({ status: "changed", hex: value ? "#FFFFFF" : "#000000" });
+      }
+    }
+  });
+
+  it("maps every reachable radius back to its position after release, not just safe or bold", () => {
+    const colors = new Set<string>();
+    for (const x of [60, 70, 90]) {
+      const result = stepRoleWheel("keyword", "#6099B0", false, null, {
+        kind: "wheel",
+        point: { x, y: 50 },
+      });
+      if (result.status !== "changed") throw new Error("Expected a direct color edit");
+      const orb = hexToOrbPoint(result.hex);
+      expect(Math.abs(orb.x - x)).toBeLessThan(1);
+      expect(Math.abs(orb.y - 50)).toBeLessThan(1);
+      expect(orb.lightness).toBeCloseTo(0.65235, 2);
+      colors.add(result.hex);
+    }
+    expect(colors.size).toBe(3);
   });
 
   it("classifies WCAG contrast milestones across AAA, AA, Large, and Fail thresholds", () => {

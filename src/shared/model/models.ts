@@ -1,3 +1,4 @@
+import { enforceContrast } from "../domain/colorMath.js";
 import { SURFACE_DEFAULTS } from "./surfaceDefaults.js";
 
 export type TokenKey =
@@ -43,6 +44,7 @@ export type Theme = {
     createdAt: number;
     updatedAt: number;
     pinId?: string;
+    paletteBase?: Pick<Theme, "name" | "ui" | "tokens">;
     portableSource?: { id: string; edits: PortableSourceEdits };
   };
 };
@@ -72,7 +74,17 @@ export const resolveTokenKey = (input: string): TokenKey =>
   tokenKeys.find((key) => key === input) ?? "keyword";
 
 export const scopeMap: Record<TokenKey, string[]> = {
-  keyword: ["keyword", "storage.type", "storage.modifier"],
+  keyword: [
+    "keyword",
+    "keyword.control",
+    "keyword.control.conditional",
+    "keyword.control.flow",
+    "keyword.control.loop",
+    "keyword.control.import",
+    "keyword.control.export",
+    "storage.type",
+    "storage.modifier",
+  ],
   string: ["string", "string.quoted", "meta.string"],
   number: ["constant.numeric", "meta.number"],
   comment: ["comment", "punctuation.definition.comment"],
@@ -102,6 +114,16 @@ export const cloneTheme = (theme: Theme): Theme => ({
   ),
   meta: { ...theme.meta },
 });
+
+// Keep comparison colors with the draft, never the imported document or another snapshot.
+export const withPaletteBase = (theme: Theme, original = theme): Theme => {
+  const { name, ui, tokens } = cloneTheme(original);
+  return { ...theme, meta: { ...theme.meta, paletteBase: { name, ui, tokens } } };
+};
+
+// Draft history isn't part of a shared recipe. Keep UI neutrals independent of syntax edits.
+export const mutedForeground = (theme: Theme) =>
+  enforceContrast(defaultTheme.tokens.comment.color, theme.ui.background, 4.5, true);
 
 // Pins and stock palettes intentionally do not inherit the active raw source.
 export const withoutPortableSource = (theme: Theme): Theme => {

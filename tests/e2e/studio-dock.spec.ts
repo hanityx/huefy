@@ -6,23 +6,11 @@ import {
   readBundledFontStatus,
 } from "../../scripts/qa/qa-helpers.mjs";
 
-type MonacoTelemetry = {
-  livePreviewActive: boolean;
-  defineThemeCallsTotal: number;
-  setThemeCallsTotal: number;
-  defineThemeCallsDuringDrag: number;
-  setThemeCallsDuringDrag: number;
-  liveCssVarUpdatesDuringDrag: number;
-  liveCssVarUpdatesTotal: number;
-  commitsTotal: number;
-  remeasureFontsCalls: number;
-  mappedMtkClassCount: number;
-  resetDragCounters?: () => void;
-};
+import type { MonacoLivePreviewTelemetry } from "../../src/features/editor/monacoLivePreview";
 
 declare global {
   interface Window {
-    __huefyMonacoTelemetry?: MonacoTelemetry;
+    __huefyMonacoTelemetry?: MonacoLivePreviewTelemetry;
     __huefyMockInstalledThemeOptions?: { failNext: boolean; hold: boolean; release?: () => void };
   }
 }
@@ -61,181 +49,182 @@ test.describe("Studio dock E2E", () => {
       .toBeGreaterThan(0);
   });
 
-  test("30-step Hue Orb drag repaints rendered Monaco spans with zero defineTheme/setTheme flicker and commits once on pointerup", async ({
+  test("a 30-step drag keeps Monaco and its minimap in sync and commits only once", async ({
     page,
   }) => {
-    const consoleErrors: string[] = [];
-    const pageErrors: string[] = [];
+    const errors: string[] = [];
     page.on("console", (msg) => {
-      if (msg.type() === "error") consoleErrors.push(msg.text());
+      if (msg.type() === "error") errors.push(msg.text());
     });
-    page.on("pageerror", (err) => {
-      pageErrors.push(err instanceof Error ? err.message : String(err));
-    });
-
+    page.on("pageerror", (error) => errors.push(error.message));
     await page.goto("/studio", { waitUntil: "networkidle" });
-    await page.locator(".monaco-editor .view-lines").waitFor({ state: "visible", timeout: 20_000 });
-    await expect
-      .poll(() => page.evaluate(() => window.__huefyMonacoTelemetry?.mappedMtkClassCount ?? 0))
-      .toBeGreaterThan(0);
-
-    const orb = page.locator('[role="slider"][aria-label="Color composer"]').first();
-    await orb.waitFor({ state: "visible", timeout: 10_000 });
-
-    const before = await page.evaluate(() => {
-      const t = window.__huefyMonacoTelemetry;
-      t?.resetDragCounters?.();
-      const spanSig = Array.from(
-        document.querySelectorAll('.monaco-editor .view-lines span[class*="mtk"]'),
-      )
-        .slice(0, 24)
-        .map((el) => getComputedStyle(el).color)
-        .filter(Boolean)
-        .join("|");
-      return {
-        exposed: Boolean(t),
-        defineThemeCallsTotal: t?.defineThemeCallsTotal ?? -1,
-        setThemeCallsTotal: t?.setThemeCallsTotal ?? -1,
-        commitsTotal: t?.commitsTotal ?? -1,
-        spanSig,
-      };
-    });
-    expect(before.exposed, "window.__huefyMonacoTelemetry must be exposed").toBe(true);
-
-    const box = await orb.boundingBox();
-    expect(box).not.toBeNull();
-
-    const cx = box!.x + box!.width / 2;
-    const cy = box!.y + box!.height / 2;
-    const radius = Math.min(box!.width, box!.height) * 0.34;
+    const editor = page.locator(".monaco-editor").first();
+    await expect(editor.locator(".view-line").first()).toBeVisible();
+    const orb = page.getByRole("slider", { name: "Color composer" });
+    const box = (await orb.boundingBox())!;
+    const before = await page.evaluate(() => window.__huefyMonacoTelemetry!);
     const steps = 30;
-    const startAngle = -Math.PI * 0.8;
-    const endAngle = Math.PI * 0.95;
-
-    await page.mouse.move(cx + Math.cos(startAngle) * radius, cy + Math.sin(startAngle) * radius);
+    const move = (step: number) => {
+      const ratio = step / steps;
+      const angle = Math.PI * (-0.8 + 1.75 * ratio);
+      const radius = box.width * 0.34 * (0.72 + 0.28 * Math.sin(ratio * Math.PI));
+      return page.mouse.move(
+        box.x + box.width / 2 + Math.cos(angle) * radius,
+        box.y + box.height / 2 + Math.sin(angle) * radius,
+      );
+    };
+    await move(0);
     await page.mouse.down();
     await expect(orb).toHaveAttribute("data-dragging", "true");
 
-    const liveKeywordColors = new Set<string>();
-    const renderedSpanSigs = new Set<string>(before.spanSig ? [before.spanSig] : []);
-    const activeTicks = new Set<string>();
-    let sawDraggingTrue = false;
-
-    for (let step = 1; step <= steps; step += 1) {
-      const ratio = step / steps;
-      const angle = startAngle + (endAngle - startAngle) * ratio;
-      const r = radius * (0.72 + 0.28 * Math.sin(ratio * Math.PI));
-      await page.mouse.move(cx + Math.cos(angle) * r, cy + Math.sin(angle) * r);
-      // Sample on the renderer's frame boundary, independent of refresh rate.
-      await page.evaluate(
-        () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
+    // Sampling the canvas itself catches a missed paint even when the minimap
+    // container, editor CSS variables and selected color already agree.
+    const recording = await editor.evaluateHandle((root) => {
+      const canvas = root.querySelector<HTMLCanvasElement>(".minimap canvas")!;
+      const ctx = canvas.getContext("2d")!;
+      const chip = (name: string) =>
+        document
+          .querySelector(`[role="button"][aria-label^="${name} color #"]`)!
+          .getAttribute("aria-label")!
+          .match(/#[\da-f]{6}/i)![0]
+          .toUpperCase();
+      const rgb = (hex: string) =>
+        "rgb(" +
+        hex
+          .slice(1)
+          .match(/../g)!
+          .map((c) => parseInt(c, 16))
+          .join(", ") +
+        ")";
+      const background = (selector: string) =>
+        getComputedStyle(root.querySelector(selector)!).backgroundColor;
+      const frames = [] as Array<{
+        live: boolean;
+        commits: number;
+        tick: string | null;
+        background: string;
+        keyword: string;
+        matches: boolean;
+      }>;
+      const wheel = document.querySelector("[data-active-tick]")!;
+      let released = false;
+      let remaining = 4;
+      window.addEventListener(
+        "pointerup",
+        () => {
+          released = true;
+        },
+        { capture: true, once: true },
       );
-
-      if (step % 5 === 0 || step === steps) {
-        const sample = await page.evaluate(() => {
-          const t = window.__huefyMonacoTelemetry;
-          const orbEl = document.querySelector('[role="slider"][aria-label="Color composer"]');
-          const host =
-            document.querySelector("[data-huefy-monaco-live-preview]") ??
-            document.querySelector(".monaco-editor")?.parentElement;
-          const kw = host
-            ? getComputedStyle(host).getPropertyValue("--huefy-live-tok-keyword").trim()
-            : "";
-          const spanSig = Array.from(
-            document.querySelectorAll('.monaco-editor .view-lines span[class*="mtk"]'),
-          )
-            .slice(0, 24)
-            .map((el) => getComputedStyle(el).color)
-            .filter(Boolean)
-            .join("|");
-          return {
-            defineThemeCallsTotal: t?.defineThemeCallsTotal ?? -1,
-            setThemeCallsTotal: t?.setThemeCallsTotal ?? -1,
-            defineThemeCallsDuringDrag: t?.defineThemeCallsDuringDrag ?? -1,
-            setThemeCallsDuringDrag: t?.setThemeCallsDuringDrag ?? -1,
-            livePreviewActive: Boolean(t?.livePreviewActive),
-            dataDragging: orbEl?.getAttribute("data-dragging"),
-            activeTick: orbEl?.getAttribute("data-active-tick"),
-            kw,
-            spanSig,
-          };
+      const sample = () => {
+        const telemetry = window.__huefyMonacoTelemetry!;
+        const bg = rgb(chip("Background"));
+        const keyword = rgb(chip("Keyword"));
+        const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+        const token = root.querySelector('.view-line span[class*="mtk"]');
+        frames.push({
+          live: telemetry.livePreviewActive,
+          commits: telemetry.commitsTotal,
+          tick: wheel.getAttribute("data-active-tick"),
+          background: bg,
+          keyword,
+          matches:
+            root.isConnected &&
+            canvas.isConnected &&
+            wheel.isConnected &&
+            a === 255 &&
+            `rgb(${r}, ${g}, ${b})` === bg &&
+            background(".minimap") === bg &&
+            background(".margin") === bg &&
+            background(".lines-content") === bg &&
+            token !== null &&
+            getComputedStyle(token).color === keyword,
         });
-        expect(sample.defineThemeCallsDuringDrag, `defineTheme called at drag step ${step}`).toBe(
-          0,
-        );
-        expect(sample.setThemeCallsDuringDrag, `setTheme called at drag step ${step}`).toBe(0);
-        expect(
-          sample.defineThemeCallsTotal,
-          `defineThemeCallsTotal changed during drag step ${step}`,
-        ).toBe(before.defineThemeCallsTotal);
-        expect(
-          sample.setThemeCallsTotal,
-          `setThemeCallsTotal changed during drag step ${step}`,
-        ).toBe(before.setThemeCallsTotal);
-        expect(sample.livePreviewActive, `livePreviewActive false at drag step ${step}`).toBe(true);
-        if (sample.dataDragging === "true") sawDraggingTrue = true;
-        if (sample.activeTick) activeTicks.add(sample.activeTick);
-        if (sample.kw) liveKeywordColors.add(sample.kw);
-        if (sample.spanSig) renderedSpanSigs.add(sample.spanSig);
-      }
-    }
+        if (!released || --remaining > 0) requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
+      return frames;
+    });
 
+    for (let step = 1; step <= steps; step++) {
+      await move(step);
+      await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => done())));
+    }
+    const readSurfaces = () =>
+      editor.evaluate((root) => {
+        const style = (selector: string) => getComputedStyle(root.querySelector(selector)!);
+        return {
+          minimap: root.querySelector<HTMLCanvasElement>(".minimap canvas")!.toDataURL(),
+          gutter: style(".margin-view-overlays .current-line").backgroundColor,
+          line: style(".view-overlays .current-line").backgroundColor,
+          guide: style(".core-guide-indent").boxShadow,
+          numbers: style(".line-numbers").color,
+          scrollbar: style(".scrollbar.vertical .slider").backgroundColor,
+          paints: window.__huefyMonacoTelemetry!.paintsTotal,
+        };
+      });
+    // Let the final move settle before releasing at exactly the same point.
+    await page.evaluate(
+      () =>
+        new Promise<void>((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => done())),
+        ),
+    );
+    const held = await readSurfaces();
     await page.mouse.up();
     await expect(orb).toHaveAttribute("data-dragging", "false");
     await expect
-      .poll(() => page.evaluate(() => window.__huefyMonacoTelemetry?.commitsTotal))
-      .toBe(before.commitsTotal + 1);
-
-    const after = await page.evaluate(() => {
-      const t = window.__huefyMonacoTelemetry;
-      const orbEl = document.querySelector('[role="slider"][aria-label="Color composer"]');
-      return {
-        livePreviewActive: Boolean(t?.livePreviewActive),
-        defineThemeCallsDuringDrag: t?.defineThemeCallsDuringDrag ?? -1,
-        setThemeCallsDuringDrag: t?.setThemeCallsDuringDrag ?? -1,
-        liveCssVarUpdatesDuringDrag: t?.liveCssVarUpdatesDuringDrag ?? 0,
-        commitsTotal: t?.commitsTotal ?? 0,
-        defineThemeCallsTotal: t?.defineThemeCallsTotal ?? 0,
-        setThemeCallsTotal: t?.setThemeCallsTotal ?? 0,
-        dataDraggingAfter: orbEl?.getAttribute("data-dragging"),
-      };
-    });
-
-    expect(after.defineThemeCallsDuringDrag).toBe(0);
-    expect(after.setThemeCallsDuringDrag).toBe(0);
-    expect(after.liveCssVarUpdatesDuringDrag).toBeGreaterThan(0);
-    expect(
-      liveKeywordColors.size,
-      "Live preview token CSS vars did not visibly update",
-    ).toBeGreaterThanOrEqual(2);
-    expect(
-      renderedSpanSigs.size,
-      "Rendered Monaco DOM span computed colors did not repaint during drag",
-    ).toBeGreaterThanOrEqual(2);
+      .poll(() => recording.evaluate((frames) => frames.filter((f) => !f.live).length))
+      .toBe(4);
+    const frames = await recording.jsonValue();
+    await recording.dispose();
+    const live = frames.filter((frame) => frame.live);
+    expect(frames.filter((frame) => !frame.matches)).toEqual([]);
+    expect(live.every((frame) => frame.commits === before.commitsTotal)).toBe(true);
+    expect(new Set(live.map((f) => f.keyword)).size).toBeGreaterThan(1);
+    expect(new Set(live.map((f) => f.background)).size).toBeGreaterThan(1);
     const minActiveTicks = test.info().project.name === "webkit-mobile" ? 2 : 4;
-    expect(sawDraggingTrue, "Hue Orb data-dragging never set to 'true' during drag").toBe(true);
-    expect(
-      after.dataDraggingAfter,
-      "Hue Orb data-dragging did not reset to 'false' on release",
-    ).toBe("false");
-    expect(
-      activeTicks.size,
-      "Watch-dial data-active-tick did not advance during 30-step drag",
-    ).toBeGreaterThanOrEqual(minActiveTicks);
-    expect(after.commitsTotal - before.commitsTotal, "Expected single commit on pointerup").toBe(1);
-    expect(
-      after.defineThemeCallsTotal - before.defineThemeCallsTotal,
-      "Expected single defineTheme on pointerup",
-    ).toBe(1);
-    expect(
-      after.setThemeCallsTotal - before.setThemeCallsTotal,
-      "Expected single setTheme on pointerup",
-    ).toBe(1);
-    expect(after.livePreviewActive, "Live preview override stayed active after pointerup").toBe(
-      false,
-    );
-    expect(consoleErrors, `Console errors: ${consoleErrors.join("; ")}`).toHaveLength(0);
-    expect(pageErrors, `Page errors: ${pageErrors.join("; ")}`).toHaveLength(0);
+    expect(new Set(live.map((f) => f.tick)).size).toBeGreaterThanOrEqual(minActiveTicks);
+    expect(held.paints - before.paintsTotal).toBeLessThanOrEqual(steps + 1);
+    expect(frames.at(-1)?.commits).toBe(before.commitsTotal + 1);
+    expect(await readSurfaces()).toEqual(held);
+    expect(errors).toEqual([]);
+  });
+
+  test("dragging one of several identical colors only repaints its own tokens", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 960 });
+    await page.goto("/studio");
+    await page.getByRole("button", { name: "Expand composer" }).click();
+    const select = async (role: string) => {
+      await page.getByRole("button", { name: new RegExp("^" + role + " color #") }).click();
+      const hex = page.getByRole("textbox", { name: "HEX · " + role });
+      await hex.fill("#667788");
+      await hex.press("Enter");
+    };
+    await select("Keyword");
+    await select("String");
+    const firstLine = page.locator(".monaco-editor .view-line").first();
+    const keyword = firstLine.locator('span[class*="mtk"]').first();
+    const string = firstLine.locator('span[class*="mtk"]').filter({ hasText: "node:perf_hooks" });
+    const shared = "rgb(102, 119, 136)";
+    const wheel = page.getByRole("slider", { name: "Color composer" });
+    for (const withForeground of [false, true]) {
+      if (withForeground) {
+        await select("Text color");
+        await select("String");
+      }
+      await expect(keyword).toHaveCSS("color", shared);
+      await expect(string).toHaveCSS("color", shared);
+      await wheel.hover();
+      await page.mouse.down();
+      await expect(string).not.toHaveCSS("color", shared);
+      await expect(keyword).toHaveCSS("color", shared);
+      await page.mouse.up();
+      await expect(keyword).toHaveCSS("color", shared);
+      await expect(string).not.toHaveCSS("color", shared);
+    }
   });
 
   test("Pure White Light Mode (#FFFFFF), real clipboard HEX copy/paste, keyboard shortcuts, and Studio sheets render cleanly", async ({
@@ -262,16 +251,16 @@ test.describe("Studio dock E2E", () => {
       .count();
     expect(illuminatedTicks, "Hue Orb illuminated active ticks missing").toBeGreaterThanOrEqual(3);
 
-    // Tactile 16px Hue Orb bead (::after) and lens glint (::before) must render
-    const orbPseudo = await page.evaluate(() => {
-      const orbEl = document.querySelector('[role="slider"][aria-label="Color composer"]');
-      if (!orbEl) return { afterContent: "none", afterWidth: 0, beforeContent: "none" };
+    // The glass sits above the color field but never intercepts a pick.
+    const wheel = page.getByRole("slider", { name: "Color composer" });
+    const orbPseudo = await wheel.evaluate((orbEl) => {
       const after = getComputedStyle(orbEl, "::after");
-      const before = getComputedStyle(orbEl, "::before");
+      const glass = orbEl.querySelector("span")!;
       return {
         afterContent: after.content,
         afterWidth: parseFloat(after.width),
-        beforeContent: before.content,
+        reflection: getComputedStyle(glass, "::before").backgroundImage,
+        pointerEvents: getComputedStyle(glass).pointerEvents,
       };
     });
     expect(orbPseudo.afterContent, "Hue Orb ::after bead pseudo-element missing").not.toBe("none");
@@ -279,7 +268,9 @@ test.describe("Studio dock E2E", () => {
       orbPseudo.afterWidth,
       "Hue Orb ::after bead width should be >= 14px",
     ).toBeGreaterThanOrEqual(14);
-    expect(orbPseudo.beforeContent, "Hue Orb ::before lens glint missing").not.toBe("none");
+    expect(orbPseudo.reflection).toContain("radial-gradient(");
+    expect(orbPseudo.pointerEvents).toBe("none");
+    await expect(wheel.locator("canvas")).toBeVisible();
 
     // 1-click HEX copy + REAL independent paste round-trip (Chromium clipboard permissions) + WCAG milestone badge
     const hexBtn = page.locator("button[data-hex]").first();

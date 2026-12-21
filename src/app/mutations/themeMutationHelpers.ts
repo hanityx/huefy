@@ -1,6 +1,6 @@
-import { withoutPortableSource, type Theme } from "@/shared/model/models";
+import { withPaletteBase, withoutPortableSource, type Theme } from "@/shared/model/models";
 import { applyGlobalAdjust } from "@/shared/domain/colorEngine";
-import { parseVsCodeTheme } from "@/shared/infra/vscode";
+import { parseReferenceTheme } from "@/app/reference/referenceDraft";
 
 export const buildUiColorThemePatch = (
   theme: Theme,
@@ -41,8 +41,12 @@ export const buildTypographyThemePatch = <Key extends keyof Theme["typography"]>
   },
 });
 
-export const buildPopularThemePatch = (theme: Theme, raw: string): Theme =>
-  withoutPortableSource(parseVsCodeTheme(raw, theme));
+export const buildPopularThemePatch = (theme: Theme, raw: string, fallbackName?: string): Theme => {
+  const clean = withoutPortableSource(theme);
+  const name = fallbackName?.trim();
+  const parsed = parseReferenceTheme(raw, name ? { ...clean, name } : clean);
+  return parsed ? withPaletteBase(parsed) : theme;
+};
 
 export const buildGlobalAdjustThemePatch = (theme: Theme, mode: "vivid" | "soft"): Theme => ({
   ...theme,

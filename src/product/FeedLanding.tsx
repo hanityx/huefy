@@ -33,6 +33,7 @@ import {
   buildProfileHref,
   buildStudioHref,
   navigateProductHref,
+  PRODUCT_BEFORE_NAVIGATION,
   PRODUCT_ROUTE_CHANGE_EVENT,
   readProductRoute,
 } from "@/product/productRoute";
@@ -55,6 +56,55 @@ import styles from "./FeedLanding.module.css";
 
 const LOCAL_PAGE_SIZE = 18;
 const LOCAL_VISIBLE_STEP = 18;
+const FEED_HISTORY_STATE_KEY = "huefyFeedState";
+
+type FeedHistorySnapshot = {
+  documentStart: number;
+  sort: FeedSort;
+  hueFilter: HueFilterKey;
+  queryInput: string;
+  query: string;
+  localVisibleCount: number;
+  liveVisibleCount: number;
+  appearance: "dark" | "light";
+  scrollTop: number;
+};
+
+const VALID_FEED_SORTS: ReadonlySet<string> = new Set(["Trending", "Recent", "Popular"]);
+const VALID_HUE_FILTERS: ReadonlySet<string> = new Set(HUE_FILTERS.map((filter) => filter.key));
+
+const readFeedHistorySnapshot = (webview: boolean): FeedHistorySnapshot | null => {
+  if (webview || typeof window === "undefined") return null;
+  const raw = (window.history?.state as Record<string, unknown> | null)?.[FEED_HISTORY_STATE_KEY];
+  if (!raw || typeof raw !== "object") return null;
+  const c = raw as Record<string, unknown>;
+  // A normal visit/reload can reuse the history entry, but should start a fresh feed.
+  if (
+    c.documentStart !== performance.timeOrigin &&
+    (performance.getEntriesByType?.("navigation")?.[0] as PerformanceNavigationTiming | undefined)
+      ?.type !== "back_forward"
+  )
+    return null;
+  return {
+    documentStart: performance.timeOrigin,
+    sort: VALID_FEED_SORTS.has(String(c.sort)) ? (c.sort as FeedSort) : "Popular",
+    hueFilter: VALID_HUE_FILTERS.has(String(c.hueFilter)) ? (c.hueFilter as HueFilterKey) : "all",
+    queryInput: typeof c.queryInput === "string" ? c.queryInput : "",
+    query: typeof c.query === "string" ? c.query : "",
+    liveVisibleCount: typeof c.liveVisibleCount === "number" ? c.liveVisibleCount : 0,
+    localVisibleCount:
+      typeof c.localVisibleCount === "number" &&
+      Number.isFinite(c.localVisibleCount) &&
+      c.localVisibleCount >= LOCAL_PAGE_SIZE
+        ? c.localVisibleCount
+        : LOCAL_PAGE_SIZE,
+    appearance: c.appearance === "light" ? "light" : "dark",
+    scrollTop:
+      typeof c.scrollTop === "number" && Number.isFinite(c.scrollTop) && c.scrollTop > 0
+        ? c.scrollTop
+        : 0,
+  };
+};
 
 const FOCUSABLE_SELECTOR = [
   "a[href]",
@@ -149,10 +199,14 @@ export function ThemeDetailModal({
     const previousActiveElement =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const panel = dialogRef.current;
-    const initialFocusables = panel
-      ? Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
-      : [];
-    (initialFocusables[0] ?? panel)?.focus();
+    const tabbable = (root: HTMLElement) =>
+      Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+        (el) =>
+          el.tabIndex >= 0 &&
+          el.getClientRects().length > 0 &&
+          getComputedStyle(el).visibility !== "hidden",
+      );
+    if (panel) (tabbable(panel)[0] ?? panel).focus();
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -163,31 +217,29 @@ export function ThemeDetailModal({
       if (event.key !== "Tab") return;
       const root = dialogRef.current;
       if (!root) return;
-      const focusables = Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
+      const focusables = tabbable(root);
+      event.preventDefault();
       if (focusables.length === 0) {
-        event.preventDefault();
         root.focus();
         return;
       }
-      const first = focusables[0];
-      const last = focusables[focusables.length - 1];
       const current = document.activeElement;
-      if (event.shiftKey) {
-        if (current === first || !root.contains(current)) {
-          event.preventDefault();
-          last.focus();
-        }
-      } else if (current === last || !root.contains(current)) {
-        event.preventDefault();
-        first.focus();
+      const currentIndex = current instanceof HTMLElement ? focusables.indexOf(current) : -1;
+      if (currentIndex === -1) {
+        (event.shiftKey ? focusables[focusables.length - 1] : focusables[0]).focus();
+        return;
       }
+      const nextIndex = event.shiftKey
+        ? (currentIndex - 1 + focusables.length) % focusables.length
+        : (currentIndex + 1) % focusables.length;
+      focusables[nextIndex].focus();
     };
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
     return () => {
       document.body.style.overflow = previousOverflow;
-      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keydown", onKeyDown, true);
       if (previousActiveElement && document.contains(previousActiveElement)) {
         previousActiveElement.focus();
       }
@@ -375,14 +427,26 @@ function FeedLandingContent({ webview = false }: { webview?: boolean } = {}) {
       ogLocale: seo.ogLocale,
     });
   }, [locale, webview]);
-  const [sort, setSort] = useState<FeedSort>("Popular");
-  const [hueFilter, setHueFilter] = useState<HueFilterKey>("all");
-  const [queryInput, setQueryInput] = useState("");
-  const [query, setQuery] = useState("");
-  const [localVisibleCount, setLocalVisibleCount] = useState(LOCAL_PAGE_SIZE);
+  const [initialSnapshot] = useState<FeedHistorySnapshot | null>(() =>
+    readFeedHistorySnapshot(webview),
+  );
+  const [sort, setSort] = useState<FeedSort>(() => initialSnapshot?.sort ?? "Popular");
+  const [hueFilter, setHueFilter] = useState<HueFilterKey>(
+    () => initialSnapshot?.hueFilter ?? "all",
+  );
+  const [queryInput, setQueryInput] = useState(() => initialSnapshot?.queryInput ?? "");
+  const [query, setQuery] = useState(() => initialSnapshot?.query ?? "");
+  const [localVisibleCount, setLocalVisibleCount] = useState(
+    () => initialSnapshot?.localVisibleCount ?? LOCAL_PAGE_SIZE,
+  );
   const [selectedItem, setSelectedItem] = useState<FeedItem | null>(null);
   const [handle, setHandle] = useState<string | null>(null);
-  const [appearance, setAppearance] = useState<"dark" | "light">("dark");
+  const [appearance, setAppearance] = useState<"dark" | "light">(
+    () => initialSnapshot?.appearance ?? "dark",
+  );
+  const pendingScrollTopRef = useRef<number | null>(
+    initialSnapshot && initialSnapshot.scrollTop > 0 ? initialSnapshot.scrollTop : null,
+  );
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
   const { toggleLike, onInstall, likedOf, deltaOf, countOf, likeError } = useFeedLikes();
 
@@ -456,6 +520,57 @@ function FeedLandingContent({ webview = false }: { webview?: boolean } = {}) {
     () => (filteredDbItems ? items : items.slice(0, localVisibleCount)),
     [filteredDbItems, items, localVisibleCount],
   );
+  // Keep filters and paging on this history entry only, not on a fresh Feed visit.
+  useEffect(() => {
+    if (webview) return;
+    const save = () => {
+      const snapshot: FeedHistorySnapshot = {
+        documentStart: performance.timeOrigin,
+        sort,
+        hueFilter,
+        queryInput,
+        query,
+        localVisibleCount,
+        appearance,
+        liveVisibleCount: dbItems?.length ?? 0,
+        scrollTop: Math.max(
+          window.scrollY,
+          document.documentElement.scrollTop,
+          document.body.scrollTop,
+        ),
+      };
+      window.history.replaceState(
+        { ...window.history.state, [FEED_HISTORY_STATE_KEY]: snapshot },
+        "",
+      );
+    };
+    window.addEventListener(PRODUCT_BEFORE_NAVIGATION, save);
+    window.addEventListener("pagehide", save);
+    return () => {
+      window.removeEventListener(PRODUCT_BEFORE_NAVIGATION, save);
+      window.removeEventListener("pagehide", save);
+    };
+  }, [appearance, dbItems?.length, hueFilter, localVisibleCount, query, queryInput, sort, webview]);
+
+  useEffect(() => {
+    const top = pendingScrollTopRef.current;
+    if (top === null || loadState === "loading") return;
+    if (
+      dbItems &&
+      dbItems.length < (initialSnapshot?.liveVisibleCount ?? 0) &&
+      liveHasMore &&
+      !loadMoreFailed
+    ) {
+      if (!isLoadingMore) void loadNext({ cancelRefetch: false });
+      return;
+    }
+    const frame = window.requestAnimationFrame(() => {
+      document.body.scrollTop = top;
+      window.scrollTo({ top, behavior: "auto" });
+      pendingScrollTopRef.current = null;
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [dbItems, initialSnapshot, isLoadingMore, liveHasMore, loadMoreFailed, loadNext, loadState]);
   const likesById = useMemo(() => {
     const map = new Map<string, number>();
     for (const item of visibleItems) {

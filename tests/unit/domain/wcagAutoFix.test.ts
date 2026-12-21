@@ -1,10 +1,17 @@
 import { describe, expect, it } from "vitest";
+import fc from "fast-check";
+import { generatePairedTheme } from "../../../src/shared/domain/themePairGenerator";
 import {
   autoFixThemeContrast,
   findMinimalContrastHex,
   getContrastRatio,
   hexToOklch,
 } from "../../../src/shared/domain/colorEngine";
+import {
+  formatContrastRatio,
+  getMaxContrastRatio,
+  type PaletteLockRole,
+} from "../../../src/shared/domain/wcagAutoFix";
 import { cloneTheme, defaultTheme, tokenKeys } from "../../../src/shared/model/models";
 
 const angularHueDelta = (h1: number, h2: number) => {
@@ -120,10 +127,94 @@ describe("wcagAutoFix (D1)", () => {
 
   it("reports allPass=false honestly when target ratio is mathematically impossible on mid-gray", () => {
     const midGray = cloneTheme(defaultTheme);
-    midGray.ui.background = "#7a7a7a"; // max contrast to white or black is ~4.3:1
+    midGray.ui.background = "#7a7a7a"; // max contrast to white or black is ~4.89:1
     const result = autoFixThemeContrast(midGray, "AAA");
 
     expect(result.allPass).toBe(false);
     expect(findMinimalContrastHex("#7a7a7a", "#7a7a7a", 7.0)).toMatch(/^#(ffffff|000000)$/);
+  });
+
+  it("distinguishes unfixable AAA on #777777 (max ~4.689) from passing even when fixedCount is 0", () => {
+    const midGray = cloneTheme(defaultTheme);
+    midGray.ui.background = "#777777";
+    midGray.ui.foreground = "#000000";
+    for (const key of tokenKeys) {
+      midGray.tokens[key] = { color: "#000000" };
+    }
+
+    const maxRatio = getMaxContrastRatio("#777777");
+    expect(maxRatio).toBeCloseTo(4.6895, 3);
+    expect(formatContrastRatio(maxRatio, 7.0)).toBe("4.7");
+    expect(formatContrastRatio(6.98, 7.0)).toBe("6.98");
+
+    const aaa = autoFixThemeContrast(midGray, "AAA");
+    expect(aaa.fixedCount).toBe(0);
+    expect(aaa.allPass).toBe(false);
+    expect(aaa.targetAchievable).toBe(false);
+    expect(aaa.maxAchievableRatio).toBeCloseTo(4.6895, 3);
+    expect(aaa.unfixableCount).toBe(1 + tokenKeys.length);
+    expect(aaa.fixes.every((fix) => !fix.passes && fix.unfixable && !fix.changed)).toBe(true);
+
+    // Same background at AA (4.5) IS achievable and passing with #000000.
+    const aa = autoFixThemeContrast(midGray, "AA");
+    expect(aa.fixedCount).toBe(0);
+    expect(aa.allPass).toBe(true);
+    expect(aa.targetAchievable).toBe(true);
+    expect(aa.unfixableCount).toBe(0);
+  });
+
+  it("keeps locks across paired themes and repeated AA/AAA fixes, and reports actual contrast", () => {
+    const color = fc
+      .integer({ min: 0, max: 0xffffff })
+      .map((n) => "#" + n.toString(16).padStart(6, "0"));
+    const ui = ["background", "foreground", "selection", "activeLine"] as const;
+    const roles: PaletteLockRole[] = [...ui, ...tokenKeys];
+    const palette = fc.array(color, { minLength: roles.length, maxLength: roles.length });
+    fc.assert(
+      fc.property(
+        palette,
+        fc.subarray(roles),
+        fc.constantFrom("AA" as const, "AAA" as const),
+        (values, lockedRoles, level) => {
+          const theme = cloneTheme(defaultTheme);
+          ui.forEach((key, i) => {
+            theme.ui[key] = values[i];
+          });
+          tokenKeys.forEach((key, i) => {
+            theme.tokens[key].color = values[i + ui.length];
+          });
+          const options = { level, lockedRoles, respectLocks: true };
+          const paired = generatePairedTheme(theme, undefined, options);
+          const result = autoFixThemeContrast(theme, options);
+          for (const key of ui) {
+            if (lockedRoles.includes(key)) {
+              expect(paired.ui[key]).toBe(theme.ui[key]);
+              expect(result.theme.ui[key]).toBe(theme.ui[key]);
+            }
+          }
+          let failing = 0;
+          for (const key of ["foreground" as const, ...tokenKeys]) {
+            const before = key === "foreground" ? theme.ui.foreground : theme.tokens[key].color;
+            const after =
+              key === "foreground" ? result.theme.ui.foreground : result.theme.tokens[key].color;
+            const flipped = key === "foreground" ? paired.ui.foreground : paired.tokens[key].color;
+            const passes =
+              getContrastRatio(after, theme.ui.background) >= (level === "AA" ? 4.5 : 7);
+            if (!passes) failing++;
+            if (lockedRoles.includes(key)) {
+              expect(flipped).toBe(before);
+              expect(after).toBe(before);
+            } else {
+              expect(getContrastRatio(flipped, paired.ui.background)).toBeGreaterThanOrEqual(4.5);
+              if (result.targetAchievable) expect(passes).toBe(true);
+            }
+          }
+          expect(result.allPass).toBe(failing === 0);
+          expect(result.unfixableCount).toBe(failing);
+          expect(autoFixThemeContrast(result.theme, options).fixedCount).toBe(0);
+        },
+      ),
+      { numRuns: 200 },
+    );
   });
 });

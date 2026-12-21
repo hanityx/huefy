@@ -33,6 +33,27 @@ const normalizeThemeName = (input: unknown, fallback: string) => {
   return name === legacyDraftName ? fallback : name;
 };
 
+const sanitizePalette = (candidate: Partial<Theme>, base: Theme) => ({
+  name: normalizeThemeName(candidate.name, base.name),
+  ui: {
+    background: toHex(candidate.ui?.background, base.ui.background),
+    foreground: toHex(candidate.ui?.foreground, base.ui.foreground),
+    selection: toHex(candidate.ui?.selection, base.ui.selection),
+    activeLine: toHex(candidate.ui?.activeLine, base.ui.activeLine),
+  },
+  tokens: tokenKeys.reduce(
+    (acc, key) => {
+      const source = candidate.tokens?.[key];
+      acc[key] = {
+        color: toHex(source?.color, base.tokens[key].color),
+        locked: toBoolean(source?.locked, base.tokens[key].locked ?? false),
+      };
+      return acc;
+    },
+    {} as Theme["tokens"],
+  ),
+});
+
 export const sanitizeTheme = (input: unknown, fallback: Theme): Theme => {
   const base = cloneTheme(fallback);
   if (!input || typeof input !== "object") return base;
@@ -52,13 +73,7 @@ export const sanitizeTheme = (input: unknown, fallback: Theme): Theme => {
       : null;
 
   return {
-    name: normalizeThemeName(candidate.name, base.name),
-    ui: {
-      background: toHex(candidate.ui?.background, base.ui.background),
-      foreground: toHex(candidate.ui?.foreground, base.ui.foreground),
-      selection: toHex(candidate.ui?.selection, base.ui.selection),
-      activeLine: toHex(candidate.ui?.activeLine, base.ui.activeLine),
-    },
+    ...sanitizePalette(candidate, base),
     typography: {
       editorFontFamily: toString(
         candidate.typography?.editorFontFamily,
@@ -97,20 +112,12 @@ export const sanitizeTheme = (input: unknown, fallback: Theme): Theme => {
         2,
       ),
     },
-    tokens: tokenKeys.reduce(
-      (acc, key) => {
-        const source = candidate.tokens?.[key];
-        acc[key] = {
-          color: toHex(source?.color, base.tokens[key].color),
-          locked: toBoolean(source?.locked, base.tokens[key].locked ?? false),
-        };
-        return acc;
-      },
-      {} as Theme["tokens"],
-    ),
     meta: {
       createdAt: toNumber(candidate.meta?.createdAt, base.meta.createdAt),
       updatedAt: toNumber(candidate.meta?.updatedAt, base.meta.updatedAt),
+      ...(candidate.meta?.paletteBase?.ui && candidate.meta.paletteBase.tokens
+        ? { paletteBase: sanitizePalette(candidate.meta.paletteBase, base) }
+        : {}),
       ...(portableSource ? { portableSource } : {}),
       ...(typeof candidate.meta?.pinId === "string" && candidate.meta.pinId.trim()
         ? { pinId: candidate.meta.pinId.trim().slice(0, 64) }

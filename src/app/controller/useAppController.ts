@@ -40,6 +40,7 @@ export const useAppController = () => {
 
   return {
     toast: builder.themeState.toast,
+    invalidRecipeNotice: builder.invalidRecipeNotice,
     persistence: {
       storageError:
         migrationPending || builder.persistence.storageError || preview.previewSaveError,

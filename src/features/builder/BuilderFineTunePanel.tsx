@@ -22,7 +22,7 @@ const EDITOR_ROLES: readonly {
 type Props = Pick<BuilderPanelProps, "theme" | "tokenLabel" | "t"> & {
   baseCompareTheme: Theme;
   changedRoleSet: ReadonlySet<string>;
-  activeRoleKey: RecipeRole;
+  activeRoleKey: RecipeRole | null;
   handleSelectRole: (role: RecipeRole) => void;
   handleUpdateUiRole: (role: FineTuneUiRole, hex: string) => void;
   handleUpdateTokenRole: (role: TokenKey, hex: string) => void;
@@ -70,6 +70,8 @@ export function BuilderFineTunePanel({
       >
         <FineTuneHexField
           label={label}
+          hexAriaLabel={t("composer.hexValue", { role: label })}
+          pickerAriaLabel={t("composer.colorPicker", { role: label })}
           color={hex}
           onCommitColor={commitColor}
           className={styles["role-swatch-field"]}

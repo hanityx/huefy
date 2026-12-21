@@ -1,7 +1,7 @@
 import { normalizeHex } from "@/shared/domain/colorMath";
 import { inferColorScheme } from "@/shared/infra/colorMode";
 import { toFileBaseName } from "@/shared/infra/fileName";
-import type { Theme } from "@/shared/model/models";
+import { mutedForeground, type Theme } from "@/shared/model/models";
 
 const stripIllegalXml10Chars = (input: string, collapseWhitespace = false): string => {
   let cleaned = "";
@@ -92,7 +92,7 @@ export const buildJetBrainsIcls = (theme: Theme): string => {
     `    <option name="CARET_ROW_COLOR" value="${activeLine}" />`,
     `    <option name="CONSOLE_BACKGROUND_KEY" value="${bg}" />`,
     `    <option name="GUTTER_BACKGROUND" value="${bg}" />`,
-    `    <option name="LINE_NUMBERS_COLOR" value="${comment}" />`,
+    `    <option name="LINE_NUMBERS_COLOR" value="${toIclsHex(mutedForeground(theme), fg)}" />`,
     `    <option name="SELECTION_BACKGROUND" value="${selection}" />`,
     `    <option name="SELECTION_FOREGROUND" value="${fg}" />`,
     "  </colors>",

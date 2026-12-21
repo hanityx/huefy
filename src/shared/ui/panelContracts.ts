@@ -45,6 +45,7 @@ export type BuilderPanelProps = {
   portableSource?: PortableSourceEditor;
   theme: Theme;
   referenceTheme?: Theme;
+  comparingOriginal?: boolean;
   colorBlindMode?: ColorBlindMode;
   activeTokenKey: TokenKey;
   previewText: string;

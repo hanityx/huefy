@@ -1,4 +1,4 @@
-import { withoutPortableSource } from "@/shared/model/models";
+import { withPaletteBase, withoutPortableSource } from "@/shared/model/models";
 import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } from "react";
 import type { MessageKey } from "@/shared/model/i18n";
 import type { Theme } from "@/shared/model/models";
@@ -88,7 +88,8 @@ export const usePins = ({
     (index: number) => {
       const plan = planPinApply(pinsRef.current, index);
       if (!plan) return;
-      pushHistory(plan.nextTheme);
+      const pin = plan.nextTheme;
+      pushHistory(pin.meta.paletteBase ? pin : withPaletteBase(pin));
       setStatus(t("status.appliedPin", plan.labelParams));
       showToast(t("status.appliedPin", plan.labelParams));
     },

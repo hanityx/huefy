@@ -16,6 +16,7 @@ import {
 
 type UseThemeMutationsParams = {
   pushHistory: (next: ThemeMutationInput) => void;
+  pushSource: (next: ThemeMutationInput) => void;
   setStatus: Dispatch<SetStateAction<string>>;
   showToast: (message: string) => void;
   t: ThemeMutationTranslator;
@@ -23,6 +24,7 @@ type UseThemeMutationsParams = {
 
 export const useThemeMutations = ({
   pushHistory,
+  pushSource,
   setStatus,
   showToast,
   t,
@@ -67,10 +69,10 @@ export const useThemeMutations = ({
 
   const applyPopularTheme = useCallback(
     (raw: string, label: string) => {
-      pushHistory((current) => buildPopularThemePatch(current, raw));
+      pushSource((current) => buildPopularThemePatch(current, raw, label));
       publishStatus(getPopularThemeAppliedStatus(t, label));
     },
-    [publishStatus, pushHistory, t],
+    [publishStatus, pushSource, t],
   );
 
   return {

@@ -110,6 +110,7 @@ export type StudioDraftTransport = {
 };
 
 export type CreateStudioDraftStoreOptions = {
+  onRevert?: (reverted: boolean) => void;
   initialTheme?: Theme;
   initialSourceLabel?: string;
   initialSourceId?: string;

@@ -25,7 +25,7 @@ type Input =
 
 /**
  * Mirrors ColorComposer's chip wiring: onClick and onKeyDown both funnel into
- * `activateChip(role, hex, isForceToggleLock(event))`, which resolves the action
+ * `activateChip(role, isForceToggleLock(event))`, which resolves the action
  * with `resolveChipActivation`.
  */
 const createChipHarness = (selectable: boolean, activeRole: RecipeRole = "keyword") => {
@@ -136,14 +136,12 @@ describe("color composer swatch activation parity", () => {
     );
     expect(chipBlock).toContain("{...chipAriaState(chipContext)}");
     expect(chipBlock).toContain(
-      "onClick={(event) => activateChip(role, hex, isForceToggleLock(event))}",
+      "onClick={(event) => activateChip(role, isForceToggleLock(event))}",
     );
     expect(chipBlock).toContain(
-      "activateChip(role, hex, isForceToggleLock(event));\n                }}",
+      "activateChip(role, isForceToggleLock(event));\n                }}",
     );
-    expect(chipBlock.match(/activateChip\(role, hex, isForceToggleLock\(event\)\)/g)).toHaveLength(
-      2,
-    );
+    expect(chipBlock.match(/activateChip\(role, isForceToggleLock\(event\)\)/g)).toHaveLength(2);
     expect(chipBlock).not.toContain("toggleLock(");
     expect(chipBlock).not.toMatch(/onSelectRole\??\.?\(/);
     expect(chipBlock).not.toContain("isActiveRole || locked");
@@ -220,7 +218,7 @@ describe("color composer swatch labels", () => {
 
 describe("color composer swatch markup", () => {
   const palette = themeToComposerPalette(defaultTheme);
-  const render = (onSelectRole?: (role: RecipeRole) => void) =>
+  const render = (onSelectRole?: (role: RecipeRole | null) => void) =>
     renderToStaticMarkup(
       <ColorComposer
         items={[]}

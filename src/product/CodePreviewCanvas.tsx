@@ -1,7 +1,7 @@
 import { memo, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { deriveAnsiPalette } from "@/shared/domain/ansiPalette";
 import { findMinimalContrastHex } from "@/shared/domain/colorEngine";
-import type { Theme } from "@/shared/model/models";
+import { mutedForeground, tokenKeys, type Theme, type TokenKey } from "@/shared/model/models";
 import { Button, TerminalPreviewCanvas, cn } from "@/shared/ui";
 import { buildTerminalCssVariables } from "@/shared/ui/terminalPreviewVars";
 import styles from "./ExtensionStudio.module.css";
@@ -9,6 +9,7 @@ import styles from "./ExtensionStudio.module.css";
 export const CodePreviewCanvas = memo(function CodePreviewCanvas({
   theme,
   previewAriaLabel,
+  onSelectToken,
   terminalTabLabel = "Terminal",
   terminalPreviewAriaLabel = "Terminal live preview",
   viewTabsAriaLabel = "Preview view",
@@ -17,6 +18,7 @@ export const CodePreviewCanvas = memo(function CodePreviewCanvas({
 }: {
   theme: Theme;
   previewAriaLabel: string;
+  onSelectToken?: (key: TokenKey) => void;
   terminalTabLabel?: string;
   terminalPreviewAriaLabel?: string;
   viewTabsAriaLabel?: string;
@@ -25,11 +27,7 @@ export const CodePreviewCanvas = memo(function CodePreviewCanvas({
 }) {
   const [activeView, setActiveView] = useState<"editor" | "terminal">("editor");
   const ansiPalette = useMemo(() => deriveAnsiPalette(theme), [theme]);
-  const metadataColor = findMinimalContrastHex(
-    theme.tokens.comment.color,
-    theme.ui.background,
-    4.5,
-  );
+  const metadataColor = findMinimalContrastHex(mutedForeground(theme), theme.ui.background, 4.5);
   const resolvedFontFamily = fontFamily?.trim()
     ? `'${fontFamily.trim().replace(/['"\\]/g, "")}', var(--huefy-webview-code-font)`
     : "var(--huefy-webview-code-font)";
@@ -152,7 +150,18 @@ export const CodePreviewCanvas = memo(function CodePreviewCanvas({
           // oxlint-disable-next-line a11y/no-noninteractive-tabindex -- Scrollable preview region must be keyboard-focusable (WCAG 2.1.1 / axe scrollable-region-focusable)
           tabIndex={0}
         >
-          <pre className={styles.code}>
+          <pre
+            className={styles.code}
+            onPointerUp={(event) => {
+              if (event.button !== 0 || !window.getSelection()?.isCollapsed) return;
+              const target = event.target;
+              if (!(target instanceof HTMLElement)) return;
+              const key = tokenKeys.find((role) =>
+                target.classList.contains(styles[`syntax${role[0].toUpperCase()}${role.slice(1)}`]),
+              );
+              if (key) onSelectToken?.(key);
+            }}
+          >
             <code>
               <span className={styles.line}>
                 <span className={styles.ln}>1</span>

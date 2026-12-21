@@ -3,6 +3,7 @@ import { deriveAnsiPalette } from "@/shared/domain/ansiPalette";
 import { inferColorScheme } from "@/shared/infra/colorMode";
 import { normalizeHexStrict } from "@/shared/model/hexUtils";
 import {
+  mutedForeground,
   scopeMap,
   tokenKeys,
   type TextMateRule,
@@ -54,7 +55,6 @@ export const buildWorkbenchColorCustomizations = (theme: Theme) => {
   const accent = theme.tokens.keyword.color;
   const accentSecondary = theme.tokens.property.color;
   const error = theme.tokens.error.color;
-  const comment = theme.tokens.comment.color;
   const tokString = theme.tokens.string.color;
   const tokFunction = theme.tokens.function.color;
   const tokType = theme.tokens.type.color;
@@ -84,7 +84,7 @@ export const buildWorkbenchColorCustomizations = (theme: Theme) => {
   const surfaceRaised = deriveWorkbenchSurface(isDark ? 0.06 : -0.06, 0.01);
   const surfaceStrong = deriveWorkbenchSurface(isDark ? 0.1 : -0.1, 0.015);
   const border = deriveWorkbenchSurface(isDark ? 0.14 : -0.14, -0.01);
-  const subtleForeground = enforceContrast(comment, surfaceRaised, 4.5, true);
+  const subtleForeground = enforceContrast(mutedForeground(theme), surfaceRaised, 4.5, true);
   const inactiveForeground = enforceContrast(
     adjustOklch(fg, { dl: isDark ? -0.18 : 0.18, dc: -0.03 }),
     surfaceRaised,
@@ -223,6 +223,7 @@ export const buildWorkbenchColorCustomizations = (theme: Theme) => {
     "editor.findRangeHighlightBackground": activeLine,
     "editor.wordHighlightBackground": `${accentSecondary}33`,
     "editor.wordHighlightStrongBackground": `${accent}33`,
+    "editor.inactiveSelectionBackground": `${selection.slice(0, 7)}88`,
     "editor.selectionHighlightBackground": `${selection}99`,
     "editor.rangeHighlightBackground": activeLine,
     "editor.hoverHighlightBackground": `${accent}26`,
@@ -334,9 +335,50 @@ const buildTerminalAnsiColors = (theme: Theme): Record<string, string> => {
   };
 };
 
-const buildTextMateRules = (theme: Theme): TextMateRule[] =>
+// Full overlays replace the canvas. More specific rules from the host theme would
+// otherwise leave light text on light backgrounds (and vice versa).
+const overlayScopes: Partial<Record<TokenKey, string[]>> = {
+  keyword: [
+    "constant.language",
+    "entity.name.tag",
+    "markup.heading",
+    "markup.bold",
+    "markup.italic",
+  ],
+  property: [
+    "support.type.property-name",
+    "support.type.vendored.property-name",
+    "entity.other.attribute-name",
+    "meta.object-literal.key",
+    "source.css variable",
+  ],
+  type: [
+    "storage.type.string.go",
+    "storage.type.numeric.go",
+    "storage.type.boolean.go",
+    "storage.type.byte.go",
+    "storage.type.rune.go",
+    "storage.type.error.go",
+    "entity.other.attribute-name.class.css",
+    "entity.other.attribute-name.id.css",
+    "entity.name.tag.css",
+  ],
+  string: [
+    "markup.inline.raw",
+    "support.constant.property-value",
+    "support.constant.color",
+    "constant.other.color.rgb-value",
+  ],
+  number: ["keyword.other.unit"],
+  variable: ["meta.embedded", "variable.other.constant"],
+  operator: ["punctuation.definition.tag"],
+};
+const tokenScopes = (key: TokenKey, full: boolean) =>
+  full ? [...scopeMap[key], ...(overlayScopes[key] ?? [])] : [...scopeMap[key]];
+
+const buildTextMateRules = (theme: Theme, full = false): TextMateRule[] =>
   tokenKeys.map((key) => ({
-    scope: scopeMap[key],
+    scope: tokenScopes(key, full),
     settings: { foreground: theme.tokens[key].color },
   }));
 
@@ -347,7 +389,7 @@ export const buildSettingsPayload = (theme: Theme): SettingsPayload => {
       ...buildTerminalAnsiColors(theme),
     },
     "editor.tokenColorCustomizations": {
-      textMateRules: buildTextMateRules(theme),
+      textMateRules: buildTextMateRules(theme, true),
     },
     "editor.semanticTokenColorCustomizations": {
       enabled: true,
@@ -531,6 +573,9 @@ export const buildFineTuneSettingsPatch = (
     );
   }
 
+  const full =
+    includedRoles.has("ui.background") &&
+    tokenKeys.every((key) => includedRoles.has(`token.${key}`));
   const textMateRules: TextMateRule[] = [];
   const semanticRules: Record<string, { foreground: string }> = {};
 
@@ -538,7 +583,7 @@ export const buildFineTuneSettingsPatch = (
     if (!includedRoles.has(`token.${tokenKey}`)) continue;
     const foreground = normalizeComparableColor(editingTheme.tokens[tokenKey].color);
     textMateRules.push({
-      scope: [...scopeMap[tokenKey]],
+      scope: tokenScopes(tokenKey, full),
       settings: { foreground },
     });
 

@@ -23,8 +23,8 @@
   color: var(--cb-text-strong);
 }
 
-.color-composer[data-appearance="light"] .composer-meta code {
-  color: var(--cb-text-strong);
+.color-composer[data-appearance="light"] .composer-hex-row input {
+  background: var(--cb-control-bg);
 }
 
 .color-composer[data-appearance="light"] .composer-tokens span b {
@@ -145,6 +145,18 @@
   min-width: 0;
 }
 
+.composer-meta-head .composer-role-picker {
+  display: none;
+  flex: 1;
+}
+
+.composer-role-picker select {
+  min-height: 24px;
+  padding: 0 var(--cb-space-5) 0 var(--cb-space-1);
+  font-size: var(--cb-text-11);
+  text-overflow: ellipsis;
+}
+
 .composer-meta-kicker {
   font-size: var(--cb-text-10);
   font-weight: 600;
@@ -185,16 +197,18 @@
   outline-offset: 1px;
 }
 
-.composer-meta-hex {
-  display: inline-flex;
+.composer-hex-row {
+  display: flex;
   align-items: center;
-  justify-content: flex-start;
-  align-self: flex-start;
-  gap: var(--cb-space-1-5);
+  gap: var(--cb-space-1);
+}
+
+.composer-meta-hex {
+  width: 24px;
+  min-width: 24px;
   height: 22px;
   min-height: 22px;
-  padding: var(--cb-space-half) var(--cb-space-1-5) var(--cb-space-half) var(--cb-space-1);
-  margin: var(--cb-margin-hex-copy);
+  padding: 0;
   border-radius: var(--cb-radius-xs);
   border: 0;
   --button-bg: transparent;
@@ -231,7 +245,16 @@
   forced-color-adjust: none;
 }
 
-.composer-meta code {
+.composer-hex-row input {
+  width: 8.5ch;
+  min-height: 22px;
+  min-width: 0;
+  height: 22px;
+  padding: 0 var(--cb-space-1);
+  border: 0;
+  border-radius: var(--cb-radius-xs);
+  background: var(--cb-control-subtle);
+  outline-color: var(--cb-focus-ring);
   font-family: var(--cb-font-mono);
   font-size: var(--cb-text-13);
   font-weight: 600;
@@ -263,6 +286,14 @@
   opacity: 1;
   color: var(--cb-status-live);
   transform: scale(1.08);
+}
+
+.composer-original {
+  font: var(--cb-text-11) / 1.3 var(--cb-font-mono);
+  color: var(--cb-text-secondary);
+  min-height: 24px;
+  display: flex;
+  align-items: center;
 }
 
 .composer-meta-oklch {
@@ -575,12 +606,19 @@
   color: var(--cb-muted);
 }
 
-.composer-roles-head em {
-  font-style: normal;
-  font-family: var(--cb-font-mono);
-  font-size: var(--cb-text-10);
-  color: var(--cb-muted);
-  font-variant-numeric: tabular-nums;
+.composer-roles-head .composer-all-roles {
+  height: 24px;
+  min-height: 24px;
+  padding: 0 var(--cb-space-2);
+  font-size: var(--cb-text-11);
+  --button-bg: var(--cb-control-subtle);
+  --button-fg: var(--cb-text);
+}
+
+.composer-all-roles[aria-pressed="true"] {
+  --button-bg: var(--cb-control-hover);
+  --button-fg: var(--cb-text-strong);
+  box-shadow: inset 0 0 0 1px var(--cb-border-strong);
 }
 
 .composer-tokens {

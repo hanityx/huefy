@@ -8,6 +8,8 @@ export type ColorInputFieldProps = {
   hexValue: string;
   hexError?: string;
   ariaLabel?: string;
+  hexAriaLabel?: string;
+  pickerAriaLabel?: string;
   onColorInput?: (color: string) => void;
   onColorChange?: (color: string) => void;
   onColorBlur?: () => void;
@@ -30,6 +32,8 @@ export function ColorInputField({
   hexValue,
   hexError,
   ariaLabel,
+  hexAriaLabel,
+  pickerAriaLabel,
   onColorInput,
   onColorChange,
   onColorBlur,
@@ -56,7 +60,9 @@ export function ColorInputField({
           type="color"
           className={cn(styles.color, colorClassName)}
           value={color}
-          aria-label={baseAriaLabel ? `${baseAriaLabel} color picker` : undefined}
+          aria-label={
+            pickerAriaLabel ?? (baseAriaLabel ? `${baseAriaLabel} color picker` : undefined)
+          }
           onInput={(event) => onColorInput?.(event.currentTarget.value)}
           onChange={(event) => onColorChange?.(event.currentTarget.value)}
           onBlur={onColorBlur}
@@ -68,7 +74,7 @@ export function ColorInputField({
           spellCheck={false}
           className={cn(styles.hex, hexClassName)}
           value={hexValue}
-          aria-label={baseAriaLabel ? `${baseAriaLabel} HEX value` : undefined}
+          aria-label={hexAriaLabel ?? (baseAriaLabel ? `${baseAriaLabel} HEX value` : undefined)}
           aria-invalid={hexError ? true : undefined}
           aria-describedby={hexError ? hexErrorId : undefined}
           onChange={(event) => {

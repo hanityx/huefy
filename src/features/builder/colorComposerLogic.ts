@@ -1,7 +1,13 @@
+import { polarFromPoint, wheelLightness, type WheelPoint } from "./colorComposerGeometry";
 import { recipeToPalette, type RecipeRole } from "@/shared/domain/themeRecipe";
 import { clampHue, getContrastRatio, hexToOklch, oklchToHex } from "@/shared/domain/colorEngine";
 import { SURFACE_DEFAULTS } from "@/shared/model/surfaceDefaults";
-import { getRelativeLuminance, oklchToGamutHex, type OklchColor } from "@/shared/domain/colorMath";
+import {
+  fitSrgbChroma,
+  getRelativeLuminance,
+  oklchToGamutHex,
+  type OklchColor,
+} from "@/shared/domain/colorMath";
 import type { ComposerPalette } from "@/shared/domain/composerPalette";
 import { tokenMessageKey, type MessageKey } from "@/shared/model/i18n";
 import type { ThemeAppearance } from "@/shared/model/models";
@@ -57,8 +63,8 @@ export function hueToComposerPoint(hue: number, radius = 0.7) {
   const r = Math.max(0, Math.min(1, radius)) * 50;
   const radians = (normalized * Math.PI) / 180;
   return {
-    x: Math.round(50 + Math.sin(radians) * r),
-    y: Math.round(50 - Math.cos(radians) * r),
+    x: Number((50 + Math.sin(radians) * r).toFixed(2)),
+    y: Number((50 - Math.cos(radians) * r).toFixed(2)),
   };
 }
 
@@ -67,49 +73,38 @@ export function hueToComposerPoint(hue: number, radius = 0.7) {
  * OKLCH spherical coordinates on the Hue Orb (0deg top, clockwise).
  */
 const ORB_FALLBACK_OKLCH: OklchColor = { l: 0.72, c: 0.12, h: 260 };
-/** Orb radius 1 is OKLCH chroma 0.22; the visible bead stays inside [0.14, 0.84]. */
-export const ORB_CHROMA_SCALE = 0.22;
-const ORB_MIN_RADIUS = 0.14;
-const ORB_MAX_RADIUS = 0.84;
 
-export function hexToOrbPoint(
-  hex: string,
-  hueOverride?: number,
-): {
-  x: number;
-  y: number;
-  hue: number;
-  lightness: number;
-  chroma: number;
-  radius: number;
-} {
-  const oklch = hexToOklch(hex, ORB_FALLBACK_OKLCH);
-  // A keyboard-stepped role keeps its exact requested hue: 8-bit sRGB cannot
-  // encode it, and near-neutral colors would otherwise read back a random hue.
-  const hue = clampHue(hueOverride ?? oklch.h);
-  const radius = Math.max(ORB_MIN_RADIUS, Math.min(ORB_MAX_RADIUS, oklch.c / ORB_CHROMA_SCALE));
-  const radians = (hue * Math.PI) / 180;
-  const r = radius * 50;
-  return {
-    x: Number((50 + Math.sin(radians) * r).toFixed(2)),
-    y: Number((50 - Math.cos(radians) * r).toFixed(2)),
-    hue,
-    lightness: oklch.l,
-    chroma: oklch.c,
-    radius,
-  };
+export function hexToOrbPoint(hex: string, hueOverride?: number, gamutLightness?: number) {
+  const { l, c, h } = hexToOklch(hex, ORB_FALLBACK_OKLCH);
+  // Keep the requested hue across repeated steps, especially near neutral.
+  const hue = clampHue(hueOverride ?? h);
+  const maxChroma = Math.max(c, fitSrgbChroma(gamutLightness ?? l, hue));
+  const radius = maxChroma > 0 ? c / maxChroma : 0;
+  return { ...hueToComposerPoint(hue, radius), hue, lightness: l, chroma: c, radius, maxChroma };
 }
 
-/**
- * The requested OKLCH behind the role color last set from the keyboard. Reused
- * only while that exact hex is still the visible role color, so repeated steps
- * do not accumulate sRGB rounding and any outside edit starts from the new hex.
- */
-export type RoleWheelEdit = { role: RecipeRole; hex: string; oklch: OklchColor };
+export type RoleWheelEdit = {
+  role: RecipeRole;
+  hex: string;
+  oklch: OklchColor;
+  // Retain the field through a gesture and subsequent picks. A slider or HEX
+  // change starts a new slice; an off-center tint must not move its own origin.
+  pole?: { center: 0 | 1; radius: number };
+};
+
+export function roleOrbPoint(hex: string, edit: RoleWheelEdit | null) {
+  const orb = hexToOrbPoint(hex, edit?.oklch.h, edit?.oklch.l);
+  if (!edit?.pole) return orb;
+  const { radius } = edit.pole;
+  return { ...orb, ...hueToComposerPoint(orb.hue, radius), radius };
+}
 
 export type RoleWheelStep =
-  { kind: "hue"; deltaDegrees: number } | { kind: "radius"; deltaRadius: number };
-
+  | { kind: "hue"; deltaDegrees: number }
+  | { kind: "radius"; deltaRadius: number }
+  | { kind: "wheel"; point: WheelPoint }
+  | { kind: "lightness"; value: number; anchor?: OklchColor }
+  | { kind: "chroma"; value: number };
 export type RoleWheelStepResult =
   { status: "locked" } | { status: "changed" | "unchanged"; hex: string; edit: RoleWheelEdit };
 
@@ -121,17 +116,41 @@ export const resolveRoleWheelEdit = (
   edit: RoleWheelEdit | null,
 ): RoleWheelEdit | null => (edit && edit.role === role && sameHex(edit.hex, hex) ? edit : null);
 
-/** Gamut reduction below this is a real cap, not 8-bit rounding. */
-const GAMUT_CAP_TOLERANCE = 0.004;
+function nextRoleColor(
+  current: OklchColor,
+  step: RoleWheelStep,
+  pole?: RoleWheelEdit["pole"],
+): Pick<RoleWheelEdit, "oklch" | "pole"> {
+  const { l, c, h } = current;
+  if (step.kind === "lightness") {
+    // Keep the color from pointer-down when a drag crosses black or white.
+    return { oklch: { ...(step.anchor ?? current), l: step.value } };
+  }
+  if (step.kind === "chroma") return { oklch: { l, h, c: step.value } };
 
-/**
- * Keyboard steps on the orb edit only the active role, in its own OKLCH frame:
- * hue rotates by exactly `deltaDegrees`, radius moves chroma (vividness) by
- * `deltaRadius * ORB_CHROMA_SCALE` with lightness and hue held. The orb readout
- * shows this role's hue, so stepping it must never regenerate the palette from
- * a base hue, which is what made 183° jump to 158° and then 119°.
- * A locked role is never changed.
- */
+  const center = pole?.center ?? l;
+  const atPole = center === 0 || center === 1;
+  let hue = h;
+  let radius = pole?.radius ?? 0;
+  if (step.kind === "wheel") {
+    const point = polarFromPoint(step.point.x, step.point.y);
+    // A physical pointer can miss the exact neutral center by a fraction of a pixel.
+    radius = atPole && point.radius < 0.02 ? 0 : point.radius;
+    if (radius >= 0.005) hue = point.angle;
+  } else if (step.kind === "hue") {
+    hue = clampHue(h + step.deltaDegrees);
+    if (!atPole) return { oklch: { l, c, h: hue } };
+  } else {
+    if (!atPole) return { oklch: { l, h, c: Math.max(0, c + step.deltaRadius * 0.22) } };
+    radius = clampUnit(radius + step.deltaRadius, 0, 1);
+  }
+  const chroma = radius * fitSrgbChroma(wheelLightness(center, 1), hue);
+  return {
+    oklch: { l: wheelLightness(center, radius), c: chroma, h: hue },
+    pole: atPole ? { center, radius } : undefined,
+  };
+}
+
 export function stepRoleWheel(
   role: RecipeRole,
   hex: string,
@@ -140,31 +159,21 @@ export function stepRoleWheel(
   step: RoleWheelStep,
 ): RoleWheelStepResult {
   if (locked) return { status: "locked" };
-  const actual = hexToOklch(hex, ORB_FALLBACK_OKLCH);
-  const requested = resolveRoleWheelEdit(role, hex, edit)?.oklch ?? actual;
-  let next: OklchColor;
-  if (step.kind === "hue") {
-    next = { ...requested, h: clampHue(requested.h + step.deltaDegrees) };
-  } else {
-    const maxChroma = ORB_MAX_RADIUS * ORB_CHROMA_SCALE;
-    const target = actual.c + step.deltaRadius * ORB_CHROMA_SCALE;
-    // Monotonic: up never lowers chroma, down never raises it.
-    const c =
-      step.deltaRadius >= 0
-        ? Math.max(actual.c, Math.min(maxChroma, target))
-        : Math.min(actual.c, Math.max(0, target));
-    next = { ...requested, c };
-  }
+  const active = resolveRoleWheelEdit(role, hex, edit);
+  const current = active?.oklch ?? hexToOklch(hex, ORB_FALLBACK_OKLCH);
+  const { oklch: next, pole } = nextRoleColor(current, step, active?.pole);
+  // Only neutral black and white exist at the endpoints. Gamut tolerance
+  // alone can otherwise leave a tinted channel (e.g. #000001 at L = 0).
+  if (next.l === 0 || next.l === 1) next.c = 0;
   const nextHex = oklchToGamutHex(next).toUpperCase();
-  const reached = hexToOklch(nextHex, ORB_FALLBACK_OKLCH).c;
-  const oklch =
-    step.kind === "radius" && reached < next.c - GAMUT_CAP_TOLERANCE
-      ? { ...next, c: reached }
-      : next;
+  // Do not accumulate invisible chroma above the gamut: the very next
+  // ArrowDown should change the color. Ignore ordinary 8-bit rounding.
+  const reached = hexToOklch(nextHex).c;
+  if (step.kind !== "hue" && reached < next.c - 0.004) next.c = reached;
   return {
     status: sameHex(nextHex, hex) ? "unchanged" : "changed",
     hex: nextHex,
-    edit: { role, hex: nextHex, oklch },
+    edit: { role, hex: nextHex, oklch: next, pole },
   };
 }
 
@@ -207,7 +216,7 @@ const liftLightSyntaxPalette = (
   palette: ComposerPalette,
   mood: "safe" | "bold",
 ): ComposerPalette => {
-  const bg = SURFACE_DEFAULTS.light.background;
+  const bg = palette.background;
   const isBold = mood === "bold";
 
   const liftCore = (
@@ -240,7 +249,6 @@ const liftLightSyntaxPalette = (
 
   return {
     ...palette,
-    ...SURFACE_DEFAULTS.light,
     keyword: liftCore(palette.keyword, 0.45, 0.51, isBold ? 0.15 : 0.13, isBold ? 0.19 : 0.16, 4.7),
     function: liftCore(
       palette.function,
@@ -266,8 +274,13 @@ export const generateComposerPalette = (
   mood: "safe" | "bold",
   seed: number,
   targetAppearance: ThemeAppearance,
+  surface: "default" | "harmonized" = "default",
 ) => {
-  const palette = recipeToPalette({ schema: 1, hue, mood, seed, appearance: targetAppearance });
+  const generated = recipeToPalette({ schema: 1, hue, mood, seed, appearance: targetAppearance });
+  // Cards and the appearance switch start from neutral surfaces. The All wheel
+  // steers the editor surface as well as the syntax, before fitting contrast.
+  const palette =
+    surface === "harmonized" ? generated : { ...generated, ...SURFACE_DEFAULTS[targetAppearance] };
   return targetAppearance === "light" ? liftLightSyntaxPalette(palette, mood) : palette;
 };
 

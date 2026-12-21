@@ -1,9 +1,10 @@
-import { themeToComposerPalette } from "@/shared/domain/composerPalette";
+import { themeToComposerPalette, type ComposerPalette } from "@/shared/domain/composerPalette";
 import { PortableSourceControls } from "@/features/builder/PortableSourceControls";
 import { usePortableSourceReconnect } from "./usePortableSourceReconnect";
 import { useEffect, useMemo, useRef, useState } from "react";
 import styles from "./BuilderPanel.module.css";
 import { type BuilderPanelProps } from "@/features/builder/BuilderPanel.types";
+import { PreviewTokenSelection } from "@/features/editor/previewTokenSelection";
 import { BuilderPreviewCard } from "@/features/builder/BuilderPreviewCard";
 import { ColorComposer } from "@/features/builder/ColorComposer";
 import { usePaletteToolPreviews } from "@/features/builder/usePaletteToolPreviews";
@@ -18,7 +19,11 @@ import { BuilderPaletteTools } from "./BuilderPaletteTools";
 import { useBuilderStudioLayout } from "./useBuilderStudioLayout";
 import { useBuilderThemeImport } from "./useBuilderThemeImport";
 import { Button, FileField, SelectField, TextAreaField, TextField } from "@/shared/ui";
-import { getContrastRatio, type WcagTargetLevel } from "@/shared/domain/colorEngine";
+import {
+  detectThemeAppearance,
+  getContrastRatio,
+  type WcagTargetLevel,
+} from "@/shared/domain/colorEngine";
 import type { RecipeRole } from "@/shared/domain/themeRecipe";
 import { isSameHexColor } from "@/shared/model/hexUtils";
 import { getChangedFineTuneRoles, type FineTuneUiRole } from "@/shared/infra/vscode";
@@ -36,8 +41,8 @@ import {
 export function BuilderPanel({
   theme,
   referenceTheme,
+  comparingOriginal,
   colorBlindMode = "none",
-  activeTokenKey,
   previewText,
   previewFileName,
   previewPresetId,
@@ -87,7 +92,8 @@ export function BuilderPanel({
       window.dispatchEvent(new Event("huefy:dock-unmounted"));
     };
   }, []);
-  const [activeRoleKey, setActiveRoleKey] = useState<RecipeRole>(activeTokenKey);
+  const [activeRoleKey, setActiveRoleKey] = useState<RecipeRole | null>(null);
+  const [lockedRoles, setLockedRoles] = useState<readonly RecipeRole[]>([]);
   const [wcagTarget, setWcagTarget] = useState<WcagTargetLevel>("AA");
   const [sourceQuery, setSourceQuery] = useState("");
   const [sourceAppearance, setSourceAppearance] = useState<FamousThemeAppearanceFilter>("all");
@@ -100,9 +106,14 @@ export function BuilderPanel({
     cancelPendingImport,
   } = useBuilderThemeImport({ portableSource, onApplyPopularTheme, onLoadReferenceJson });
   const copyRecipeRef = useRef<() => Promise<boolean>>(null);
+  const applyExternalPaletteRef = useRef<(palette: ComposerPalette) => void>(null);
   const publishRef = useRef<() => void>(null);
 
   const composerPalette = useMemo(() => themeToComposerPalette(theme), [theme]);
+  // Leaving a shared link starts a new session: its parent and locks must not
+  // follow a newly imported file, sample or pin until the next reload.
+  const inRemix =
+    typeof window !== "undefined" && new URLSearchParams(window.location.search).has("recipe");
   const baseCompareTheme = referenceTheme ?? theme;
 
   const changedRoleSet = useMemo(
@@ -110,10 +121,10 @@ export function BuilderPanel({
     [baseCompareTheme, theme],
   );
 
-  const toolPreviews = usePaletteToolPreviews(theme, wcagTarget);
+  const toolPreviews = usePaletteToolPreviews(theme, wcagTarget, lockedRoles);
   const {
     contrast: { theme: contrastTheme, fixes: failingFixes },
-    pair: { theme: pairedPreview, appearance: targetAppearance },
+    pair: { theme: pairedPreview, hasChanges: pairHasChanges },
   } = toolPreviews;
 
   const belowAaCount = useMemo(() => {
@@ -129,9 +140,9 @@ export function BuilderPanel({
     return count;
   }, [theme]);
 
-  const handleSelectRole = (role: RecipeRole) => {
+  const handleSelectRole = (role: RecipeRole | null) => {
     setActiveRoleKey(role);
-    if ((tokenKeys as readonly string[]).includes(role)) {
+    if (role && (tokenKeys as readonly string[]).includes(role)) {
       onSetActiveTokenKey(role as TokenKey);
     }
   };
@@ -156,16 +167,24 @@ export function BuilderPanel({
     onCommitThemePreview();
   };
 
-  const handleApplyWcagFix = () => {
-    if (failingFixes.length === 0) return;
-    onPreviewPalette(themeToComposerPalette(contrastTheme));
+  const commitToolPalette = (palette: ComposerPalette) => {
+    if (applyExternalPaletteRef.current) {
+      applyExternalPaletteRef.current(palette);
+      return;
+    }
+    onPreviewPalette(palette);
     onCommitThemePreview();
   };
 
+  const handleApplyWcagFix = () => {
+    if (failingFixes.length === 0) return;
+    commitToolPalette(themeToComposerPalette(contrastTheme));
+  };
+
   const handleFlipPair = () => {
-    onPreviewPalette(themeToComposerPalette(pairedPreview));
-    onCommitThemePreview();
-    onAppearanceChange?.(targetAppearance);
+    if (!pairHasChanges) return;
+    commitToolPalette(themeToComposerPalette(pairedPreview));
+    onAppearanceChange?.(detectThemeAppearance(pairedPreview));
   };
 
   const dockSheetOpenClass = dockSheet ? styles["layout-dock-sheet-open"] : "";
@@ -173,7 +192,8 @@ export function BuilderPanel({
   const mobilePreviewClass = mobileTab === "preview" ? styles["layout-mobile-preview"] : "";
 
   const mapFamousThemeItem = (themeItem: (typeof famousThemes)[number]) => {
-    const active = theme.name === getFamousThemeName(themeItem.json, themeItem.label);
+    const active =
+      !portableSource?.active && theme.name === getFamousThemeName(themeItem.json, themeItem.label);
     return {
       key: `famous-${themeItem.id}`,
       kind: active ? t("instant.applied") : t("instant.kindLoaded"),
@@ -422,24 +442,37 @@ export function BuilderPanel({
           <div className={styles["browser-shell"]}>
             <div className={styles["browser-stage"]}>
               <ColorComposer
+                key={inRemix ? "remix" : "local"}
                 items={fastThemeItems.slice(0, 4)}
-                displayNameOverride={activeFamousItem?.label ?? baseCompareTheme.name}
+                displayNameOverride={
+                  activeFamousItem?.label ?? (theme.name || baseCompareTheme.name)
+                }
                 portableSourceName={
                   portableSource?.active ? (portableSource.sourceName ?? theme.name) : undefined
                 }
                 paletteOverride={composerPalette}
+                originalPalette={
+                  comparingOriginal ? themeToComposerPalette(baseCompareTheme) : undefined
+                }
                 copyRecipeRef={copyRecipeRef}
+                applyExternalPaletteRef={applyExternalPaletteRef}
                 publishRef={publishRef}
                 activeRoleKey={activeRoleKey}
                 subtitle={
                   changedRoleSet.size > 0
-                    ? t("composer.fromBaseEdited", {
-                        name: baseCompareTheme.name,
-                        count: changedRoleSet.size,
-                      })
+                    ? t(
+                        changedRoleSet.size === 1
+                          ? "composer.fromBaseEditedOne"
+                          : "composer.fromBaseEdited",
+                        {
+                          name: baseCompareTheme.name,
+                          count: changedRoleSet.size,
+                        },
+                      )
                     : t("composer.fromBase", { name: baseCompareTheme.name })
                 }
                 onSelectRole={handleSelectRole}
+                onLockedRolesChange={setLockedRoles}
                 onAppearanceChange={onAppearanceChange}
                 onPreviewPalette={onPreviewPalette}
                 onCommitThemePreview={onCommitThemePreview}
@@ -466,7 +499,9 @@ export function BuilderPanel({
                 previewFileName={previewFileName}
                 previewPresetId={previewPresetId}
                 previewPresets={previewPresets}
-                preview={preview}
+                preview={
+                  <PreviewTokenSelection value={handleSelectRole}>{preview}</PreviewTokenSelection>
+                }
                 t={t}
                 onRunGlobalAdjust={onRunGlobalAdjust}
                 onSwitchPreviewPreset={onSwitchPreviewPreset}

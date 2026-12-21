@@ -138,7 +138,10 @@ describe("product route parser", () => {
     expect(handled).toBe(true);
     expect(preventDefault).toHaveBeenCalledOnce();
     expect(pushState).toHaveBeenCalledWith(null, "", "/profile/huefy");
-    expect(dispatchEvent).toHaveBeenCalledOnce();
+    expect(dispatchEvent.mock.calls.map(([event]) => event.type)).toEqual([
+      "huefy:before-navigation",
+      "huefy:route-change",
+    ]);
     expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: "auto" });
   });
 
@@ -256,7 +259,7 @@ describe("product route parser", () => {
     expect(parseLocalePrefixFromPathname("/huefy/ko/studio", "/huefy")).toBe("ko");
   });
 
-  it("preserves active locale prefix for home/feed/studio hrefs while keeping theme/profile canonical", () => {
+  it("preserves active locale prefix for product hrefs while keeping explicit basePrefix canonical", () => {
     vi.stubGlobal("window", {
       location: { pathname: "/ko/studio", search: "", hash: "" },
     });
@@ -265,13 +268,16 @@ describe("product route parser", () => {
     expect(buildFeedHref()).toBe("/ko/themes");
     expect(buildStudioHref()).toBe("/ko/studio");
     expect(buildStudioHref("abc+123=/")).toBe("/ko/studio?recipe=abc%2B123%3D%2F");
-    expect(buildThemeHref("titanium-ice")).toBe("/theme/titanium-ice");
-    expect(buildProfileHref("hanityx")).toBe("/profile/hanityx");
+    expect(buildThemeHref("titanium-ice")).toBe("/ko/theme/titanium-ice");
+    expect(buildProfileHref("hanityx")).toBe("/ko/profile/hanityx");
 
     // Explicit basePrefix preserves backwards-compatible unprefixed output
     expect(buildHomeHref("/huefy")).toBe("/huefy/");
     expect(buildFeedHref("/huefy")).toBe("/huefy/themes");
     expect(buildStudioHref("abc", "/huefy")).toBe("/huefy/studio?recipe=abc");
+    expect(buildThemeHref("titanium-ice", "")).toBe("/theme/titanium-ice");
+    expect(buildThemeHref("titanium-ice", "/huefy")).toBe("/huefy/theme/titanium-ice");
+    expect(buildProfileHref("hanityx", "/huefy")).toBe("/huefy/profile/hanityx");
   });
 
   it("replaces locale prefixes cleanly and leaves unprefixed paths untouched", () => {

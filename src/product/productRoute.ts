@@ -26,6 +26,8 @@ type ProductNavigationEvent = {
 
 export const PRODUCT_ROUTE_CHANGE_EVENT = "huefy:route-change";
 
+export const PRODUCT_BEFORE_NAVIGATION = "huefy:before-navigation";
+
 const normalizeRouteBasePrefix = (rawBase?: string): string => {
   const trimmed = rawBase?.trim() ?? "";
   if (!trimmed || trimmed === "/" || trimmed === "./" || trimmed === ".") {
@@ -140,11 +142,19 @@ export const buildFeedHref = (basePrefix?: string) => {
 
 export const buildThemesHref = buildFeedHref;
 
-export const buildThemeHref = (themeId: string, basePrefix = getConfiguredBasePrefix()) =>
-  withBasePrefix(`/theme/${encodeURIComponent(themeId)}`, normalizeRouteBasePrefix(basePrefix));
+export const buildThemeHref = (themeId: string, basePrefix?: string) => {
+  const resolvedBase =
+    basePrefix === undefined ? getConfiguredBasePrefix() : normalizeRouteBasePrefix(basePrefix);
+  const localePrefix = getActiveLocalePrefix(basePrefix);
+  return withBasePrefix(`${localePrefix}/theme/${encodeURIComponent(themeId)}`, resolvedBase);
+};
 
-export const buildProfileHref = (handle: string, basePrefix = getConfiguredBasePrefix()) =>
-  withBasePrefix(`/profile/${encodeURIComponent(handle)}`, normalizeRouteBasePrefix(basePrefix));
+export const buildProfileHref = (handle: string, basePrefix?: string) => {
+  const resolvedBase =
+    basePrefix === undefined ? getConfiguredBasePrefix() : normalizeRouteBasePrefix(basePrefix);
+  const localePrefix = getActiveLocalePrefix(basePrefix);
+  return withBasePrefix(`${localePrefix}/profile/${encodeURIComponent(handle)}`, resolvedBase);
+};
 
 export const parseProductRoute = (
   { pathname = "/", search = "" }: LocationLike = {},
@@ -228,8 +238,13 @@ export const navigateProductHref = (event: ProductNavigationEvent, href: string)
   const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
   const target = `${next.pathname}${next.search}${next.hash}`;
   if (current !== target) {
+    window.dispatchEvent(new Event(PRODUCT_BEFORE_NAVIGATION));
     window.history.pushState(null, "", target);
     window.dispatchEvent(new Event(PRODUCT_ROUTE_CHANGE_EVENT));
+  }
+  if (typeof document !== "undefined") {
+    if (document.body) document.body.scrollTop = 0;
+    if (document.documentElement) document.documentElement.scrollTop = 0;
   }
   window.scrollTo({ top: 0, behavior: "auto" });
   return true;

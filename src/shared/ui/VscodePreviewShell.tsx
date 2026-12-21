@@ -9,7 +9,7 @@ import {
 import { deriveAnsiPalette } from "@/shared/domain/ansiPalette";
 import { findMinimalContrastHex } from "@/shared/domain/colorEngine";
 import { type PreviewLanguage } from "@/shared/model/preview";
-import type { Theme } from "@/shared/model/models";
+import { mutedForeground, type Theme } from "@/shared/model/models";
 import styles from "./VscodePreviewShell.module.css";
 import { toFileBaseName } from "@/shared/infra/fileName";
 import { buildWorkbenchColorCustomizations } from "@/shared/infra/vscodePayload";
@@ -170,7 +170,7 @@ export const VscodePreviewShell = ({
     "--shell-fg": theme.ui.foreground,
     // Language and encoding metadata are chrome, not editor comments.
     "--shell-muted": findMinimalContrastHex(
-      theme.tokens.comment.color,
+      mutedForeground(theme),
       wb["editorGroupHeader.tabsBackground"],
       4.5,
     ),

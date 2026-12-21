@@ -22,7 +22,7 @@ import {
   type OklchColor,
 } from "@/shared/domain/colorMath";
 import { findMinimalContrastHex } from "@/shared/domain/wcagAutoFix";
-import type { Theme, TokenKey } from "@/shared/model/models";
+import { mutedForeground, type Theme, type TokenKey } from "@/shared/model/models";
 
 /**
  * Standard ANSI 16-color indices.
@@ -350,7 +350,7 @@ const deriveChromaticPair = (
  *   brightBlack meets >= 3.0:1.
  */
 export const deriveAnsiPalette = (theme: Theme): AnsiPalette => {
-  const { ui, tokens } = theme;
+  const { ui } = theme;
   const bg = normalizeHex(ui.background, "#121418");
   const fg = normalizeHex(ui.foreground, "#dde1e7");
   const isDark = isDarkColor(bg);
@@ -365,8 +365,8 @@ export const deriveAnsiPalette = (theme: Theme): AnsiPalette => {
   const magenta = deriveChromaticPair("magenta", samples, vibe, bg, isDark);
   const cyan = deriveChromaticPair("cyan", samples, vibe, bg, isDark);
 
-  const commentHex = normalizeHex(tokens.comment.color, fg);
-  const brightBlack = findMinimalContrastHex(commentHex, bg, ANSI_MUTED_MIN_CONTRAST);
+  const muted = normalizeHex(mutedForeground(theme), fg);
+  const brightBlack = findMinimalContrastHex(muted, bg, ANSI_MUTED_MIN_CONTRAST);
 
   // Neutral ANSI slots follow dark vs light terminal conventions.
   const black = isDark

@@ -350,17 +350,26 @@
   --swatch-fill: var(--term-ansi-15);
 }
 
+/* Keep the naturally wrapped summary in layout so hover can't move the swatches. */
+.readoutSlot {
+  display: grid;
+  max-width: 100%;
+  min-width: 0;
+}
+
 .readout {
-  display: inline-flex;
+  grid-area: 1 / 1;
+  display: flex;
   align-items: center;
   gap: var(--cb-space-2);
   color: var(--shell-muted, var(--term-ansi-8));
   font-size: var(--cb-text-11);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
+}
+
+.readout[aria-hidden="true"] {
+  visibility: hidden;
 }
 
 .readoutStrong {

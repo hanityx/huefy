@@ -63,6 +63,10 @@ type UseThemeBuilderPersistenceState = ThemePersistenceResult;
 
 export type UseThemeBuilderState = {
   themeState: UseThemeBuilderThemeState;
+  invalidRecipeNotice?: {
+    visible: boolean;
+    dismiss: () => void;
+  };
   portableSource: PortableSourceEditor;
   reference: UseThemeBuilderReferenceState;
   history: UseThemeBuilderHistoryState;

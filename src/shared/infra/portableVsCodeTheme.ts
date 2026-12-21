@@ -1,4 +1,4 @@
-import type { PortableSourceEdits, PortableSourceRole } from "@/shared/model/models";
+import { scopeMap, type PortableSourceEdits, type PortableSourceRole } from "@/shared/model/models";
 
 type Doc = Record<string, unknown>;
 type CommentSlot =
@@ -43,7 +43,12 @@ function inspectComments(doc: Doc): { slots: CommentSlot[]; compound: boolean } 
       if (!isRecord(rule) || !isRecord(rule.settings) || !isHex(rule.settings.foreground)) return;
       const scopes = rawScopes(rule.scope);
       if (!scopes.some((scope) => /\bcomment\b/i.test(scope))) return;
-      if (!scopes.every((scope) => /^comment(?:\.[\w-]+)*$/i.test(scope))) {
+      if (
+        !scopes.every(
+          (scope) =>
+            scopeMap.comment.includes(scope.toLowerCase()) || /^comment(?:\.[\w-]+)*$/i.test(scope),
+        )
+      ) {
         compound = true;
         return;
       }

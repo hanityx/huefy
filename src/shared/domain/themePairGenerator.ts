@@ -7,7 +7,18 @@ import {
   normalizeHex,
   oklchToHex,
 } from "@/shared/domain/colorMath";
-import { autoFixThemeContrast, findMinimalContrastHex } from "@/shared/domain/wcagAutoFix";
+import {
+  autoFixThemeContrast,
+  findMinimalContrastHex,
+  type PaletteLockRole,
+} from "@/shared/domain/wcagAutoFix";
+
+export type GeneratePairedThemeOptions = {
+  /** When true, locked syntax tokens (`token.locked`) and `lockedRoles` are kept unchanged. Defaults to true. */
+  respectLocks?: boolean;
+  /** Explicitly locked roles (for example from ColorComposer), covering UI and syntax roles. */
+  lockedRoles?: Iterable<PaletteLockRole>;
+};
 
 const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
 
@@ -148,25 +159,48 @@ const adaptTokenToDark = (hex: string, key: TokenKey): string => {
  * Generates a paired opposite-appearance theme (Dark -> Light or Light -> Dark)
  * preserving OKLCH hue relationships and enforcing WCAG AA contrast out of the box.
  */
-export const generatePairedTheme = (theme: Theme, targetAppearance?: ThemeAppearance): Theme => {
+export const generatePairedTheme = (
+  theme: Theme,
+  targetAppearance?: ThemeAppearance,
+  options?: GeneratePairedThemeOptions,
+): Theme => {
   const sourceAppearance = detectThemeAppearance(theme);
   const resolvedTarget: ThemeAppearance =
     targetAppearance ?? (sourceAppearance === "dark" ? "light" : "dark");
+  const respectLocks = options?.respectLocks ?? true;
+  const lockedRoles = new Set<PaletteLockRole>(options?.lockedRoles ?? []);
+  const isUiLocked = (role: keyof Theme["ui"]) => respectLocks && lockedRoles.has(role);
+  const isTokenLocked = (key: TokenKey) =>
+    respectLocks && (Boolean(theme.tokens[key].locked) || lockedRoles.has(key));
 
   const next = cloneTheme(theme);
-  next.name = buildPairedName(theme.name, resolvedTarget);
+  next.name = isUiLocked("background") ? theme.name : buildPairedName(theme.name, resolvedTarget);
 
   if (resolvedTarget === sourceAppearance) {
     // Same appearance explicitly requested: preserve palette and ensure AA readiness.
-    const verified = autoFixThemeContrast(next, "AA");
+    const verified = autoFixThemeContrast(next, {
+      level: "AA",
+      respectLocks,
+      lockedRoles,
+    });
     verified.theme.name = theme.name;
     return verified.theme;
   }
 
-  next.ui =
+  const adaptedUi =
     resolvedTarget === "light" ? adaptSurfaceToLight(theme.ui) : adaptSurfaceToDark(theme.ui);
+  next.ui = {
+    background: isUiLocked("background") ? theme.ui.background : adaptedUi.background,
+    foreground: isUiLocked("foreground") ? theme.ui.foreground : adaptedUi.foreground,
+    selection: isUiLocked("selection") ? theme.ui.selection : adaptedUi.selection,
+    activeLine: isUiLocked("activeLine") ? theme.ui.activeLine : adaptedUi.activeLine,
+  };
 
   for (const key of tokenKeys) {
+    if (isTokenLocked(key)) {
+      next.tokens[key] = { ...theme.tokens[key] };
+      continue;
+    }
     const sourceHex = normalizeHex(theme.tokens[key].color, theme.ui.foreground);
     const adapted =
       resolvedTarget === "light"
@@ -178,13 +212,19 @@ export const generatePairedTheme = (theme: Theme, targetAppearance?: ThemeAppear
     };
   }
 
-  const contrasted = autoFixThemeContrast(next, "AA");
-  // Keep editor foreground at AAA contrast (>= 7:1) against the flipped canvas.
-  contrasted.theme.ui.foreground = findMinimalContrastHex(
-    contrasted.theme.ui.foreground,
-    contrasted.theme.ui.background,
-    7.0,
-  );
+  const contrasted = autoFixThemeContrast(next, {
+    level: "AA",
+    respectLocks,
+    lockedRoles,
+  });
+  // Keep editor foreground at AAA contrast (>= 7:1) against the resulting canvas when unlocked.
+  if (!isUiLocked("foreground")) {
+    contrasted.theme.ui.foreground = findMinimalContrastHex(
+      contrasted.theme.ui.foreground,
+      contrasted.theme.ui.background,
+      7.0,
+    );
+  }
   contrasted.theme.meta = { ...theme.meta, updatedAt: Date.now() };
   return contrasted.theme;
 };

@@ -118,15 +118,18 @@ describe("BuilderPanel dock CSS", () => {
     expect(extractRule(css, ".layout-dock .role-cr")).toContain("text-align: right");
   });
 
-  it("keeps Hue Orb optics and watch-dial ticks tokenized in HueOrb with 24-stop fallback and zero chrome leaks", () => {
+  it("keeps the glass separate from the selectable hue field and the dial tokenized", () => {
     const composerCss = readComposerCss();
     const orbCss = readHueOrbCss();
 
     expect(composerCss).not.toMatch(/rgba\(|#[0-9a-fA-F]{3,8}\b|oklch\(/);
     expect(composerCss).not.toMatch(/(?:linear|radial|conic)-gradient\(/);
     expect(orbCss).not.toMatch(/rgba\(|#[0-9a-fA-F]{3,8}\b|oklch\(/);
-    expect(orbCss).toContain("var(--cb-orb-conic-start)");
-    expect(orbCss).toContain("var(--cb-orb-core-0)");
+    expect(orbCss).not.toContain("conic-gradient(");
+    expect(extractRule(orbCss, ".color-field")).not.toContain("gradient(");
+    expect(extractRule(orbCss, ".color-field canvas")).not.toContain("gradient(");
+    expect(extractRule(orbCss, ".orb-glass::before")).toContain("radial-gradient(");
+    expect(extractRule(orbCss, ".orb-glass")).toContain("pointer-events: none");
     expect(orbCss).toContain("var(--cb-orb-dial-minor)");
     expect(orbCss).toContain("var(--cb-orb-dial-major)");
     expect(orbCss).toContain("var(--cb-orb-dial-needle)");
@@ -135,8 +138,6 @@ describe("BuilderPanel dock CSS", () => {
     expect(orbCss).toContain("scale(1.14)");
     expect(orbCss).toContain("cubic-bezier(0.22, 1, 0.36, 1)");
     expect(orbCss).toContain("@media (prefers-reduced-motion: reduce)");
-    expect(orbCss).toContain("@supports not (background: conic-gradient(in oklch, red, blue))");
-    expect(orbCss).toContain("var(--cb-orb-c24)");
     expect(orbCss).not.toMatch(/content:\s*;/);
     expect(orbCss.match(/content:\s*"";/g)).toHaveLength(3);
   });

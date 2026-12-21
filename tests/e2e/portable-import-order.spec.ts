@@ -159,12 +159,14 @@ for (const surface of ["Sources", "dock rail"] as const) {
     await pinControls.getByRole("button", { name: amberName, exact: true }).click();
     await expect.poll(previewBackground).toBe("rgb(74, 50, 27)");
     await expect.poll(persistedName).toBe(amberName);
+    await expect(item.source).toContainText(amberName);
     await deliverSlowFile(page);
-    await expect(item.source).toContainText(violetName);
+    await expect(item.source).toContainText(amberName);
     await expect.poll(previewBackground).toBe("rgb(74, 50, 27)");
     await expect.poll(persistedName).toBe(amberName);
 
     await page.reload();
+    await expect(item.source).toContainText(amberName);
     await expect.poll(persistedName).toBe(amberName);
     await expect.poll(previewBackground).toBe("rgb(74, 50, 27)");
   });

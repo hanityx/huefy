@@ -77,6 +77,7 @@ describe("HueOrb watch-dial micro-physics", () => {
     const idleMarkup = renderToStaticMarkup(
       <HueOrb
         hueAngle={211}
+        lightness={0.7}
         chroma={0.14}
         isDragging={false}
         ariaLabel="Color composer"
@@ -101,6 +102,7 @@ describe("HueOrb watch-dial micro-physics", () => {
     const draggingMarkup = renderToStaticMarkup(
       <HueOrb
         hueAngle={124}
+        lightness={0.6}
         chroma={0.12}
         isDragging={true}
         ariaLabel="Color composer"

@@ -21,6 +21,8 @@ export type FineTuneHexFieldProps = {
   color: string;
   /** When set, commit valid text only on Enter/blur; explain invalid formats in place. */
   hexValidationMessage?: string;
+  hexAriaLabel?: string;
+  pickerAriaLabel?: string;
   middleSlot?: ReactNode;
   onCommitColor: (nextHex: string) => void;
   className?: string;
@@ -34,6 +36,8 @@ export function FineTuneHexField({
   label,
   color,
   hexValidationMessage,
+  hexAriaLabel,
+  pickerAriaLabel,
   middleSlot,
   onCommitColor,
   className,
@@ -79,6 +83,8 @@ export function FineTuneHexField({
       hexValue={draft}
       hexError={invalid ? hexValidationMessage : undefined}
       ariaLabel={label}
+      hexAriaLabel={hexAriaLabel}
+      pickerAriaLabel={pickerAriaLabel}
       middleSlot={middleSlot}
       className={className}
       controlsClassName={controlsClassName}

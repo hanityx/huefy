@@ -11,6 +11,7 @@ import { loadPortableSourceBaseline, savePortableSourceBaseline } from "@/shared
 import { parseVsCodeThemeValue } from "@/shared/infra/vscodeParser";
 import {
   tokenKeys,
+  withPaletteBase,
   withoutPortableSource,
   type PortableSourceRole,
   type Theme,
@@ -92,12 +93,11 @@ export const usePortableThemeSource = ({
         return true;
       }
       const fallback = withoutPortableSource(theme);
-      const original = projectOriginal(document, { ...fallback, name: label });
+      const original = withPaletteBase(projectOriginal(document, { ...fallback, name: label }));
       const base: PortableBaseline = { id, theme: original };
       setRemembered(base);
       setSession({ base, document, baselineSaved: savePortableSourceBaseline(id, original) });
       setSessionObservedCleanId(id);
-      showOriginal(original);
       pushTheme({ ...original, meta: { ...original.meta, portableSource: { id, edits: {} } } });
       return true;
     },

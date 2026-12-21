@@ -1,4 +1,10 @@
-import { cloneTheme, tokenKeys, type Theme } from "@/shared/model/models";
+import { cloneTheme, tokenKeys, type PortableSourceRole, type Theme } from "@/shared/model/models";
+
+export const PORTABLE_SOURCE_ROLES: readonly PortableSourceRole[] = [
+  "background",
+  "selection",
+  "comment",
+];
 
 export type ThemeMutationInput = Theme | ((current: Theme) => Theme);
 export type ThemePreviewMutation = (current: Theme) => Theme;
@@ -21,12 +27,26 @@ export const resolveThemePreviewMutation = (
   return buildNextTheme(cloneTheme(current));
 };
 
-export const isThemeVisualEqual = (left: Theme, right: Theme) => {
+type PaletteBase = NonNullable<Theme["meta"]["paletteBase"]>;
+
+export const samePaletteBase = (left?: PaletteBase, right?: PaletteBase) => {
+  if (left === right) return true;
+  if (!left || !right) return false;
   if (left.name !== right.name) return false;
   if (left.ui.background !== right.ui.background) return false;
   if (left.ui.foreground !== right.ui.foreground) return false;
   if (left.ui.selection !== right.ui.selection) return false;
   if (left.ui.activeLine !== right.ui.activeLine) return false;
+  for (const key of tokenKeys) {
+    if (left.tokens[key].color !== right.tokens[key].color) return false;
+    if ((left.tokens[key].locked ?? false) !== (right.tokens[key].locked ?? false)) return false;
+  }
+
+  return true;
+};
+
+export const isThemeVisualEqual = (left: Theme, right: Theme) => {
+  if (!samePaletteBase(left, right)) return false;
   if (left.typography.editorFontFamily !== right.typography.editorFontFamily) return false;
   if (left.typography.editorFontSize !== right.typography.editorFontSize) return false;
   if (left.typography.editorLineHeight !== right.typography.editorLineHeight) return false;
@@ -35,10 +55,20 @@ export const isThemeVisualEqual = (left: Theme, right: Theme) => {
   if (left.typography.terminalFontSize !== right.typography.terminalFontSize) return false;
   if (left.typography.terminalLineHeight !== right.typography.terminalLineHeight) return false;
 
-  for (const key of tokenKeys) {
-    if (left.tokens[key].color !== right.tokens[key].color) return false;
-    if ((left.tokens[key].locked ?? false) !== (right.tokens[key].locked ?? false)) return false;
-  }
-
   return true;
 };
+
+const isPortableSourceEqual = (
+  left: Theme["meta"]["portableSource"],
+  right: Theme["meta"]["portableSource"],
+): boolean => {
+  if (!left && !right) return true;
+  if (!left || !right) return false;
+  if (left.id !== right.id) return false;
+  return PORTABLE_SOURCE_ROLES.every((role) => left.edits[role] === right.edits[role]);
+};
+
+export const isThemeSnapshotEqual = (left: Theme, right: Theme): boolean =>
+  isThemeVisualEqual(left, right) &&
+  samePaletteBase(left.meta.paletteBase, right.meta.paletteBase) &&
+  isPortableSourceEqual(left.meta.portableSource, right.meta.portableSource);

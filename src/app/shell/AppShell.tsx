@@ -1,7 +1,12 @@
 import { Suspense, lazy, useMemo, useState, type MouseEvent } from "react";
 import styles from "./../App.module.css";
 import type { useAppController } from "@/app/controller/useAppController";
-import { buildFeedHref, buildHomeHref, buildStudioHref } from "@/product/productRoute";
+import {
+  buildFeedHref,
+  buildHomeHref,
+  buildStudioHref,
+  navigateProductHref,
+} from "@/product/productRoute";
 import { revalidatePreloadedAssets, withPreloadRecovery } from "@/app/revalidatePreloadedAssets";
 import {
   isDarkColor,
@@ -91,6 +96,7 @@ const renderPreview = (
 
 export function AppShell({
   toast,
+  invalidRecipeNotice,
   persistence,
   isPreviewActive = false,
   t,
@@ -271,6 +277,31 @@ export function AppShell({
           rightExtra={topbarRightExtra}
         />
 
+        {invalidRecipeNotice?.visible ? (
+          <div
+            className={styles["storage-banner"]}
+            role="alert"
+            data-testid="invalid-recipe-banner"
+          >
+            <span className={styles["storage-banner-text"]}>
+              {t("themeDetail.missingDescription")}
+            </span>
+            <div className={styles["storage-banner-actions"]}>
+              <Button variant="secondary" size="sm" onClick={invalidRecipeNotice.dismiss}>
+                {t("studio.portableKeepDraft")}
+              </Button>
+              <Button
+                href={browserRoutes.feed}
+                variant="secondary"
+                size="sm"
+                onClick={(event) => navigateProductHref(event, browserRoutes.feed)}
+              >
+                {t("themeDetail.backAction")}
+              </Button>
+            </div>
+          </div>
+        ) : null}
+
         {persistence?.storageError ? (
           <div className={styles["storage-banner"]} role="alert">
             <span className={styles["storage-banner-text"]}>{t("studio.storageSaveFailed")}</span>
@@ -294,6 +325,7 @@ export function AppShell({
             <BuilderPanel
               {...builderPanelPropsBase}
               referenceTheme={referenceTheme}
+              comparingOriginal={compareMode === "original"}
               colorBlindMode={colorBlindMode}
               onSetColorBlindMode={setColorBlindMode}
               onAppearanceChange={setAppearanceOverride}

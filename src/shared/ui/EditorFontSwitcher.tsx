@@ -34,6 +34,7 @@ export function EditorFontSwitcher({
 }: EditorFontSwitcherProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const pointerInsideRef = useRef(false);
   const listboxId = useId();
 
   const currentOption = findEditorFontOption(value);
@@ -53,6 +54,7 @@ export function EditorFontSwitcher({
 
   const closeMenu = useCallback(
     (restoreFocus = false) => {
+      pointerInsideRef.current = false;
       setOpen(false);
       if (restoreFocus) {
         queueMicrotask(focusTrigger);
@@ -66,6 +68,9 @@ export function EditorFontSwitcher({
       if (!open) return;
       const nextTarget = event.relatedTarget;
       if (nextTarget instanceof Node && rootRef.current?.contains(nextTarget)) {
+        return;
+      }
+      if (nextTarget === null && pointerInsideRef.current) {
         return;
       }
       closeMenu(false);
@@ -96,7 +101,12 @@ export function EditorFontSwitcher({
       }
     };
 
+    const handleWindowBlur = () => {
+      closeMenu(false);
+    };
+
     const handleKeyDown = (event: KeyboardEvent) => {
+      pointerInsideRef.current = false;
       const focusInside = Boolean(
         rootRef.current &&
         document.activeElement instanceof Node &&
@@ -143,12 +153,15 @@ export function EditorFontSwitcher({
       options[nextIndex]?.focus();
     };
 
-    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("pointerdown", handlePointerDown, true);
     document.addEventListener("focusin", handleFocusIn);
+    window.addEventListener("blur", handleWindowBlur);
     window.addEventListener("keydown", handleKeyDown, true);
     return () => {
-      document.removeEventListener("pointerdown", handlePointerDown);
+      pointerInsideRef.current = false;
+      document.removeEventListener("pointerdown", handlePointerDown, true);
       document.removeEventListener("focusin", handleFocusIn);
+      window.removeEventListener("blur", handleWindowBlur);
       window.removeEventListener("keydown", handleKeyDown, true);
     };
   }, [closeMenu, open]);
@@ -175,7 +188,20 @@ export function EditorFontSwitcher({
   const triggerTitle = isFallback ? `${displayName} → Geist Mono` : label;
 
   return (
-    <div ref={rootRef} className={cn(styles.root, className)} onBlur={handleRootBlur}>
+    <div
+      ref={rootRef}
+      className={cn(styles.root, className)}
+      onBlur={handleRootBlur}
+      onPointerDownCapture={() => {
+        pointerInsideRef.current = true;
+      }}
+      onMouseDownCapture={() => {
+        pointerInsideRef.current = true;
+      }}
+      onTouchStartCapture={() => {
+        pointerInsideRef.current = true;
+      }}
+    >
       <Button
         variant="ghost"
         size="sm"
@@ -191,6 +217,9 @@ export function EditorFontSwitcher({
         data-testid="editor-font-trigger"
         data-font-status={currentStatus}
         title={triggerTitle}
+        onMouseDown={(event) => {
+          if (open) event.preventDefault();
+        }}
         onClick={() => setOpen((prev) => !prev)}
       >
         {isFallback ? (
@@ -240,6 +269,7 @@ export function EditorFontSwitcher({
                 data-font-family={option.family}
                 data-font-status={optionFailed ? "error" : undefined}
                 className={cn(styles.option, selected && styles.optionActive)}
+                onMouseDown={(event) => event.preventDefault()}
                 onClick={() => handleSelect(option.family)}
               >
                 <span className={styles.optionLeft}>

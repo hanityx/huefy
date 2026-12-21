@@ -6,7 +6,14 @@ import {
   type PreviewPresetId,
   type PreviewPreset,
 } from "@/shared/model/preview";
-import type { Theme, TokenKey } from "@/shared/model/models";
+import {
+  defaultTheme,
+  withPaletteBase,
+  withoutPortableSource,
+  type Theme,
+  type TokenKey,
+} from "@/shared/model/models";
+import { recipeToPalette, type ThemeRecipe } from "@/shared/domain/themeRecipe";
 import {
   loadPersistedPreviewState,
   persistPreviewState,
@@ -69,8 +76,18 @@ export const usePreviewControls = ({ setThemePreview }: UsePreviewControlsParams
   );
 
   const previewPalette = useCallback(
-    (palette: ComposerPalette) => {
-      setThemePreview((current) => buildPreviewPaletteThemePatch(current, palette));
+    (palette: ComposerPalette, source?: ThemeRecipe) => {
+      setThemePreview((draft) => {
+        if (!source) return buildPreviewPaletteThemePatch(draft, palette);
+        // The link replaces the source, not the user's typography. Keep the previous
+        // draft (including legacy locks) untouched in the existing Undo transaction.
+        const clean = withoutPortableSource(draft);
+        delete clean.meta.pinId;
+        for (const token of Object.values(clean.tokens)) delete token.locked;
+        clean.name = source.name?.trim() || defaultTheme.name;
+        const original = buildPreviewPaletteThemePatch(clean, recipeToPalette(source));
+        return withPaletteBase(buildPreviewPaletteThemePatch(clean, palette), original);
+      });
     },
     [setThemePreview],
   );

@@ -9,7 +9,7 @@ import {
 import type { MessageKey } from "@/shared/model/i18n";
 import { cloneTheme, MAX_HISTORY_COUNT, touchTheme, type Theme } from "@/shared/model/models";
 import {
-  isThemeVisualEqual,
+  isThemeSnapshotEqual,
   pushWithCap,
   resolveThemeMutation,
   resolveThemePreviewMutation,
@@ -69,10 +69,7 @@ export const useThemeHistory = ({
     (nextInput: ThemeMutationInput) => {
       const current = themeRef.current;
       const next = resolveThemeMutation(current, nextInput);
-      if (
-        isThemeVisualEqual(current, next) &&
-        JSON.stringify(current.meta.portableSource) === JSON.stringify(next.meta.portableSource)
-      ) {
+      if (isThemeSnapshotEqual(current, next)) {
         previewOriginRef.current = null;
         setIsPreviewActive(false);
         return;
@@ -96,7 +93,7 @@ export const useThemeHistory = ({
     (buildNextTheme: (current: Theme) => Theme) => {
       const current = themeRef.current;
       const previewNext = resolveThemePreviewMutation(current, buildNextTheme);
-      if (isThemeVisualEqual(current, previewNext)) {
+      if (isThemeSnapshotEqual(current, previewNext)) {
         return;
       }
 
@@ -117,13 +114,15 @@ export const useThemeHistory = ({
     if (!previewOrigin) return;
     previewOriginRef.current = null;
     setIsPreviewActive(false);
-    if (isThemeVisualEqual(previewOrigin, themeRef.current)) return;
+    if (isThemeSnapshotEqual(previewOrigin, themeRef.current)) return;
     appendHistory(previewOrigin);
     setFuture(() => {
       futureRef.current = [];
       return [];
     });
   }, [appendHistory]);
+
+  const getLatestTheme = useCallback(() => themeRef.current, []);
 
   const undo = useCallback(() => {
     const currentHistory = historyRef.current;
@@ -176,6 +175,7 @@ export const useThemeHistory = ({
     history,
     future,
     isPreviewActive,
+    getLatestTheme,
     pushHistory,
     setThemePreview,
     commitThemePreview,

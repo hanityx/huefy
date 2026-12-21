@@ -15,7 +15,7 @@ describe("i18n catalogs", () => {
 
   it("maintains exact key parity, non-empty values, and placeholder parity across all six catalogs", () => {
     const canonicalKeys = (Object.keys(EN_MESSAGES) as MessageKey[]).sort();
-    expect(canonicalKeys).toHaveLength(433);
+    expect(canonicalKeys).toHaveLength(445);
 
     for (const { value } of LOCALE_OPTIONS) {
       const messages = MESSAGE_CATALOGS[value];
@@ -68,6 +68,26 @@ describe("i18n catalogs", () => {
       expect(messages["composer.wheelLocked"], value).toContain("{{role}}");
       expect(messages["publish.errorStorageUnavailable"], value).toContain("localStorage");
       expect(messages["publish.errorStorageUnavailable"], value).toContain("sessionStorage");
+    }
+  });
+
+  it("localizes threshold-aware unfixable and locked contrast feedback across all six catalogs", () => {
+    for (const { value } of LOCALE_OPTIONS) {
+      const messages = MESSAGE_CATALOGS[value];
+      expect(messages["studio.toolsContrastAllPass"], value).toContain("{{target}}");
+      expect(messages["studio.toolsContrastUnreachable"], value).toContain("{{level}}");
+      expect(messages["studio.toolsContrastUnreachable"], value).toContain("{{target}}");
+      expect(messages["studio.toolsContrastUnreachable"], value).toContain("{{max}}");
+      expect(messages["studio.toolsContrastUnreachableBtn"], value).toContain("{{max}}");
+      expect(messages["studio.toolsContrastMaxRolesBtn"], value).toContain("{{max}}");
+      expect(messages["studio.toolsContrastLockedBlocked"], value).toContain("{{target}}");
+      expect(messages["studio.toolsContrastLockedBtn"], value).toContain("{{level}}");
+      expect(messages["studio.toolsContrastUnreachableBtn"], value).not.toBe(
+        messages["studio.toolsAllPassBtn"],
+      );
+      expect(messages["studio.toolsContrastLockedBtn"], value).not.toBe(
+        messages["studio.toolsAllPassBtn"],
+      );
     }
   });
 });

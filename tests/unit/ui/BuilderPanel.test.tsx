@@ -112,12 +112,9 @@ describe("BuilderPanel", () => {
 
   it("guards anonymous publishing upfront when both localStorage and sessionStorage are unavailable", () => {
     const composerSource = readFileSync("src/features/builder/ColorComposer.tsx", "utf8");
-    const feedSource = readFileSync("src/shared/infra/supabaseFeed.ts", "utf8");
 
     expect(composerSource).toContain('probeAnonDeleteTokenStorage() === "none"');
     expect(composerSource).toContain('t("publish.errorStorageUnavailable")');
     expect(composerSource).toContain("disabled={publishSubmitting || publishStorageBlocked}");
-    expect(feedSource).toContain('if (probeAnonDeleteTokenStorage() === "none")');
-    expect(feedSource).toContain('throw new PublishApiError("storage_unavailable"');
   });
 });

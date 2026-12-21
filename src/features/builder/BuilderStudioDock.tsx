@@ -205,7 +205,10 @@ export function BuilderStudioDock({
         >
           <div className={styles["dock-sheet-head"]}>
             <div className={styles["dock-sheet-title-group"]}>
-              <span className={styles["dock-sheet-title"]}>{dockLabels[dockSheet]}</span>
+              <span className={styles["dock-sheet-title"]}>
+                {dockLabels[dockSheet]}
+                {dockSheet === "export" && editedCount > 0 && ` · ${t("studio.edited")}`}
+              </span>
               <span className={styles["dock-sheet-subtitle"]}>
                 {dockSheet === "adjust"
                   ? t("studio.sheetAdjustSubtitle", {

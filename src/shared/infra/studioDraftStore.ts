@@ -1,3 +1,6 @@
+import { inferColorScheme } from "@/shared/infra/colorMode";
+import { getSurfaceDefaults } from "@/shared/model/surfaceDefaults";
+import { findMinimalContrastHex } from "@/shared/domain/wcagAutoFix";
 import { isSameHexColor, normalizeHexStrict } from "@/shared/model/hexUtils";
 import {
   cloneTheme,
@@ -381,6 +384,29 @@ export const createStudioDraftStore = (options: CreateStudioDraftStoreOptions = 
     return { changed: true };
   };
 
+  // A sparse source inherits missing roles from its own appearance, not the last preview.
+  const parseHostSnapshot = (payload: unknown, id?: string) => {
+    const entry = state.installedThemes.themes.find((item) => item.id === id);
+    const hint = (isPlainObject(payload) && payload.uiTheme) || entry?.uiTheme;
+    const colors = isPlainObject(payload) && payload.colors;
+    const background = isPlainObject(colors) && colors["editor.background"];
+    const light =
+      typeof background === "string"
+        ? inferColorScheme(background) === "light"
+        : hint === "vs" || hint === "hc-light" || entry?.preview?.kind === "light";
+    const base = cloneTheme(defaultTheme);
+    base.typography = { ...state.source.theme.typography };
+    base.ui = getSurfaceDefaults(light ? "light" : "dark");
+    if (hint === "hc-black") base.ui.background = "#000000";
+    if (hint === "hc-light") base.ui.foreground = "#292929";
+    for (const key of tokenKeys) {
+      base.tokens[key].color =
+        entry?.preview?.[key] ??
+        findMinimalContrastHex(base.tokens[key].color, base.ui.background, 4.5);
+    }
+    return parseVsCodeThemeValue(payload, base);
+  };
+
   const applyLiveSyncSnapshotIfClean = (message: CurrentThemeSnapshotMessage) => {
     if (message.type !== "current-theme-snapshot") return;
     if (!isUsableThemeSnapshotPayload(message.payload)) return;
@@ -391,7 +417,7 @@ export const createStudioDraftStore = (options: CreateStudioDraftStoreOptions = 
       latestLiveSyncSeq = message.syncSeq;
     }
 
-    const syncedTheme = parseVsCodeThemeValue(message.payload, state.source.theme);
+    const syncedTheme = parseHostSnapshot(message.payload, message.themeId);
     const nextHostActive = {
       id:
         message.themeId ??
@@ -511,9 +537,34 @@ export const createStudioDraftStore = (options: CreateStudioDraftStoreOptions = 
   };
 
   const handleBridgeResult = (message: BridgeResultMessage) => {
+    // Packs shares the VS Code overlay, not Studio's draft or pending request.
+    if (
+      (message.type === "apply-result" || message.type === "revert-result") &&
+      message.requestId.startsWith("explore-apply-")
+    ) {
+      if (message.ok && !state.hostApply.pendingRequestId) {
+        setState({
+          ...state,
+          hostApply: {
+            ...state.hostApply,
+            status: "idle",
+            hasHostAppliedState: message.type === "apply-result",
+            lastAppliedAt: null,
+            lastAppliedSignature: null,
+            lastAckedRequestId: null,
+          },
+        });
+      }
+      return;
+    }
     switch (message.type) {
-      case "apply-result":
       case "revert-result":
+        if (state.hostApply.pendingRequestId !== message.requestId) return;
+        hostApply.handleResult(message);
+        if (message.ok && !state.hostApply.liveEnabled)
+          options.onRevert?.(message.reverted !== false);
+        break;
+      case "apply-result":
         hostApply.handleResult(message);
         break;
       case "studio-draft-result":
@@ -566,6 +617,7 @@ export const createStudioDraftStore = (options: CreateStudioDraftStoreOptions = 
     });
 
     persistChangedDraft();
+    if (state.hostApply.liveEnabled) hostApply.dispatchApply(true);
   };
 
   const setSnapshotImport = (snapshotImport: StudioDraftState["snapshotImport"]) =>
@@ -690,9 +742,9 @@ export const createStudioDraftStore = (options: CreateStudioDraftStoreOptions = 
       return;
     }
 
-    const parsedTheme = parseVsCodeThemeValue(message.payload, state.source.theme);
     const requestedThemeId = state.snapshotImport.pendingThemeId;
     const loadedId = message.themeId ?? requestedThemeId ?? undefined;
+    const parsedTheme = parseHostSnapshot(message.payload, loadedId);
     const matchedInstalled = loadedId
       ? state.installedThemes.themes.find((entry) => entry.id === loadedId)
       : undefined;
@@ -904,7 +956,7 @@ export const createStudioDraftStore = (options: CreateStudioDraftStoreOptions = 
     applyExplicit: (options?: { forceFullPreview?: boolean }) =>
       hostApply.dispatchApply(false, options),
     setLiveEnabled: hostApply.setLiveEnabled,
-    revertHostTheme: hostApply.revertHostTheme,
+    revertHostTheme: () => hostApply.revertHostTheme(),
     retryHostAction: hostApply.retryHostAction,
     pauseForViewSwitch: hostApply.pauseForViewSwitch,
 
@@ -993,6 +1045,7 @@ export const createStudioDraftStore = (options: CreateStudioDraftStoreOptions = 
       });
 
       persistChangedDraft();
+      if (state.hostApply.liveEnabled) hostApply.dispatchApply(true);
       return true;
     },
 

@@ -39,6 +39,77 @@ const previewBackground = (p: Page) =>
     .first()
     .evaluate((el) => getComputedStyle(el).backgroundColor);
 
+test("a comment-only edit survives pin, switch, reload and reimport without recoloring the workbench", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/studio");
+  const downloadTheme = async () => {
+    await page.getByRole("button", { name: "Export", exact: true }).click();
+    const [file] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: /Download VS Code theme\.json/ }).click(),
+    ]);
+    await page.keyboard.press("Escape");
+    return JSON.parse(await readFile((await file.path())!, "utf8"));
+  };
+  const original = await downloadTheme();
+  const comment = page.locator(".view-line").getByText(/sliding-window\s+rate\s+limiter/);
+  const originalHex: string = original.semanticTokenColors.comment.foreground;
+  const channels = [1, 3, 5].map((start) => parseInt(originalHex.slice(start, start + 2), 16));
+  const originalColor = `rgb(${channels.join(", ")})`;
+  await expect(comment).toHaveCSS("color", originalColor);
+  await comment.click();
+  const hex = page.getByRole("textbox", { name: "HEX · Comment", exact: true });
+  const color = "#e68c52";
+  await hex.fill(color);
+  await hex.press("Enter");
+  const expected = structuredClone(original);
+  const rule = expected.tokenColors.find((r: { scope: string[] }) => r.scope.includes("comment"));
+  rule.settings.foreground = color;
+  expected.semanticTokenColors.comment.foreground = color;
+  expect(await downloadTheme()).toEqual(expected);
+
+  await page.getByRole("button", { name: "Pin this theme", exact: true }).first().click();
+  await choose(page).click();
+  await sources(page)
+    .getByRole("button", { name: /Dracula/i })
+    .first()
+    .click();
+  await expect(choose(page)).toContainText(/Dracula/i);
+  await page.keyboard.press("Escape");
+  await page
+    .getByRole("group", { name: "Pins", exact: true })
+    .getByRole("button", { name: original.name, exact: true })
+    .click();
+  const editedCount = page.getByRole("button", { name: "Edited 1", exact: true });
+  await expect(editedCount).toBeVisible();
+  await expect(choose(page)).toContainText(original.name);
+  await page.reload();
+  await expect(editedCount).toBeVisible();
+  await expect(choose(page)).toContainText(original.name);
+  await page.getByRole("button", { name: "Original", exact: true }).click();
+  await expect(comment).toHaveCSS("color", originalColor);
+  await comment.click();
+  await expect(
+    page.getByText("Original " + originalHex.toUpperCase(), { exact: true }),
+  ).toBeVisible();
+  await expect(hex).toHaveValue("#E68C52");
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await expect(page.getByText("Export · Edited", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await editedCount.click();
+  await expect(comment).toHaveCSS("color", "rgb(230, 140, 82)");
+  expect(await downloadTheme()).toEqual(expected);
+
+  await upload(page, original);
+  await openFine(page);
+  const sourceHex = area(page).getByRole("textbox", { name: "Comment source RGB" });
+  await sourceHex.fill(color);
+  await sourceHex.press("Enter");
+  expect(await exportedOriginal(page)).toEqual(expected);
+});
+
 test("the active uploaded original preserves unrelated theme structure and survives compare/reopen safely", async ({
   page,
 }) => {

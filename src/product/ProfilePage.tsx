@@ -12,7 +12,12 @@ import { ProductStatePanel } from "@/product/ProductStatePanel";
 import { loadLocale } from "@/shared/infra/storage";
 import { translate, type Locale, type MessageKey } from "@/shared/model/i18n";
 import { DEFAULT_SITE_URL, getSeoLocaleMeta } from "@/shared/model/seoMeta";
-import { buildFeedHref, navigateProductHref, readProductRoute } from "@/product/productRoute";
+import {
+  buildFeedHref,
+  navigateProductHref,
+  PRODUCT_ROUTE_CHANGE_EVENT,
+  readProductRoute,
+} from "@/product/productRoute";
 import pageStyles from "./ProductPage.module.css";
 
 type ProfileLoadState = "loading" | "ready" | "empty" | "error";
@@ -27,7 +32,17 @@ export function ProfilePage() {
 
 function ProfilePageContent() {
   const queryClient = useQueryClient();
-  const [locale] = useState<Locale>(() => loadLocale());
+  const [locale, setLocale] = useState<Locale>(() => loadLocale());
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const syncLocale = () => setLocale(loadLocale());
+    window.addEventListener("popstate", syncLocale);
+    window.addEventListener(PRODUCT_ROUTE_CHANGE_EVENT, syncLocale);
+    return () => {
+      window.removeEventListener("popstate", syncLocale);
+      window.removeEventListener(PRODUCT_ROUTE_CHANGE_EVENT, syncLocale);
+    };
+  }, []);
   const t = useMemo(
     () => (key: MessageKey, params?: Record<string, string | number>) =>
       translate(locale, key, params),

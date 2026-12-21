@@ -27,15 +27,39 @@ export function restoreComposerRemix(search: string, saved?: SavedRemix | null) 
   const params = new URLSearchParams(search);
   const source = params.get("recipe");
   if (!source) return null;
+  const sourceRecipe = parseEncodedRecipe(source.trim());
+  if (!sourceRecipe) return null;
   const restored =
     saved?.source === source && typeof saved.recipe === "string"
       ? parseEncodedRecipe(saved.recipe)
       : null;
-  const recipe = restored ?? parseEncodedRecipe(source);
-  if (!recipe) return null;
+  const recipe = restored ?? sourceRecipe;
   const palette = recipeToPalette(recipe);
   const roles = restored && typeof saved?.locks === "string" ? saved.locks : params.get("locks");
-  return { source, recipe, palette, locks: remixLocks(recipe, palette, roles) };
+  return {
+    source,
+    sourceRecipe,
+    recipe,
+    palette,
+    locks: remixLocks(recipe, palette, roles),
+    resumed: !!restored,
+  };
+}
+
+// A successful source change ends this URL's Remix session, not unrelated route state.
+export function clearActiveRemixFromLocation() {
+  if (typeof window === "undefined") return;
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has("recipe")) return;
+  url.searchParams.delete("recipe");
+  url.searchParams.delete("locks");
+  try {
+    const state = { ...window.history.state };
+    delete state.huefyRemix;
+    window.history.replaceState(state, "", url);
+  } catch {
+    // Restricted history must not prevent local editing.
+  }
 }
 
 type BuildComposerRecipeInput = {

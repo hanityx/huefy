@@ -1,5 +1,18 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { pointerToWheelPercent, type WheelPoint } from "@/features/builder/colorComposerGeometry";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+} from "react";
+import { convertOklabToRgb } from "culori";
+import { fitSrgbChroma } from "@/shared/domain/colorMath";
+import {
+  pointerToWheelPercent,
+  wheelLightness,
+  type WheelPoint,
+} from "@/features/builder/colorComposerGeometry";
 import {
   DIAL_CENTER,
   MAJOR_TICK_STEP_DEG,
@@ -9,9 +22,46 @@ import {
 import styles from "./HueOrb.module.css";
 
 const KEY_ENGAGE_MS = 450;
+const FIELD_SIZE = 193;
+const RIM_SAMPLES = 720;
+
+function paintHueField(canvas: HTMLCanvasElement, lightness: number) {
+  const context = canvas.getContext("2d");
+  if (!context) return;
+  // Interpolate the rim at half-degree intervals, not a gamut search per pixel.
+  const edgeLightness = wheelLightness(lightness, 1);
+  const rim = Array.from({ length: RIM_SAMPLES + 1 }, (_, i) =>
+    fitSrgbChroma(edgeLightness, (i * 360) / RIM_SAMPLES),
+  );
+  const image = context.createImageData(FIELD_SIZE, FIELD_SIZE);
+  const center = FIELD_SIZE / 2;
+  for (let y = 0; y < FIELD_SIZE; y++) {
+    for (let x = 0; x < FIELD_SIZE; x++) {
+      // Hue zero is up. Clockwise motion turns the +a axis towards +b.
+      const a = (center - y - 0.5) / center;
+      const b = (x + 0.5 - center) / center;
+      const turns = Math.atan2(b, a) / (2 * Math.PI);
+      const angle = (turns < 0 ? turns + 1 : turns) * RIM_SAMPLES;
+      const i = Math.floor(angle);
+      const limit = rim[i] + (rim[i + 1] - rim[i]) * (angle - i);
+      const l =
+        edgeLightness === lightness
+          ? lightness
+          : wheelLightness(lightness, Math.min(1, Math.sqrt(a * a + b * b)));
+      const rgb = convertOklabToRgb({ l, a: a * limit, b: b * limit });
+      const offset = (y * FIELD_SIZE + x) * 4;
+      image.data[offset] = rgb.r * 255;
+      image.data[offset + 1] = rgb.g * 255;
+      image.data[offset + 2] = rgb.b * 255;
+      image.data[offset + 3] = 255;
+    }
+  }
+  context.putImageData(image, 0, 0);
+}
 
 export type HueOrbProps = {
   hueAngle: number;
+  lightness: number;
   chroma: number;
   isDragging: boolean;
   ariaLabel: string;
@@ -30,8 +80,16 @@ export type HueOrbProps = {
 const joinClasses = (...parts: Array<string | false | undefined>) =>
   parts.filter(Boolean).join(" ");
 
+function positionHoverSample(event: PointerEvent<HTMLDivElement>) {
+  if (event.pointerType === "touch") return;
+  // The canvas and glass ignore pointer events, so offsets are local to the dial.
+  const { offsetX, offsetY } = event.nativeEvent;
+  event.currentTarget.style.setProperty("--orb-pointer", `${offsetX}px ${offsetY}px`);
+}
+
 export function HueOrb({
   hueAngle,
+  lightness,
   chroma,
   isDragging,
   ariaLabel,
@@ -46,6 +104,11 @@ export function HueOrb({
   onStepRadius,
   onCommit,
 }: HueOrbProps) {
+  const field = useRef<HTMLCanvasElement>(null);
+  useLayoutEffect(() => {
+    if (field.current) paintHueField(field.current, lightness);
+  }, [lightness]);
+
   const activePointerIdRef = useRef<number | null>(null);
   const fieldRectRef = useRef<DOMRect | null>(null);
   const pendingPointRef = useRef<WheelPoint | null>(null);
@@ -119,12 +182,17 @@ export function HueOrb({
   };
 
   const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    if (activePointerIdRef.current === null) {
+      positionHoverSample(event);
+      return;
+    }
     if (activePointerIdRef.current !== event.pointerId) return;
     scheduleMove(readPoint(event));
   };
 
   const handlePointerUp = (event: PointerEvent<HTMLDivElement>) => {
     if (activePointerIdRef.current !== event.pointerId) return;
+    positionHoverSample(event);
     cancelScheduledMove();
     const point = readPoint(event);
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
@@ -267,13 +335,17 @@ export function HueOrb({
         data-active-tick={String(detent.activeTick)}
         data-active-tick-kind={detent.isMajorDetent ? "major" : "minor"}
         data-dragging={isDragging ? "true" : "false"}
+        onPointerOver={positionHoverSample}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerCancel}
         onLostPointerCapture={handleLostPointerCapture}
         onKeyDown={handleKeyDown}
-      />
+      >
+        <canvas ref={field} width={FIELD_SIZE} height={FIELD_SIZE} aria-hidden="true" />
+        <span className={styles["orb-glass"]} aria-hidden="true" />
+      </div>
     </div>
   );
 }

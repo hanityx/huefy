@@ -11,9 +11,13 @@ import {
   defaultTheme,
   tokenKeys,
   type PortableSourceEdits,
-  type PortableSourceRole,
   type Theme,
 } from "@/shared/model/models";
+import {
+  isThemeSnapshotEqual,
+  samePaletteBase,
+  PORTABLE_SOURCE_ROLES,
+} from "@/app/history/history";
 import { shouldPersistPins, shouldPersistThemeWhenIdle } from "@/app/persistence/persistence";
 
 type UseThemePersistenceParams = {
@@ -27,7 +31,6 @@ const THEME_PERSIST_DEBOUNCE_MS = 180;
 export const THEME_REVISION_STORAGE_KEY = "huefy:theme-revision:v1";
 
 const UI_KEYS = ["background", "foreground", "selection", "activeLine"] as const;
-const PORTABLE_ROLES: readonly PortableSourceRole[] = ["background", "selection", "comment"];
 
 const readThemeRevision = (): number => {
   if (typeof window === "undefined") return 0;
@@ -58,55 +61,19 @@ const hasStoredThemeValue = (): boolean => {
   }
 };
 
-const isPortableSourceEqual = (
-  left: Theme["meta"]["portableSource"],
-  right: Theme["meta"]["portableSource"],
-): boolean => {
-  if (!left && !right) return true;
-  if (!left || !right) return false;
-  if (left.id !== right.id) return false;
-  return PORTABLE_ROLES.every((role) => left.edits[role] === right.edits[role]);
-};
-
-const isThemeStateEqual = (left: Theme, right: Theme): boolean => {
-  if (left.name !== right.name) return false;
-  for (const key of UI_KEYS) {
-    if (left.ui[key] !== right.ui[key]) return false;
-  }
-  if (
-    left.typography.editorFontFamily !== right.typography.editorFontFamily ||
-    left.typography.editorFontSize !== right.typography.editorFontSize ||
-    left.typography.editorLineHeight !== right.typography.editorLineHeight ||
-    left.typography.editorLigatures !== right.typography.editorLigatures ||
-    left.typography.terminalFontFamily !== right.typography.terminalFontFamily ||
-    left.typography.terminalFontSize !== right.typography.terminalFontSize ||
-    left.typography.terminalLineHeight !== right.typography.terminalLineHeight
-  ) {
-    return false;
-  }
-  for (const key of tokenKeys) {
-    if (
-      left.tokens[key].color !== right.tokens[key].color ||
-      Boolean(left.tokens[key].locked) !== Boolean(right.tokens[key].locked)
-    ) {
-      return false;
-    }
-  }
-  return isPortableSourceEqual(left.meta.portableSource, right.meta.portableSource);
-};
-
-/**
- * Field-level 3-way merge for concurrent browser tabs editing the same draft.
- * Only fields mutated in `local` relative to `base` overwrite `stored`, so
- * disjoint edits across tabs (e.g. Tab A edits background, Tab B edits keyword)
- * are both preserved.
- */
+// Merge disjoint edits from concurrent tabs; a new source replaces the whole palette.
 export const mergeThemeForPersistence = (base: Theme, local: Theme, stored: Theme): Theme => {
-  if (isThemeStateEqual(base, stored)) {
+  // Switching sources (including restoring a pin) replaces a palette as a whole.
+  if (
+    isThemeSnapshotEqual(base, stored) ||
+    !samePaletteBase(base.meta.paletteBase, local.meta.paletteBase)
+  ) {
     return cloneTheme(local);
   }
 
   const merged = cloneTheme(stored);
+  // Older drafts acquire their comparison palette on load, before it exists on disk.
+  if (local.meta.paletteBase) merged.meta.paletteBase ??= local.meta.paletteBase;
 
   if (local.name !== base.name) {
     merged.name = local.name;
@@ -161,7 +128,7 @@ export const mergeThemeForPersistence = (base: Theme, local: Theme, stored: Them
     }
   } else if (localSource && storedSource && localSource.id === storedSource.id) {
     const mergedEdits: PortableSourceEdits = { ...storedSource.edits };
-    for (const role of PORTABLE_ROLES) {
+    for (const role of PORTABLE_SOURCE_ROLES) {
       if (localSource.edits[role] !== baseSource?.edits[role]) {
         if (localSource.edits[role] !== undefined) {
           mergedEdits[role] = localSource.edits[role];
@@ -216,7 +183,7 @@ export const useThemePersistence = ({
   const persistMergedTheme = useCallback(
     (nextTheme: Theme, options?: { forceWrite?: boolean }): boolean => {
       const storedExists = hasStoredThemeValue();
-      const localChanged = !isThemeStateEqual(lastSavedThemeRef.current, nextTheme);
+      const localChanged = !isThemeSnapshotEqual(lastSavedThemeRef.current, nextTheme);
 
       if (storedExists && !localChanged && !options?.forceWrite) {
         hasPersistedThemeRef.current = true;
@@ -253,7 +220,7 @@ export const useThemePersistence = ({
           lastSavedThemeRef.current,
           theme,
         ) &&
-        isThemeStateEqual(lastSavedThemeRef.current, theme)
+        isThemeSnapshotEqual(lastSavedThemeRef.current, theme)
       ) {
         return;
       }
@@ -354,7 +321,7 @@ export const useThemePersistence = ({
           latestThemeRef.current,
         ) ||
         (!latestPauseThemePersistenceRef.current &&
-          !isThemeStateEqual(lastSavedThemeRef.current, latestThemeRef.current))
+          !isThemeSnapshotEqual(lastSavedThemeRef.current, latestThemeRef.current))
       ) {
         persistMergedTheme(latestThemeRef.current);
       }
