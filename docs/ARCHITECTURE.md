@@ -5,7 +5,7 @@ A [`ThemeRecipe`](../src/shared/domain/themeRecipe.ts) stores a hue, mood, seed,
 ## From a drag to a file
 
 1. [Studio](../src/features/builder/ColorComposer.tsx) edits a palette of 14 colors. The site’s menus and buttons use separate `--cb-*` tokens so changing the palette keeps the controls readable.
-2. [Monaco preview](../src/features/editor/monacoLivePreview.ts) updates CSS variables while you drag. It commits the editor theme on release.
+2. [Monaco preview](../src/features/editor/monacoLivePreview.ts) paints the code, gutter, and minimap together as the palette changes. Releasing the pointer commits one edit without repainting an unchanged palette.
 3. The web app and [CLI](../cli/huefy.ts) share the [VS Code exporter](../src/shared/infra/vscodePayload.ts) and [target registry](../src/shared/targets/index.ts).
 
 The CLI builds `vscode` separately. The registry handles `jetbrains`, `iterm2`, `windowsterminal` (alias `windows`), `alacritty`, `kitty`, `ghostty`, and `cmux`.

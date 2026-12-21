@@ -34,7 +34,7 @@ describe("EditorPreview", () => {
     expect(source).not.toContain("themeRefreshFrameRef");
   });
 
-  it("routes live drag updates through the zero-flicker CSS-var controller and hooks font remeasure", () => {
+  it("routes live drag updates through the native theme controller and hooks font remeasure", () => {
     const source = readFileSync("src/features/editor/EditorPreview.tsx", "utf8");
 
     expect(source).toContain("createMonacoLivePreviewController");

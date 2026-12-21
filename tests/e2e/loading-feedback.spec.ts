@@ -110,15 +110,15 @@ for (const rejectChunk of [false, true]) {
       await expect(frame.locator(".monaco-editor")).toBeVisible();
       await expect(frame.getByRole("status")).toHaveCount(0);
       await expect(frame.locator("pre")).toHaveCount(0);
-      const tokenClasses = await frame.evaluate(() => {
-        const classes = new Set<string>();
-        for (const span of document.querySelectorAll(".view-lines span[class*='mtk']")) {
-          const match = /\bmtk\d+\b/.exec(span.className);
-          if (match) classes.add(match[0]);
-        }
-        return classes.size;
-      });
-      expect(tokenClasses).toBeGreaterThanOrEqual(2);
+      // Monaco can paint plain text before its tokenizer finishes.
+      await expect
+        .poll(() =>
+          frame.locator(".view-lines span[class*='mtk']").evaluateAll((spans) => {
+            const tokens = spans.map((span) => /\bmtk\d+\b/.exec(span.className)?.[0]);
+            return new Set(tokens.filter(Boolean)).size;
+          }),
+        )
+        .toBeGreaterThanOrEqual(2);
     }
     expect(pageErrors).toEqual([]);
   });

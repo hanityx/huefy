@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { PreviewTokenSelection } from "./previewTokenSelection";
 import styles from "./EditorPreview.module.css";
 import type * as Monaco from "monaco-editor";
 import type { Theme } from "@/shared/model/models";
@@ -11,6 +12,7 @@ import {
   attachMonacoFontRemeasure,
   createMonacoLivePreviewController,
   getOrCreateMonacoTelemetry,
+  resolveMonacoTokenTypeToRole,
   type MonacoLivePreviewController,
 } from "@/features/editor/monacoLivePreview";
 import { ensureEditorFontLoaded } from "@/shared/infra/editorFontLoader";
@@ -78,7 +80,6 @@ function EditorPreview({
   const modelRef = useRef<Monaco.editor.ITextModel | null>(null);
   const monacoModuleRef = useRef<MonacoThemeModule | null>(null);
   const livePreviewRef = useRef<MonacoLivePreviewController | null>(null);
-  const roleDecorationsRef = useRef<Monaco.editor.IEditorDecorationsCollection | null>(null);
   const valueRef = useRef(value);
   const themeRef = useRef(theme);
   const languageRef = useRef(language);
@@ -88,6 +89,11 @@ function EditorPreview({
   const optionSignatureRef = useRef(optionSignature(theme, readOnly, ariaLabel));
   const lastRemeasuredFontRef = useRef(theme.typography.editorFontFamily);
   const onChangeRef = useRef(onChange);
+  const selectToken = useContext(PreviewTokenSelection);
+  const pickToken = useEffectEvent((type: string) => {
+    const key = resolveMonacoTokenTypeToRole(type);
+    if (key) selectToken?.(key);
+  });
   const readOnlyRef = useRef(readOnly);
   const themeRefreshSchedulerRef = useRef<ReturnType<
     typeof createMonacoThemeRefreshScheduler
@@ -133,8 +139,6 @@ function EditorPreview({
       disposeFontRemeasure = null;
       disposeContentSubscription?.();
       disposeContentSubscription = null;
-      roleDecorationsRef.current?.clear();
-      roleDecorationsRef.current = null;
       livePreviewRef.current?.dispose();
       livePreviewRef.current = null;
       editorRef.current?.dispose();
@@ -150,38 +154,7 @@ function EditorPreview({
 
         monacoTools.configureMonacoWorkers();
         const initialTheme = themeRef.current;
-        const controller = createMonacoLivePreviewController({
-          host: hostRef.current,
-          getEditorDom: () => editorRef.current?.getDomNode() ?? null,
-          defineTheme: (nextTheme) => monacoTools.defineHuefyMonacoTheme(nextTheme),
-          setTheme: () => monacoTools.monaco.editor.setTheme(monacoTools.HUEFY_MONACO_THEME_ID),
-          getTokenizedLines: () => {
-            const activeModel = modelRef.current;
-            if (!activeModel) return null;
-            const text = activeModel.getValue();
-            return {
-              text,
-              lines: monacoTools.monaco.editor.tokenize(text, activeModel.getLanguageId()),
-            };
-          },
-          syncRoleDecorations: (ranges) => {
-            roleDecorationsRef.current?.set(
-              ranges.map((item) => ({
-                range: new monacoTools.monaco.Range(
-                  item.lineNumber,
-                  item.startColumn,
-                  item.lineNumber,
-                  item.endColumn,
-                ),
-                options: { inlineClassName: item.inlineClassName },
-              })),
-            );
-          },
-          telemetry: getOrCreateMonacoTelemetry(),
-        });
-
-        livePreviewRef.current = controller;
-        controller.defineInitialTheme(initialTheme);
+        monacoTools.defineHuefyMonacoTheme(initialTheme);
         optionSignatureRef.current = optionSignature(
           initialTheme,
           readOnlyRef.current,
@@ -202,19 +175,43 @@ function EditorPreview({
           model,
         });
         editorRef.current = editor;
-        roleDecorationsRef.current = editor.createDecorationsCollection([]);
+        const controller = createMonacoLivePreviewController({
+          initialTheme,
+          telemetry: getOrCreateMonacoTelemetry(),
+          paintTheme: (nextTheme) => {
+            // Redefining the active theme refreshes every Monaco surface, including
+            // its canvas minimap. Resolve visible tokens before the browser paints.
+            monacoTools.defineHuefyMonacoTheme(nextTheme);
+            const lastLine = editor.getVisibleRanges().at(-1)?.endLineNumber;
+            if (lastLine) monacoTools.monaco.editor.colorizeModelLine(model, lastLine);
+            editor.render();
+          },
+        });
+        livePreviewRef.current = controller;
         const subscription = editor.onDidChangeModelContent(() => {
-          if (!isLivePreviewRef.current) {
-            livePreviewRef.current?.refreshCleanMtkMap(themeRef.current);
-          }
           if (readOnlyRef.current || !onChangeRef.current) return;
           onChangeRef.current(editor.getValue());
         });
 
-        disposeContentSubscription = () => subscription.dispose();
+        const clicks = editor.onMouseUp(({ event, target }) => {
+          if (!event.leftButton && event.browserEvent.button !== 0) return;
+          if (
+            target.type !== monacoTools.monaco.editor.MouseTargetType.CONTENT_TEXT ||
+            !target.position ||
+            !editor.getSelection()?.isEmpty()
+          )
+            return;
+          const { lineNumber, column } = target.position;
+          // Tokenize in context so a click inside a multiline comment resolves correctly.
+          const lines = monacoTools.monaco.editor.tokenize(model.getValue(), model.getLanguageId());
+          const token = lines[lineNumber - 1]?.reverse().find((item) => item.offset < column);
+          if (token) pickToken(token.type);
+        });
+        disposeContentSubscription = () => {
+          clicks.dispose();
+          subscription.dispose();
+        };
         monacoModuleRef.current = monacoTools;
-
-        controller.finalizeInitialTheme(initialTheme);
 
         if (isLivePreviewRef.current) {
           wasLivePreviewRef.current = true;
@@ -253,9 +250,6 @@ function EditorPreview({
           if (disposed || revealed) return;
           revealed = true;
           clearInitialReveal();
-          if (!isLivePreviewRef.current) {
-            livePreviewRef.current?.refreshCleanMtkMap(themeRef.current);
-          }
           setStatus("ready");
         };
 
@@ -326,9 +320,6 @@ function EditorPreview({
     const model = modelRef.current;
     if (!model || model.getValue() === value) return;
     model.setValue(value);
-    if (!isLivePreviewRef.current) {
-      livePreviewRef.current?.refreshCleanMtkMap(themeRef.current);
-    }
   }, [value]);
 
   useEffect(() => {
@@ -337,9 +328,6 @@ function EditorPreview({
     const monacoTools = monacoModuleRef.current;
     if (!model || !monacoTools) return;
     monacoTools.monaco.editor.setModelLanguage(model, monacoTools.toMonacoLanguage(language));
-    if (!isLivePreviewRef.current) {
-      livePreviewRef.current?.refreshCleanMtkMap(themeRef.current);
-    }
   }, [language]);
 
   useEffect(() => {
@@ -355,7 +343,8 @@ function EditorPreview({
     );
   }, [ariaLabel]);
 
-  useEffect(() => {
+  // Paint the live editor in the same frame as the composer's swatches.
+  useLayoutEffect(() => {
     themeRef.current = theme;
     isLivePreviewRef.current = isLivePreview;
 
@@ -380,7 +369,7 @@ function EditorPreview({
       );
     };
 
-    // Active drag (Hue Orb / slider): update CSS custom properties only, avoiding defineTheme/setTheme calls.
+    // The wheel already coalesces pointer moves. Do not wait another frame.
     if (isLivePreview) {
       themeRefreshSchedulerRef.current?.cancel();
       controller.updateLiveTheme(theme);
@@ -388,7 +377,7 @@ function EditorPreview({
       return;
     }
 
-    // Drag just committed (true -> false): single clean Monaco commit + drop live override.
+    // Commit once without repainting a palette already shown during the drag.
     if (wasLivePreviewRef.current) {
       wasLivePreviewRef.current = false;
       themeRefreshSchedulerRef.current?.cancel();

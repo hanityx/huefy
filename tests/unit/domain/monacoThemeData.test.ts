@@ -51,6 +51,8 @@ describe("Monaco theme data", () => {
       "editorBracketHighlight.foreground4",
       "editorBracketHighlight.foreground5",
       "editorBracketHighlight.foreground6",
+      "editor.selectionBackground",
+      "editor.inactiveSelectionBackground",
       "editor.findMatchBackground",
       "editor.findMatchHighlightBackground",
       "editor.selectionHighlightBackground",

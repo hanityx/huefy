@@ -139,6 +139,7 @@ export const buildHuefyMonacoThemeData = (theme: Theme): HuefyMonacoThemeData =>
       "editor.foreground": colors["editor.foreground"],
       "editor.lineHighlightBackground": colors["editor.lineHighlightBackground"],
       "editor.selectionBackground": colors["editor.selectionBackground"],
+      "editor.inactiveSelectionBackground": colors["editor.inactiveSelectionBackground"],
       "editorCursor.foreground": colors["editorCursor.foreground"],
       "editorLineNumber.foreground": colors["editorLineNumber.foreground"],
       "editorLineNumber.activeForeground": colors["editorLineNumber.activeForeground"],
