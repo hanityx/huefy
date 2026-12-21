@@ -112,7 +112,7 @@ export const KO_MESSAGES: Record<MessageKey, string> = {
   "composer.wheelLocked": "{{role}}이(가) 잠겨 있어요. 휠로 조정하려면 잠금을 풀어 주세요.",
   "composer.optionApplied": "옵션 적용됨",
   "composer.candidatesRefreshed": "후보 새로고침됨",
-  "composer.resetToast": "{{label}}(으)로 초기화",
+  "composer.resetToast": "{{label}}로 초기화",
   "composer.discardChanges": "변경 버리기 - 기준으로 되돌리기",
   "composer.discardTitle": "변경 버리기",
   "composer.collapse": "컴포저 접기",
