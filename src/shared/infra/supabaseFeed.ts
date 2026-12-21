@@ -63,8 +63,10 @@ export type PublishErrorCode =
   | "handle_not_allowed"
   | "handle_reserved"
   | "rate_limited"
+  | "publication_removed"
   | "publish_disabled"
   | "storage_unavailable"
+  | "unconfirmed"
   | "failed";
 
 export class PublishApiError extends Error {
@@ -347,35 +349,69 @@ export async function publishTheme(input: {
   return rows[0];
 }
 
+// Keep one intent per payload until the reply and deletion right arrive.
+// Lock only the read/create step, never the network round trip.
+async function pendingPublication(body: string, form?: Map<string, string>) {
+  const area = probeAnonDeleteTokenStorage();
+  if (area === "none") throw new PublishApiError("storage_unavailable");
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body));
+  const key = "huefy:publish:v1:" + btoa(String.fromCharCode(...new Uint8Array(digest)));
+  const begin = () => {
+    const storage = area === "local" ? window.localStorage : window.sessionStorage;
+    // A different tab may already have recovered or deleted this publication.
+    // Keep the open form's ID without overwriting a newer form's pending request.
+    const retry = form?.get(key);
+    const requestId = retry ?? storage.getItem(key) ?? crypto.randomUUID();
+    if (!retry) {
+      storage.setItem(key, requestId);
+      form?.set(key, requestId);
+    }
+    return {
+      requestId,
+      finish(rejected = false) {
+        if (rejected) form?.delete(key);
+        try {
+          if (storage.getItem(key) === requestId) storage.removeItem(key);
+        } catch {
+          // A confirmed publish must not look failed if storage becomes unavailable.
+        }
+      },
+    };
+  };
+  try {
+    return await (globalThis.navigator?.locks?.request(key, begin) ?? begin());
+  } catch {
+    throw new PublishApiError("storage_unavailable");
+  }
+}
+
 /** Publish a recipe anonymously via /api/publish (v1 zero-account flow). */
 export async function publishThemeAnon(input: {
   name: string;
   handle?: string;
   recipe: ThemeRecipe;
   parentId?: string | null;
+  intent?: Map<string, string>;
 }): Promise<PublishAnonResult> {
   if (!supabaseConfigured) {
     throw new PublishApiError("failed", "Supabase is not configured");
   }
-  // The delete token exists only in this response. Without any browser storage
-  // it would be gone after a reload, so do not create a theme nobody can delete.
-  if (probeAnonDeleteTokenStorage() === "none") {
-    throw new PublishApiError("storage_unavailable", "Browser storage is unavailable");
-  }
+  const data = {
+    name: input.name,
+    handle: input.handle?.trim() || undefined,
+    recipe: clampRecipe({ ...input.recipe, name: input.name }),
+    parentId: input.parentId ?? null,
+  };
+  const intent = await pendingPublication(JSON.stringify(data), input.intent);
   let res: Response;
   try {
     res = await fetch("/api/publish", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        name: input.name,
-        handle: input.handle?.trim() || undefined,
-        recipe: clampRecipe({ ...input.recipe, name: input.name }),
-        parentId: input.parentId ?? null,
-      }),
+      body: JSON.stringify({ ...data, requestId: intent.requestId }),
     });
   } catch {
-    throw new PublishApiError("failed", "Network error during publish");
+    throw new PublishApiError("unconfirmed", "Network error during publish");
   }
 
   let payload: Record<string, unknown> | null = null;
@@ -390,6 +426,12 @@ export async function publishThemeAnon(input: {
 
   if (!res.ok) {
     const errCode = typeof payload?.error === "string" ? payload.error : "";
+    // A validation rejection ends the attempt. A transient failure must keep the
+    // shared recovery ID; a deleted publication still belongs to the old form.
+    if (res.status === 410) intent.finish();
+    else if (res.status === 409 || res.status === 422 || errCode === "invalid_payload")
+      intent.finish(true);
+    if (errCode === "publication_removed") throw new PublishApiError("publication_removed");
     if (errCode === "title_not_allowed") throw new PublishApiError("title_not_allowed");
     if (errCode === "invalid_title") throw new PublishApiError("invalid_title");
     if (errCode === "invalid_handle") throw new PublishApiError("invalid_handle");
@@ -401,17 +443,21 @@ export async function publishThemeAnon(input: {
       throw new PublishApiError("rate_limited");
     }
     if (errCode === "publish_disabled") throw new PublishApiError("publish_disabled");
-    throw new PublishApiError("failed", `Publish failed: ${res.status}`);
+    throw new PublishApiError(
+      res.status >= 500 ? "unconfirmed" : "failed",
+      `Publish failed: ${res.status}`,
+    );
   }
 
   const rawTheme = payload?.theme as ThemeRow | undefined;
   const deleteToken = typeof payload?.deleteToken === "string" ? payload.deleteToken : "";
-  if (!rawTheme || typeof rawTheme.id !== "string" || !deleteToken) {
-    throw new PublishApiError("failed", "Invalid publish response");
+  if (!rawTheme || typeof rawTheme.id !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(deleteToken)) {
+    throw new PublishApiError("unconfirmed", "Invalid publish response");
   }
 
   const theme = normalizeThemeRow(rawTheme);
   const deleteTokenStorage = saveAnonDeleteToken(theme.id, deleteToken);
+  intent.finish();
   return { theme, deleteToken, deleteTokenStorage };
 }
 
@@ -425,28 +471,13 @@ export async function deleteThemeAnon(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ themeId, deleteToken }),
   });
-  if (res.ok) {
-    removeAnonDeleteToken(themeId);
-    return "deleted";
-  }
-  if (res.status === 404) {
-    // Only our API's JSON `{ error: "not_found" }` proves the theme is gone.
-    // An HTML/proxy/misrouted 404 must keep the token so delete can be retried.
-    let payload: unknown = null;
-    try {
-      payload = await res.json();
-    } catch {
-      payload = null;
-    }
-    if (
-      payload &&
-      typeof payload === "object" &&
-      (payload as { error?: unknown }).error === "not_found"
-    ) {
+  // An HTML/proxy reply is not confirmation, even with a 200 status.
+  if (res.ok || res.status === 404) {
+    const payload = await res.json().catch(() => null);
+    if (res.ok ? payload?.deleted === true : payload?.error === "not_found") {
       removeAnonDeleteToken(themeId);
-      return "not_found";
+      return res.ok ? "deleted" : "not_found";
     }
-    throw new Error("Theme delete failed: 404");
   }
   if (res.status === 429) {
     throw new PublishApiError("rate_limited", "Delete rate limit exceeded");

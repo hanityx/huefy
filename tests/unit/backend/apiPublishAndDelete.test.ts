@@ -495,6 +495,36 @@ describe("api/publish handler", () => {
     });
   });
 
+  it("reuses a lost publish receipt, but not for new intent or changed content", async () => {
+    const forwarded: string[] = [];
+    const handler = createPublishHandler({
+      env: baseEnv,
+      fetchImpl: async (url, init) => {
+        expect(String(url)).toMatch(/\/publish_theme_anon_once$/);
+        forwarded.push(JSON.parse(String(init?.body)).p_delete_token_hash);
+        return Response.json([{ id: VALID_THEME_ID }]);
+      },
+    });
+    const publish = async (requestId: string, name = "Pine") => {
+      const out = makeResponse();
+      await handler(
+        {
+          method: "POST",
+          headers: jsonHeaders(),
+          body: { name, recipe: validRecipe, requestId },
+        },
+        out.res,
+      );
+      expect(out.res.statusCode).toBe(201);
+      return out.json().deleteToken;
+    };
+    const first = await publish(VALID_THEME_ID);
+    expect(await publish(VALID_THEME_ID)).toBe(first);
+    expect(await publish(VALID_THEME_ID, "Oak")).not.toBe(first);
+    expect(await publish(VALID_PARENT_ID)).not.toBe(first);
+    expect(new Set(forwarded).size).toBe(3);
+  });
+
   it("forwards normalized custom author handle as p_handle to publish_theme_anon", async () => {
     const forwarded: Array<Record<string, unknown>> = [];
     const createdRow = {

@@ -1,3 +1,4 @@
+import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   deleteThemeAnon,
@@ -35,7 +36,7 @@ const makeLocalStorage = () => {
 
 const localStorage = makeLocalStorage();
 
-const stubFetch = (response: unknown = [], ok = true) => {
+const stubFetch = (response: unknown = [], ok = true, status = ok ? 200 : 404) => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
@@ -45,7 +46,7 @@ const stubFetch = (response: unknown = [], ok = true) => {
         body: init?.body ? JSON.parse(init.body as string) : undefined,
         headers: (init?.headers as Record<string, string>) ?? {},
       });
-      return { ok, status: ok ? 200 : 404, json: async () => response } as Response;
+      return { ok, status, json: async () => response } as Response;
     }),
   );
 };
@@ -57,7 +58,6 @@ describe("supabase feed counters", () => {
     localStorage.setItem("huefy.sb.access_token", "test-jwt");
     vi.stubEnv("VITE_ENABLE_GITHUB_AUTH", "1");
     vi.stubGlobal("window", { localStorage });
-    vi.stubGlobal("crypto", { randomUUID: () => "session-1" });
   });
   afterEach(() => {
     vi.unstubAllEnvs();
@@ -159,6 +159,7 @@ describe("supabase feed counters", () => {
 
   it("incrementInstall calls the install RPC with the theme id", async () => {
     stubFetch();
+    vi.stubGlobal("crypto", { randomUUID: () => "session-1" });
     await incrementInstall("theme-2");
     expect(calls[0].url).toContain("/rest/v1/rpc/increment_install");
     expect(calls[0].method).toBe("POST");
@@ -195,6 +196,10 @@ describe("supabase feed counters", () => {
         vi.fn(async () => ({ ok: false, status, json }) as Response),
       );
 
+    stubFetch({ deleted: false });
+    await expect(deleteThemeAnon(themeId, token)).rejects.toThrow();
+    expect(getAnonDeleteToken(themeId)).toBe(token);
+
     // HTML / proxy / misrouted 404: body is not JSON.
     stubStatus(404, async () => {
       throw new SyntaxError("Unexpected token '<'");
@@ -225,6 +230,118 @@ describe("supabase feed counters", () => {
     stubStatus(404, async () => ({ error: "not_found" }));
     await expect(deleteThemeAnon(themeId, token)).resolves.toBe("not_found");
     expect(getAnonDeleteToken(themeId)).toBeNull();
+  });
+
+  it("does not send a publish if neither storage area can retain delete access", async () => {
+    vi.stubGlobal("window", {});
+    stubFetch();
+    await expect(
+      publishThemeAnon({
+        name: "Pine",
+        recipe: { schema: 1, hue: 162, mood: "safe", seed: 42 },
+      }),
+    ).rejects.toMatchObject({ code: "storage_unavailable" });
+    expect(calls).toHaveLength(0);
+  });
+
+  it("keeps a pending publish across ambiguous replies, then starts a fresh intent", async () => {
+    const input = {
+      name: "Pine",
+      recipe: { schema: 1, hue: 162, mood: "safe", seed: 42 },
+    } as const;
+    stubFetch({}, true);
+    await expect(publishThemeAnon(input)).rejects.toThrow("Invalid publish response");
+    stubFetch({
+      theme: { id: "4f7f15d4-52d8-4e62-8f38-fb6f16d38a21", recipe: input.recipe },
+      deleteToken: "A".repeat(43),
+    });
+    await publishThemeAnon(input);
+    await publishThemeAnon(input);
+    const requests = calls.map((call) => (call.body as { requestId: string }).requestId);
+    expect(requests[0]).toBeTruthy();
+    expect(requests[1]).toBe(requests[0]);
+    expect(requests[2]).not.toBe(requests[0]);
+  });
+
+  it("binds retries to the open form across other tabs' recovery, deletion and new publishes", async () => {
+    const actions = fc.constantFrom(
+      "lost",
+      "recover",
+      "delete",
+      "new",
+      "retry",
+      "edit",
+      "transient",
+    );
+    await fc.assert(
+      fc.asyncProperty(fc.array(actions, { minLength: 1, maxLength: 20 }), async (steps) => {
+        localStorage.clear();
+        calls.length = 0;
+        const original = new Map<string, string>();
+        const input = {
+          name: "Pine",
+          recipe: { schema: 1, hue: 162, mood: "safe", seed: 42 },
+        } as const;
+        const ok = {
+          theme: { id: "4f7f15d4-52d8-4e62-8f38-fb6f16d38a21", recipe: input.recipe },
+          deleteToken: "A".repeat(43),
+        };
+        const lastId = () => (calls.at(-1)!.body as { requestId: string }).requestId;
+        const lost = async (intent?: Map<string, string>, name: string = input.name) => {
+          stubFetch({}, true);
+          await expect(publishThemeAnon({ ...input, name, intent })).rejects.toMatchObject({
+            code: "unconfirmed",
+          });
+          return lastId();
+        };
+        const first = await lost(original);
+        let pending: string | undefined = first;
+        let removed = false;
+        for (const action of steps) {
+          if (action === "transient") {
+            stubFetch({ error: "missing_client_ip" }, false, 400);
+            await expect(publishThemeAnon({ ...input, intent: original })).rejects.toThrow();
+            expect(lastId()).toBe(first);
+          } else if (action === "edit") {
+            expect(await lost(original, "Cedar")).not.toBe(first);
+          } else if (action === "new") {
+            const next = await lost();
+            if (pending) expect(next).toBe(pending);
+            else expect(next).not.toBe(first);
+            pending = next;
+          } else if (action === "recover" && pending) {
+            stubFetch(ok);
+            await publishThemeAnon(input);
+            expect(lastId()).toBe(pending);
+            pending = undefined;
+          } else if (action === "delete" && pending !== first) {
+            removed = true;
+          } else if (action === "retry") {
+            stubFetch(
+              removed ? { error: "publication_removed" } : ok,
+              !removed,
+              removed ? 410 : 201,
+            );
+            const request = publishThemeAnon({ ...input, intent: original });
+            if (removed)
+              await expect(request).rejects.toMatchObject({ code: "publication_removed" });
+            else await request;
+            expect(lastId()).toBe(first);
+            if (pending === first) pending = undefined;
+          } else if (action === "lost") {
+            expect(await lost(original)).toBe(first);
+          }
+        }
+        if (pending) expect(await lost()).toBe(pending);
+      }),
+      {
+        examples: [
+          [["recover", "delete", "new", "retry", "lost"]],
+          [["recover", "edit", "retry", "new"]],
+          [["transient", "lost", "new", "recover"]],
+        ],
+      },
+    );
   });
 
   it("publishThemeAnon stores the returned deleteToken and deleteThemeAnon removes it on success", async () => {

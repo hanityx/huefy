@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import {
   computeScopedIpHash,
   computeSubnetHash,
@@ -99,7 +99,7 @@ const sanitizeRecipePayload = (
       return null;
     }
     const cleaned: Record<string, string> = {};
-    for (const [role, color] of entries) {
+    for (const [role, color] of entries.sort(([a], [b]) => a.localeCompare(b))) {
       if (!ALLOWED_RECIPE_ROLES.has(role)) {
         return null;
       }
@@ -218,12 +218,25 @@ export const createPublishHandler = ({
 
     const ipHash = computeScopedIpHash("publish:v1", normalizedIp, hmacSecret);
     const subnetHash = computeSubnetHash("publish:v1", normalizedIp, hmacSecret);
-    const deleteToken = randomBytesImpl(32).toString("base64url");
+    const { requestId } = payload;
+    if (requestId !== undefined && !isValidUuid(requestId)) {
+      sendJson(res, 400, { error: "invalid_payload" });
+      return;
+    }
+    // Recover the same delete right on retry, even after a network change.
+    // Legacy clients without an intent ID still get a fresh random token.
+    const deleteToken = requestId
+      ? createHmac("sha256", hmacSecret)
+          .update("huefy:anon-publish:v1:")
+          .update(JSON.stringify([requestId, moderatedHandle.handle, parentId, sanitizedRecipe]))
+          .digest("base64url")
+      : randomBytesImpl(32).toString("base64url");
     const deleteTokenHash = createHash("sha256").update(deleteToken).digest("hex");
 
     let upstream: Response;
     try {
-      upstream = await fetchImpl(`${supabaseUrl}/rest/v1/rpc/publish_theme_anon`, {
+      const rpc = requestId ? "publish_theme_anon_once" : "publish_theme_anon";
+      upstream = await fetchImpl(`${supabaseUrl}/rest/v1/rpc/${rpc}`, {
         method: "POST",
         headers: {
           apikey: serviceRoleKey,
@@ -261,6 +274,11 @@ export const createPublishHandler = ({
         /rate limit exceeded/i.test(errMessage)
       ) {
         sendJson(res, 429, { error: "rate_limited" });
+        return;
+      }
+
+      if (errPayload?.code === "P0002") {
+        sendJson(res, 410, { error: "publication_removed" });
         return;
       }
 

@@ -50,6 +50,7 @@ describe("supabase schema hardening", () => {
       "20261218000001_server_like_guard.sql",
       "20261219000001_anon_publish_and_delete.sql",
       "20261219000002_anon_handle_and_ascii_title.sql",
+      "20261221000001_anon_publish_receipts.sql",
     ]);
     for (const filename of migrationFiles) {
       expect(filename).toMatch(/^\d{14}_[a-z0-9_]+\.sql$/);
