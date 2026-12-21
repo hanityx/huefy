@@ -85,8 +85,8 @@ def verify(vsix):
                 if label not in js:
                     raise ValueError(f"Missing Studio copy for {tag} in packaged JavaScript: {label}")
         manifest = strings("package.json")
-        if "Huefy" not in [t["label"] for t in manifest["contributes"]["themes"]]:
-            raise ValueError("Contributed theme slot identity changed")
+        if manifest["contributes"].get("themes"):
+            raise ValueError("Studio must not offer a placeholder color theme")
         return {
             "sha256": hashlib.sha256(vsix.read_bytes()).hexdigest(),
             "bytes": vsix.stat().st_size, "commandPalette": manifests,

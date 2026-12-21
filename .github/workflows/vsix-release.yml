@@ -1,0 +1,117 @@
+name: VSIX release checks
+
+on:
+  push:
+    branches:
+      - "release/**"
+  workflow_dispatch:
+
+concurrency:
+  group: vsix-release-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  HUEFY_CI_OUT: output/vsix
+  HUEFY_PREVIOUS_VERSION: "0.1.0"
+  HUEFY_PREVIOUS_SHA256: d32796bb88fba681bf4431aef8962dd4d0a26c9cd4314e2f5a850cff4a296f7a
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      artifact_id: ${{ steps.bundle.outputs.artifact-id }}
+      sha256: ${{ steps.build.outputs.sha256 }}
+      version: ${{ steps.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            extensions/vscode/package-lock.json
+
+      - name: Build and audit one universal VSIX
+        id: build
+        run: |
+          npm ci
+          npm --prefix extensions/vscode ci
+          npm run build
+          npm run cli:build
+          npm run extension:compile
+          node scripts/sync-extension-webview-dist.mjs
+          node scripts/release/build-ci-candidate.mjs
+          version=$(node -p "require('./extensions/vscode/package.json').version")
+          sha256=$(node -p "require('./output/vsix/ci-manifest-Linux.json').vsix.sha256")
+          candidate="$HUEFY_CI_OUT/huefy-$version.vsix"
+          mv "$HUEFY_CI_OUT/huefy-Linux.vsix" "$candidate"
+          python3 scripts/release/verify-vsix-locales.py "$candidate"
+          node scripts/report-dist-size.mjs --require-vsix --vsix "$candidate"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+
+      - name: Fetch the pinned Marketplace upgrade baseline
+        run: |
+          mkdir -p "$HUEFY_CI_OUT/upgrade-from"
+          previous="$HUEFY_CI_OUT/upgrade-from/huefy-$HUEFY_PREVIOUS_VERSION.vsix"
+          curl --fail --location --silent --show-error --compressed --retry 3 \
+            "https://marketplace.visualstudio.com/_apis/public/gallery/publishers/huefy/vsextensions/huefy/$HUEFY_PREVIOUS_VERSION/vspackage" \
+            --output "$previous"
+          echo "$HUEFY_PREVIOUS_SHA256  $previous" | sha256sum --check
+
+      - uses: actions/upload-artifact@v7
+        id: bundle
+        with:
+          name: huefy-vsix-${{ steps.build.outputs.version }}-${{ github.run_attempt }}
+          path: output/vsix/
+          if-no-files-found: error
+          retention-days: 14
+
+  installed:
+    needs: package
+    name: Installed VSIX / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    env:
+      HUEFY_CANDIDATE_VERSION: ${{ needs.package.outputs.version }}
+      HUEFY_CANDIDATE_SHA256: ${{ needs.package.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.package.outputs.artifact_id }}
+          merge-multiple: true
+          path: output/vsix/
+
+      - name: Test fresh install, upgrade, restart and Revert
+        run: |
+          candidate="$HUEFY_CI_OUT/huefy-$HUEFY_CANDIDATE_VERSION.vsix"
+          previous="$HUEFY_CI_OUT/upgrade-from/huefy-$HUEFY_PREVIOUS_VERSION.vsix"
+          launch=()
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            launch=(xvfb-run -a -s "-screen 0 1920x1080x24")
+          fi
+          "${launch[@]}" node extensions/vscode/test/runInstalledTest.mjs "$candidate"
+          HUEFY_UPGRADE_FROM="$previous" "${launch[@]}" node extensions/vscode/test/runInstalledTest.mjs "$candidate"
