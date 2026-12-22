@@ -100,7 +100,7 @@ const parseSharedOptions = (
       options.format = next;
     } else if (arg === "--out") {
       const next = argv[++i];
-      if (!next) throw new Error("--out requires a directory path");
+      if (!next || next.startsWith("--")) throw new Error("--out requires a directory path");
       options.outDir = next;
     } else if (arg === "--overwrite" || arg === "--force") {
       options.overwrite = true;

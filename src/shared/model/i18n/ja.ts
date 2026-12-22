@@ -58,7 +58,8 @@ export const JA_MESSAGES: Record<MessageKey, string> = {
   "export.helper.windowsterminal": "Windows Terminal カラースキーム JSON。",
   "export.helper.alacritty": "Alacritty カラー設定 TOML。",
   "export.helper.kitty": "kitty カラー設定。",
-  "export.helper.terminalbundle": "iTerm2、Windows Terminal、Alacritty、kitty の設定ファイル。",
+  "export.helper.terminalbundle":
+    "iTerm2、Windows Terminal、Alacritty、kitty、Ghostty、cmux の設定ファイル。",
   "export.primary.vscodejson": "VS Code theme.json をダウンロード",
   "export.primary.settings": "VS Code 設定スニペットをコピー",
   "export.primary.iterm2": "iTerm2 .itermcolors をダウンロード",

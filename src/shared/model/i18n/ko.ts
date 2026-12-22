@@ -57,7 +57,7 @@ export const KO_MESSAGES: Record<MessageKey, string> = {
   "export.helper.windowsterminal": "Windows Terminal 색상 JSON.",
   "export.helper.alacritty": "Alacritty 색상 TOML.",
   "export.helper.kitty": "kitty 색상 conf.",
-  "export.helper.terminalbundle": "iTerm2, Windows Terminal, Alacritty, kitty 파일.",
+  "export.helper.terminalbundle": "iTerm2, Windows Terminal, Alacritty, kitty, Ghostty, cmux 파일.",
   "export.primary.vscodejson": "VS Code theme.json 다운로드",
   "export.primary.settings": "VS Code settings 스니펫 복사",
   "export.primary.iterm2": "iTerm2 .itermcolors 다운로드",

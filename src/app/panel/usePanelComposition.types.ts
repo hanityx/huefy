@@ -62,6 +62,7 @@ type PanelBuilderActions = {
   onSetFamousThemeId: (id: FamousThemeId) => void;
   onApplyPopularTheme: (raw: string, label: string) => void;
   onLoadReferenceJson: (raw: string) => void;
+  onDiscardPalette: () => void;
 };
 
 type PanelExportActions = {

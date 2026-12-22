@@ -9,7 +9,9 @@ import {
 import type { ColorBlindMode } from "@/shared/domain/colorEngine";
 import { Button } from "@/shared/ui";
 import type { BuilderPanelProps } from "./BuilderPanel.types";
+import { describeContrastToolsState, type PaletteToolPreviews } from "./usePaletteToolPreviews";
 import {
+  BUILDER_CVD_MODES,
   cycleBuilderColorBlindMode,
   type DockSheet,
   type MobileTab,
@@ -333,6 +335,8 @@ type MobileProps = Pick<
   onPublish?: () => void;
   sources: ReactNode;
   pinDisabled: boolean;
+  contrast: PaletteToolPreviews["contrast"];
+  pairHasChanges: boolean;
   handleApplyWcagFix: () => void;
   handleFlipPair: () => void;
 };
@@ -350,11 +354,17 @@ export function BuilderMobileStudioSheet({
   onPublish,
   sources,
   pinDisabled,
+  contrast,
+  pairHasChanges,
   handleApplyWcagFix,
   handleFlipPair,
   onExportThemeJson,
   t,
 }: MobileProps) {
+  const contrastState = describeContrastToolsState(contrast, t);
+  const simulation = BUILDER_CVD_MODES.find(
+    ({ mode }) => mode !== "none" && mode === colorBlindMode,
+  );
   const [copyFeedback, setCopyFeedback] = useState<{ copied: boolean } | null>(null);
   const copyAttempt = useRef(0);
 
@@ -421,18 +431,32 @@ export function BuilderMobileStudioSheet({
           ) : null}
           <div className={styles["mobile-actions"]}>
             <div className={styles["mobile-tools-strip"]}>
-              <Button variant="secondary" size="sm" onClick={handleApplyWcagFix}>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={!contrastState.canApply}
+                title={contrastState.statusMessage ?? contrastState.buttonLabel}
+                onClick={handleApplyWcagFix}
+              >
                 {t("studio.mobileContrast")}
+                {!contrastState.canApply && contrast.allPass && <span aria-hidden="true">✓</span>}
               </Button>
-              <Button variant="secondary" size="sm" onClick={handleFlipPair}>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={!pairHasChanges}
+                onClick={handleFlipPair}
+              >
                 {t("studio.mobileFlipPair")}
               </Button>
               <Button
                 variant="secondary"
                 size="sm"
+                aria-pressed={Boolean(simulation)}
+                title={t("studio.toolsColorblindTitle")}
                 onClick={() => onSetColorBlindMode?.(cycleBuilderColorBlindMode(colorBlindMode))}
               >
-                {t("studio.mobileColorblind")}
+                {simulation ? t(simulation.labelKey) : t("studio.mobileColorblind")}
               </Button>
             </div>
             <div className={styles["mobile-cta-row"]}>

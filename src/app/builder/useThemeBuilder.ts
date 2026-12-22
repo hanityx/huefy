@@ -16,7 +16,7 @@ import { clearActiveRemixFromLocation } from "@/features/builder/colorComposerRe
 import type { ThemeMutationInput } from "@/app/history/history";
 import { parseEncodedRecipe } from "@/shared/domain/themeRecipe";
 import { loadPins, loadPortableSourceBaseline, loadTheme } from "@/shared/infra/storage";
-import { defaultTheme, withPaletteBase, type Theme } from "@/shared/model/models";
+import { defaultTheme, tokenKeys, withPaletteBase, type Theme } from "@/shared/model/models";
 import { type MessageKey } from "@/shared/model/i18n";
 
 const translateReadyStatus = (t: Translator) => t("status.ready" satisfies MessageKey);
@@ -94,6 +94,19 @@ export const useThemeBuilder = (t: Translator): UseThemeBuilderState => {
   const showOriginal = useCallback((original: Theme) => {
     setTheme((current) => withPaletteBase(current, original));
   }, []);
+  // Reset the same colors shown in Original, as one undoable edit. A reset
+  // neither replaces the source document nor changes typography or locks.
+  const discardPalette = useCallback(() => {
+    pushHistory((draft) => {
+      draft.ui = { ...referenceTheme.ui };
+      for (const key of tokenKeys) {
+        draft.tokens[key].color = referenceTheme.tokens[key].color;
+      }
+      const source = draft.meta.portableSource;
+      if (source) draft.meta.portableSource = { id: source.id, edits: {} };
+      return draft;
+    });
+  }, [pushHistory, referenceTheme]);
   const portableSource = usePortableThemeSource({ theme, pushTheme: pushSource, showOriginal });
   const { loadReferenceJson } = useReferenceTheme({
     getReferenceTheme: getLatestTheme,
@@ -137,6 +150,7 @@ export const useThemeBuilder = (t: Translator): UseThemeBuilderState => {
 
   const reference = {
     theme: referenceTheme,
+    discardPalette,
     loadReferenceJson,
   };
 

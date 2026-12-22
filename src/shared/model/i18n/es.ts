@@ -60,7 +60,8 @@ export const ES_MESSAGES: Record<MessageKey, string> = {
   "export.helper.windowsterminal": "Esquema de color JSON para Windows Terminal.",
   "export.helper.alacritty": "Archivo TOML de colores para Alacritty.",
   "export.helper.kitty": "Configuración de colores de kitty.",
-  "export.helper.terminalbundle": "Archivos para iTerm2, Windows Terminal, Alacritty y kitty.",
+  "export.helper.terminalbundle":
+    "Archivos para iTerm2, Windows Terminal, Alacritty, kitty, Ghostty y cmux.",
   "export.primary.vscodejson": "Descargar VS Code theme.json",
   "export.primary.settings": "Copiar fragmento de configuración de VS Code",
   "export.primary.iterm2": "Descargar iTerm2 .itermcolors",

@@ -24,6 +24,7 @@ describe("createPanelCompositionParams", () => {
         reference: {
           theme: referenceSeed,
           loadReferenceJson,
+          discardPalette: vi.fn(),
         },
         history: {
           history: [defaultTheme],

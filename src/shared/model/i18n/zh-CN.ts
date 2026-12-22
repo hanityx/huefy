@@ -54,7 +54,8 @@ export const ZH_CN_MESSAGES: Record<MessageKey, string> = {
   "export.helper.windowsterminal": "Windows Terminal 配色方案 JSON。",
   "export.helper.alacritty": "Alacritty 配色 TOML。",
   "export.helper.kitty": "kitty 配色配置。",
-  "export.helper.terminalbundle": "包含 iTerm2、Windows Terminal、Alacritty 和 kitty 配置文件。",
+  "export.helper.terminalbundle":
+    "包含 iTerm2、Windows Terminal、Alacritty、kitty、Ghostty 和 cmux 配置文件。",
   "export.primary.vscodejson": "下载 VS Code theme.json",
   "export.primary.settings": "复制 VS Code 设置片段",
   "export.primary.iterm2": "下载 iTerm2 .itermcolors",

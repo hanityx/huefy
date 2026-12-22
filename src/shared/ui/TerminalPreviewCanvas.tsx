@@ -243,7 +243,7 @@ export const TerminalPreviewCanvas = memo(function TerminalPreviewCanvas({
             <span className={styles.promptBranch}>main</span>
             <span className={styles.promptActiveGlyph}>❯</span>
             <span className={styles.cmdText}>huefy export</span>
-            <span className={styles.cmdFlag}>--target</span>
+            <span className={styles.cmdFlag}> --default --format </span>
             <span className={styles.brightWhite}>ghostty</span>
             <span className={styles.cursor} aria-hidden="true">
               {" "}

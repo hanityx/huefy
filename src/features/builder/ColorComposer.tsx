@@ -107,6 +107,7 @@ export function ColorComposer({
   paletteOverride,
   activeRoleKey: selectedRole = "keyword",
   originalPalette,
+  discardTarget,
   displayNameOverride,
   portableSourceName,
   subtitle,
@@ -139,7 +140,6 @@ export function ColorComposer({
     deck,
     remixSource,
     remixReady,
-    hasPaletteEdits,
     toggleLock: changeLock,
     previewHarmony,
     previewRoleColor,
@@ -148,7 +148,7 @@ export function ColorComposer({
     shuffle,
     changeAppearance,
     applyToolPalette,
-    restoreBasePalette,
+    resetSuggestions,
   } = useComposerPalette({
     activeRoleKey: selectedRole ?? "keyword",
     paletteOverride,
@@ -218,10 +218,6 @@ export function ColorComposer({
   const lightnessAnchor = useRef<RoleWheelEdit | null>(null);
   const rangeChangedRef = useRef(false);
   const previewActiveRef = useRef(false);
-  const activeKey = items.find((item) => item.active)?.key ?? "";
-  const [editedKey, setEditedKey] = useState<string | null>(null);
-  const hasEdits = editedKey === activeKey && hasPaletteEdits;
-  if (!hasEdits && editedKey !== null) setEditedKey(null);
 
   const setLivePreviewActive = useCallback(
     (active: boolean) => {
@@ -273,7 +269,9 @@ export function ColorComposer({
   const activePalette = paletteOverride;
   const colorChips = getColorChips(activePalette, t);
   // All uses a real, unlocked color as its reference, never a fifteenth swatch.
-  const allRoles = selectedRole === null;
+  const unlockedCount = colorChips.length - Object.keys(lockedColors).length;
+  const allLocked = unlockedCount === 0;
+  const allRoles = selectedRole === null && !allLocked;
   const activeRoleKey =
     selectedRole ??
     tokenKeys.find((key) => !lockedColors[key]) ??
@@ -286,7 +284,7 @@ export function ColorComposer({
   const activeRoleLocked = Boolean(lockedColors[activeRoleKey]);
   const scopeLabel = allRoles ? t("composer.allRoles") : activeRoleLabel;
   const rolesCaption = allRoles
-    ? `${scopeLabel} · ${colorChips.length - Object.keys(lockedColors).length} / ${colorChips.length}`
+    ? `${scopeLabel} · ${unlockedCount} / ${colorChips.length}`
     : `${activeRoleLabel} · ${activeRoleIndex + 1} / ${colorChips.length}${
         activeRoleLocked ? t("composer.lockedSuffix") : ""
       }`;
@@ -328,7 +326,6 @@ export function ColorComposer({
     } else {
       previewRoleColor(role, result.hex);
     }
-    setEditedKey(activeKey);
     if (drag) drag.changed = true;
     else if (isRange) rangeChangedRef.current = true;
     else onCommitThemePreview();
@@ -583,20 +580,18 @@ export function ColorComposer({
 
   const applyDeckItem = (item: (typeof deck)[number]) => {
     selectCandidate(item);
-    setEditedKey(activeKey);
     flashToast(t("composer.optionApplied"));
   };
 
   const surprise = () => {
+    if (allLocked) return;
     shuffle({ angle: wheelAngle, radius: wheelRadius });
-    setEditedKey(activeKey);
     flashToast(t("composer.candidatesRefreshed"));
   };
 
   const applyAppearance = (next: ThemeAppearance) => {
     if (next === appearance) return;
     changeAppearance({ angle: wheelAngle, radius: wheelRadius }, next);
-    setEditedKey(activeKey);
   };
 
   const contrastTarget =
@@ -628,7 +623,6 @@ export function ColorComposer({
     }
     if (activeRoleLocked || hex === activeRoleHex.toLowerCase()) return;
     previewRoleColor(activeRoleKey, hex);
-    setEditedKey(activeKey);
     onCommitThemePreview();
   };
 
@@ -704,10 +698,7 @@ export function ColorComposer({
     setToast(null);
     return copyRecipe();
   });
-  useImperativeHandle(applyExternalPaletteRef, () => (palette) => {
-    applyToolPalette(palette);
-    setEditedKey(activeKey);
-  });
+  useImperativeHandle(applyExternalPaletteRef, () => applyToolPalette);
 
   const copyPalette = () => {
     const json = JSON.stringify(
@@ -823,6 +814,12 @@ export function ColorComposer({
               size="sm"
               data-active={appearance === item || undefined}
               aria-pressed={appearance === item}
+              disabled={Boolean(lockedColors.background) && appearance !== item}
+              title={
+                lockedColors.background
+                  ? t("composer.lockToast", { role: t("quick.background") })
+                  : undefined
+              }
               onClick={() => applyAppearance(item)}
             >
               {item === "dark" ? t("composer.appearanceDark") : t("composer.appearanceLight")}
@@ -834,17 +831,16 @@ export function ColorComposer({
             variant="ghost"
             size="sm"
             className={composerClass("color-composer-reset")}
-            data-empty={!hasEdits || undefined}
-            disabled={!hasEdits}
-            aria-hidden={!hasEdits || undefined}
-            tabIndex={hasEdits ? 0 : -1}
+            data-empty={!discardTarget || undefined}
+            disabled={!discardTarget}
+            aria-hidden={!discardTarget || undefined}
+            tabIndex={discardTarget ? 0 : -1}
             onClick={() => {
-              restoreBasePalette();
-              setEditedKey(null);
+              if (!discardTarget) return;
+              discardTarget.restore();
+              resetSuggestions(discardTarget.palette);
               flashToast(
-                t("composer.resetToast", {
-                  label: composerDisplayName || t("composer.base"),
-                }),
+                t("composer.resetToast", { label: discardTarget.name || t("composer.base") }),
               );
             }}
             aria-label={t("composer.discardChanges")}
@@ -960,13 +956,15 @@ export function ColorComposer({
               className={composerClass("composer-role-picker")}
               label={t("composer.rolesHeading")}
               hideLabel
-              value={selectedRole ?? ""}
+              value={allRoles ? "" : activeRoleKey}
               onChange={(event) => {
                 const value = event.currentTarget.value;
                 onSelectRole(colorChips.find(({ key }) => key === value)?.key ?? null);
               }}
             >
-              <option value="">{t("composer.allRoles")}</option>
+              <option value="" disabled={allLocked}>
+                {t("composer.allRoles")}
+              </option>
               {colorChips.map(({ key, label }) => (
                 <option key={key} value={key}>
                   {label}
@@ -1157,6 +1155,7 @@ export function ColorComposer({
             variant="ghost"
             size="sm"
             className={composerClass("composer-seed-surprise")}
+            disabled={allLocked}
             onClick={surprise}
             aria-label={t("composer.generateCandidates")}
             title={`${t("composer.shuffle")} (Space)`}
@@ -1185,6 +1184,7 @@ export function ColorComposer({
                 index === displayDeckIndex && "composer-seed-active",
               )}
               onClick={() => applyDeckItem(item)}
+              disabled={allLocked}
               title={t("composer.optionTitle", { index: index + 1 })}
               aria-label={t("composer.applyOption", { index: index + 1 })}
             >
@@ -1261,6 +1261,7 @@ export function ColorComposer({
               size="sm"
               className={composerClass("composer-all-roles")}
               aria-pressed={allRoles}
+              disabled={allLocked}
               onClick={() => onSelectRole(null)}
             >
               {t("composer.allRoles")}

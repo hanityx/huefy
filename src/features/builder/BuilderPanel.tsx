@@ -74,6 +74,7 @@ export function BuilderPanel({
   onCopyConfig,
   onExportThemeJson,
   onLoadReferenceJson,
+  onDiscardPalette,
   onSetColorBlindMode,
   onAppearanceChange,
   onSwitchPreviewPreset,
@@ -120,6 +121,8 @@ export function BuilderPanel({
     () => new Set(getChangedFineTuneRoles(baseCompareTheme, theme)),
     [baseCompareTheme, theme],
   );
+  const basePalette = useMemo(() => themeToComposerPalette(baseCompareTheme), [baseCompareTheme]);
+  const canDiscard = changedRoleSet.size > 0 || Object.keys(portableSource?.edits ?? {}).length > 0;
 
   const toolPreviews = usePaletteToolPreviews(theme, wcagTarget, lockedRoles);
   const {
@@ -451,8 +454,15 @@ export function BuilderPanel({
                   portableSource?.active ? (portableSource.sourceName ?? theme.name) : undefined
                 }
                 paletteOverride={composerPalette}
-                originalPalette={
-                  comparingOriginal ? themeToComposerPalette(baseCompareTheme) : undefined
+                originalPalette={comparingOriginal ? basePalette : undefined}
+                discardTarget={
+                  canDiscard
+                    ? {
+                        name: baseCompareTheme.name,
+                        palette: basePalette,
+                        restore: onDiscardPalette,
+                      }
+                    : undefined
                 }
                 copyRecipeRef={copyRecipeRef}
                 applyExternalPaletteRef={applyExternalPaletteRef}
@@ -526,6 +536,8 @@ export function BuilderPanel({
               onPublish={supabaseConfigured ? () => publishRef.current?.() : undefined}
               sources={mobileTab === "sources" ? renderSourcesContent() : null}
               pinDisabled={pins.length >= MAX_PIN_COUNT}
+              contrast={toolPreviews.contrast}
+              pairHasChanges={pairHasChanges}
               handleApplyWcagFix={handleApplyWcagFix}
               handleFlipPair={handleFlipPair}
               t={t}

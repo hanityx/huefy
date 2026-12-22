@@ -22,7 +22,9 @@ export const buildPaletteToolPreviews = (
   });
   const fixes = preview.fixes.filter((fix) => fix.changed);
   const appearance = detectThemeAppearance(theme) === "dark" ? "light" : "dark";
-  const pairedTheme = generatePairedTheme(theme, appearance, { respectLocks: true, lockedRoles });
+  const pairedTheme = lockedRoles?.includes("background")
+    ? theme
+    : generatePairedTheme(theme, appearance, { respectLocks: true, lockedRoles });
   return {
     contrast: { ...preview, fixes },
     pair: { appearance, theme: pairedTheme, hasChanges: !areThemesColorEqual(theme, pairedTheme) },

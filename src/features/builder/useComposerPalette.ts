@@ -1,7 +1,8 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { findMinimalContrastHex } from "@/shared/domain/colorEngine";
 import type { ComposerPalette } from "@/shared/domain/composerPalette";
 import { DEFAULT_RECIPE, type RecipeRole } from "@/shared/domain/themeRecipe";
-import type { ThemeAppearance } from "@/shared/model/models";
+import { tokenKeys, type ThemeAppearance } from "@/shared/model/models";
 import type { ColorComposerProps } from "./ColorComposer.types";
 import type { PolarPoint } from "./colorComposerGeometry";
 import { restoreComposerRemix } from "./colorComposerRecipe";
@@ -25,6 +26,18 @@ type PaletteProps = Pick<
 > & { activeRoleKey: RecipeRole };
 
 type Candidate = { seed: number; hue: number; palette: ComposerPalette };
+
+// Generation checks contrast against its own canvas. A locked canvas replaces
+// it, so fit generated text there before overlaying explicit picks and locks.
+function fitGeneratedText(palette: ComposerPalette, background?: string): ComposerPalette {
+  if (!background || background === palette.background) return palette;
+  const fitted = { ...palette, background };
+  fitted.foreground = findMinimalContrastHex(palette.foreground, background, 4.5);
+  for (const key of tokenKeys) {
+    fitted[key] = findMinimalContrastHex(palette[key], background, key === "comment" ? 3.2 : 4.5);
+  }
+  return fitted;
+}
 
 const paletteOrbit = (palette: ComposerPalette, role: RecipeRole): PolarPoint => {
   const { hue, radius } = hexToOrbPoint(palette[role] ?? palette.keyword);
@@ -90,30 +103,36 @@ export function useComposerPalette({
     buildRawDeck(paletteOrbit(remix?.palette ?? paletteOverride, activeRoleKey), seed, appearance),
   );
 
-  const [editBase, setEditBase] = useState(() => ({
-    palette: remix?.palette ?? paletteOverride,
-    appearance,
-    seed,
-    parentId,
-  }));
   const [lastInput, setLastInput] = useState(paletteOverride);
   const [lastPreview, setLastPreview] = useState(remix?.palette ?? paletteOverride);
 
-  if (!palettesEqual(lastInput, paletteOverride)) {
-    setLastInput(paletteOverride);
-    if (!palettesEqual(lastPreview, paletteOverride)) {
-      const next = inferAppearanceFromPalette(paletteOverride);
-      // An external palette starts a new edit base; our own preview echoes do not.
-      setEditBase({ palette: paletteOverride, appearance: next, seed, parentId });
+  const lockedColors = resolveLockedColors(lockedRoleList, paletteOverride);
+  const lockedBackground = lockedRoleList.includes("background")
+    ? paletteOverride.background
+    : undefined;
+  const changed = !palettesEqual(lastInput, paletteOverride);
+  if (changed) setLastInput(paletteOverride);
+  const external = changed && !palettesEqual(lastPreview, paletteOverride);
+  if (external || lockedBackground) {
+    const next = inferAppearanceFromPalette(paletteOverride);
+    if (external || next !== appearance) {
       setAppearance(next);
       setLastPreview(paletteOverride);
-      const nextRawDeck = buildRawDeck(paletteOrbit(paletteOverride, activeRoleKey), seed, next);
-      setRawDeck(nextRawDeck);
+      setRawDeck(buildRawDeck(paletteOrbit(paletteOverride, activeRoleKey), seed, next));
     }
   }
 
-  const lockedColors = resolveLockedColors(lockedRoleList, paletteOverride);
-  const deck = rawDeck.map((candidate) => ({
+  const fittedDeck = useMemo(
+    () =>
+      lockedBackground
+        ? rawDeck.map((item) => ({
+            ...item,
+            palette: fitGeneratedText(item.palette, lockedBackground),
+          }))
+        : rawDeck,
+    [rawDeck, lockedBackground],
+  );
+  const deck = fittedDeck.map((candidate) => ({
     ...candidate,
     palette: { ...candidate.palette, ...lockedColors },
   }));
@@ -153,9 +172,7 @@ export function useComposerPalette({
   const previewHarmony = (role: RecipeRole, hex: string, orbit: PolarPoint) => {
     // Follow a hand-edited background when returning to All, without switching
     // the whole Studio between dark and light during a single-role drag.
-    const nextAppearance = lockedColors.background
-      ? appearance
-      : inferAppearanceFromPalette(paletteOverride);
+    const nextAppearance = inferAppearanceFromPalette(paletteOverride);
     if (nextAppearance !== appearance) setAppearance(nextAppearance);
     const colors = generateComposerPalette(
       orbit.angle,
@@ -165,7 +182,7 @@ export function useComposerPalette({
       "harmonized",
     );
     // The generator varies hue and contrast. Keep the picked color itself exact.
-    preview({ ...colors, [role]: hex });
+    preview({ ...fitGeneratedText(colors, lockedBackground), [role]: hex });
   };
 
   const refreshDeck = (orbit: PolarPoint) => setRawDeck(buildRawDeck(orbit, seed, appearance));
@@ -189,7 +206,7 @@ export function useComposerPalette({
     // Card 1 is exactly the new preview. Generate it only once.
     const options = buildRawDeck(orbit, nextSeed, appearance);
     setRawDeck(options);
-    preview(options[0].palette);
+    preview(fitGeneratedText(options[0].palette, lockedBackground));
     onCommitThemePreview();
   };
 
@@ -201,7 +218,7 @@ export function useComposerPalette({
     onCommitThemePreview();
   };
 
-  /** Applies a Tools palette edit (WCAG fix, Light/Dark pair) while preserving editBase & locks. */
+  /** Tools use the same locks as the wheel and suggestions. */
   const applyToolPalette = (palette: ComposerPalette) => {
     const next = { ...palette, ...lockedColors };
     const nextAppearance = inferAppearanceFromPalette(next);
@@ -212,20 +229,17 @@ export function useComposerPalette({
     onCommitThemePreview();
   };
 
-  const restoreBasePalette = () => {
-    setSeed(editBase.seed);
-    setParentId(editBase.parentId);
-    setAppearance(editBase.appearance);
-    setRawDeck(
-      buildRawDeck(
-        paletteOrbit(editBase.palette, activeRoleKey),
-        editBase.seed,
-        editBase.appearance,
-      ),
-    );
-    setLastPreview(editBase.palette);
-    onPreviewPalette(editBase.palette);
-    onCommitThemePreview();
+  // The host restores colors and history. A resumed Remix's current recipe
+  // may already contain edits, so use the incoming recipe for suggestions.
+  const resetSuggestions = (palette: ComposerPalette) => {
+    const source = remix?.sourceRecipe;
+    const nextSeed = source?.seed ?? DEFAULT_RECIPE.seed;
+    const nextAppearance = source?.appearance ?? inferAppearanceFromPalette(palette);
+    setSeed(nextSeed);
+    setParentId(source?.id ?? source?.parentId ?? null);
+    setAppearance(nextAppearance);
+    setLastPreview(palette);
+    setRawDeck(buildRawDeck(paletteOrbit(palette, activeRoleKey), nextSeed, nextAppearance));
   };
 
   return {
@@ -237,7 +251,6 @@ export function useComposerPalette({
     deck,
     remixSource: remix?.source,
     remixReady,
-    hasPaletteEdits: !palettesEqual(editBase.palette, lastPreview),
     toggleLock,
     previewHarmony,
     previewRoleColor,
@@ -246,6 +259,6 @@ export function useComposerPalette({
     shuffle,
     changeAppearance,
     applyToolPalette,
-    restoreBasePalette,
+    resetSuggestions,
   };
 }

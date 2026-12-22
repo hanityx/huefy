@@ -18,6 +18,7 @@ export type ColorComposerProps = {
   /** null targets the whole palette; it is not a role stored in the recipe. */
   activeRoleKey?: RecipeRole | null;
   originalPalette?: ComposerPalette;
+  discardTarget?: { name: string; palette: ComposerPalette; restore: () => void };
   displayNameOverride?: string;
   portableSourceName?: string;
   subtitle?: string;
@@ -39,7 +40,7 @@ export type ColorComposerProps = {
   onCloseFloatingControls?: () => void;
   shortcutsEnabled?: boolean;
   copyRecipeRef?: Ref<() => Promise<boolean>>;
-  /** Applies an external tool palette (e.g. WCAG fix or pair flip) while preserving the composer edit base. */
+  /** Applies an external tool palette (e.g. WCAG fix or pair flip) respecting locked roles. */
   applyExternalPaletteRef?: Ref<(palette: ComposerPalette) => void>;
   /** Opens the same publish flow as the dock button (used by the mobile sheet). */
   publishRef?: Ref<() => void>;

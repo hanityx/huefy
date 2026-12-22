@@ -83,6 +83,7 @@ export type BuilderPanelProps = {
   onCopyConfig: () => void;
   onExportThemeJson: () => void;
   onLoadReferenceJson?: (raw: string) => void;
+  onDiscardPalette: () => void;
   onSetColorBlindMode?: (mode: ColorBlindMode) => void;
   onAppearanceChange?: (appearance: ThemeAppearance) => void;
   onPreviewActiveChange?: (active: boolean) => void;

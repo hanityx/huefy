@@ -32,6 +32,7 @@ describe("BuilderPanel", () => {
         onPreviewUiColor={() => {}}
         onPreviewTokenColor={() => {}}
         onPreviewPalette={() => {}}
+        onDiscardPalette={() => {}}
         onSetTypographyValue={() => {}}
         onCommitThemePreview={() => {}}
         onRunGlobalAdjust={() => {}}

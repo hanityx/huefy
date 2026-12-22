@@ -81,6 +81,7 @@ describe("panelProps helpers", () => {
       onExportKitty: vi.fn(),
       onExportTerminalBundle: vi.fn(),
       onLoadReferenceJson,
+      onDiscardPalette: vi.fn(),
     };
 
     const builderProps = createBuilderPanelPropsBase(params);

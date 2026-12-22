@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { oklch, rgb } from "culori";
+import { oklch, rgb, wcagContrast } from "culori";
 import { createMockVsCodeExtensionInitScript } from "../../scripts/qa/qa-helpers.mjs";
 
 const parseReadout = async (scope: Locator) => {
@@ -144,6 +144,51 @@ test.describe("Color composer", () => {
   });
 
   for (const surface of ["Web", "Extension"] as const) {
+    test(`${surface} Studio: locked backgrounds govern generated colors and disable incompatible changes`, async ({
+      page,
+    }) => {
+      const scope = await openStudio(page, surface);
+      await scope.getByRole("button", { name: "Expand composer" }).click();
+      const button = (name: string) => scope.getByRole("button", { name, exact: true });
+      const background = scope.getByRole("button", { name: /^Background color / });
+      const lock = scope.getByTestId("composer-active-lock");
+      const field = scope.locator('[class*="composer-hex-row"] input');
+      const wheel = scope.getByRole("slider", { name: "Color composer" });
+
+      for (const [hex, mode, opposite] of [
+        ["#F2F8E9", "Light", "Dark"],
+        ["#19253B", "Dark", "Light"],
+      ]) {
+        await background.click();
+        await field.fill(hex);
+        await field.press("Enter");
+        await lock.click();
+        await expect(button(mode)).toHaveAttribute("aria-pressed", "true");
+        await expect(button(opposite)).toBeDisabled();
+        await button("All").click();
+        await wheel.press("ArrowRight");
+        for (const next of [null, "Apply option 3", "Generate new candidate palettes"]) {
+          if (next) await button(next).click();
+          const colors = await palette(scope);
+          expect(colors.Background).toBe(hex);
+          expect(wcagContrast(hex, colors["Text color"])).toBeGreaterThanOrEqual(4.5);
+        }
+        await background.click();
+        await lock.click();
+        await expect(button(opposite)).toBeEnabled();
+        await button("All").click();
+      }
+
+      const chips = scope.getByRole("button", { name: / color #[\da-f]{6}/i });
+      for (const chip of await chips.all()) await chip.click({ modifiers: ["Alt"] });
+      await expect(button("All")).toBeDisabled();
+      await expect(button("All")).toHaveAttribute("aria-pressed", "false");
+      await expect(button("Apply option 3")).toBeDisabled();
+      await expect(button("Generate new candidate palettes")).toBeDisabled();
+      await background.click({ modifiers: ["Alt"] });
+      await expect(button("All")).toBeEnabled();
+    });
+
     test(`${surface} Studio: picking clears only the local reflection`, async ({ page }) => {
       const scope = await openStudio(page, surface);
       await scope.getByRole("button", { name: "Expand composer" }).click();

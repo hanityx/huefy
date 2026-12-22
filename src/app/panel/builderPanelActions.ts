@@ -49,6 +49,7 @@ export type CreateBuilderActionsParams = {
   onCopyConfig: () => void;
   onExportThemeJson: () => void;
   onLoadReferenceJson?: (raw: string) => void;
+  onDiscardPalette: () => void;
   onSwitchPreviewPreset: (nextPresetId: PreviewPresetId) => void;
   onResetPreviewText: () => void;
   onSetPreviewText: (text: string) => void;
@@ -74,6 +75,7 @@ export const createBuilderActions = ({
   onCopyConfig,
   onExportThemeJson,
   onLoadReferenceJson,
+  onDiscardPalette,
   onSwitchPreviewPreset,
   onResetPreviewText,
   onSetPreviewText,
@@ -97,6 +99,7 @@ export const createBuilderActions = ({
   onCopyConfig,
   onExportThemeJson,
   onLoadReferenceJson,
+  onDiscardPalette,
   onSwitchPreviewPreset,
   onResetPreviewText,
   onSetPreviewText,

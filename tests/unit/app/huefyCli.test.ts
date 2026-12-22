@@ -103,6 +103,18 @@ describe("huefy install CLI", () => {
     expect(parsed.options.outDir).toBe("tmp-theme");
   });
 
+  it("never consumes another flag as the output directory", () => {
+    expect(() => parseExportArgs(["export", "--default", "--out", "--overwrite"])).toThrow(
+      "--out requires a directory path",
+    );
+    expect(() => parseInstallArgs(["install", "id-1", "--out", "--force"])).toThrow(
+      "--out requires a directory path",
+    );
+    const explicit = parseExportArgs(["export", "--default", "--out", "./--overwrite"]);
+    expect(explicit.options.outDir).toBe("./--overwrite");
+    expect(explicit.options.overwrite).toBe(false);
+  });
+
   it("derives terminal files from the canonical recipe", () => {
     const theme = themeFromRecipe(row);
     const files = buildFormatFiles(theme, "bundle");

@@ -111,4 +111,5 @@ export const createPanelCompositionParams = ({
   onExportCmux: builder.exports.exportCmux,
   onExportJetBrains: builder.exports.exportJetBrains,
   onLoadReferenceJson: builder.reference.loadReferenceJson,
+  onDiscardPalette: builder.reference.discardPalette,
 });

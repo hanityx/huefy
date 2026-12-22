@@ -33,6 +33,7 @@ export type UseThemeBuilderThemeState = {
 
 export type UseThemeBuilderReferenceState = {
   theme: Theme;
+  discardPalette: () => void;
   loadReferenceJson: ReferenceThemeResult["loadReferenceJson"];
 };
 

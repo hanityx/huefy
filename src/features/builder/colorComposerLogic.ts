@@ -4,7 +4,7 @@ import { clampHue, getContrastRatio, hexToOklch, oklchToHex } from "@/shared/dom
 import { SURFACE_DEFAULTS } from "@/shared/model/surfaceDefaults";
 import {
   fitSrgbChroma,
-  getRelativeLuminance,
+  isDarkColor,
   oklchToGamutHex,
   type OklchColor,
 } from "@/shared/domain/colorMath";
@@ -31,7 +31,7 @@ export const getWcagMilestone = (ratio: number): WcagMilestone => {
 };
 
 export const inferAppearanceFromPalette = (palette: ComposerPalette): ThemeAppearance =>
-  getRelativeLuminance(palette.background) > 0.4 ? "light" : "dark";
+  isDarkColor(palette.background) ? "dark" : "light";
 
 export const palettesEqual = (left: ComposerPalette, right: ComposerPalette) =>
   (Object.keys(left) as Array<keyof ComposerPalette>).every(

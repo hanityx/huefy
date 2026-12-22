@@ -22,6 +22,8 @@ type Palette = typeof recipePalette;
 const amber = "Pinned Amber for Discard";
 const violet = "Later Violet for Discard";
 
+const discardLabel = "Discard changes - revert to base";
+
 type RecipeState = {
   overrides: Palette;
   seed: number;
@@ -123,8 +125,12 @@ for (const { source, expanded } of [
 
     const beforeDiscard = await currentPalette(page);
     expect(beforeDiscard).not.toEqual(baseline);
+    if (source === "remix") {
+      await page.reload();
+      await expect.poll(() => currentPalette(page)).toEqual(beforeDiscard);
+    }
     const discard = page.getByRole("button", {
-      name: "Discard changes - revert to base",
+      name: discardLabel,
       exact: true,
     });
     await expect(discard).toBeEnabled();
@@ -141,3 +147,53 @@ for (const { source, expanded } of [
     await expect(discard).toHaveCount(0);
   });
 }
+
+test("Discard uses the displayed Original after Fine-tune, reload and history navigation", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/studio");
+  await importSource(page, "Evergreen", "#243719");
+  const base = await currentPalette(page);
+  expect(base.background).toBe("#243719");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const edited = page.getByRole("button", { name: /^Edited\b/ });
+  const discard = button(discardLabel);
+  const background = page.locator(".monaco-editor .lines-content.monaco-editor-background").first();
+
+  await button("Fine-tune").click();
+  const field = page.getByRole("textbox", { name: "Background HEX value", exact: true });
+  await field.fill("#243A55");
+  await field.press("Enter");
+  await page.keyboard.press("Escape");
+  const first = { ...base, background: "#243a55" };
+  await expect.poll(() => currentPalette(page)).toEqual(first);
+  await expect(discard).toBeEnabled();
+  await page.reload();
+  await expect(edited).toHaveAccessibleName("Edited 1");
+  await expect(discard).toBeEnabled();
+  await button("Original").click();
+  await expect(background).toHaveCSS("background-color", "rgb(36, 55, 25)");
+  await edited.click();
+  await expect(background).toHaveCSS("background-color", "rgb(36, 58, 85)");
+
+  await button("Apply option 2").first().click();
+  const second = await currentPalette(page);
+  expect(second).not.toEqual(first);
+  await button("Undo").click();
+  await expect.poll(() => currentPalette(page)).toEqual(first);
+  await expect(discard).toBeEnabled();
+  await button("Redo").click();
+  await expect.poll(() => currentPalette(page)).toEqual(second);
+  await discard.click();
+  await expect.poll(() => currentPalette(page)).toEqual(base);
+  await expect(background).toHaveCSS("background-color", "rgb(36, 55, 25)");
+  await expect(edited).toHaveAccessibleName("Edited");
+  await expect(discard).toHaveCount(0);
+  await button("Undo").click();
+  await expect.poll(() => currentPalette(page)).toEqual(second);
+  await discard.click();
+  await page.reload();
+  await expect.poll(() => currentPalette(page)).toEqual(base);
+  await expect(discard).toHaveCount(0);
+});

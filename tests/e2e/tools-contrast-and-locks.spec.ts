@@ -103,7 +103,7 @@ test.describe("Web Studio Tools contrast honesty & composer locks", () => {
       .not.toBe(bgBeforeFlip);
     expect((await currentWebPalette(page)).keyword).toBe("#222a38");
 
-    // Discard button stays available after Tools edits (composer editBase preserved).
+    // Tools edits can still be discarded back to the displayed Original.
     await expect(
       page.getByRole("button", { name: "Discard changes - revert to base", exact: true }),
     ).toBeEnabled();
@@ -118,6 +118,39 @@ test.describe("Web Studio Tools contrast honesty & composer locks", () => {
     await page.getByRole("button", { name: "Generate new candidate palettes" }).first().click();
     await expect.poll(async () => (await currentWebPalette(page)).keyword).toBe("#123456");
   });
+});
+
+test("mobile tools show when contrast is already good and preview simulation without editing", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/studio");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("Colors").click();
+  const token = page.locator(".view-line").getByText("import", { exact: true }).first();
+  await expect(token).toHaveCSS("color", "rgb(124, 212, 198)");
+  await expect(button("Contrast")).toBeDisabled();
+  await button("Colorblind").click();
+  await expect(token).not.toHaveCSS("color", "rgb(124, 212, 198)");
+  for (const mode of ["Protan", "Deutan", "Tritan"]) {
+    await expect(button(mode)).toHaveAttribute("aria-pressed", "true");
+    await button(mode).click();
+  }
+  await expect(token).toHaveCSS("color", "rgb(124, 212, 198)");
+  await expect(button("Undo")).toBeDisabled();
+  const contrast = button("Contrast");
+  await expect(contrast).toContainText("✓");
+  await page.getByRole("button", { name: /^Keyword color #/ }).click();
+  const hex = page.getByRole("textbox", { name: "HEX · Keyword", exact: true });
+  await hex.fill("#1E2028");
+  await hex.press("Enter");
+  await expect(token).toHaveCSS("color", "rgb(30, 32, 40)");
+  await expect(contrast).toBeEnabled();
+  await expect(contrast).not.toContainText("✓");
+  await contrast.click();
+  await expect(token).not.toHaveCSS("color", "rgb(30, 32, 40)");
+  await expect(contrast).toBeDisabled();
+  await expect(contrast).toContainText("✓");
 });
 
 test.describe("Extension Studio Tools contrast honesty & composer locks", () => {

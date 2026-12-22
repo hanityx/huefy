@@ -38,7 +38,8 @@ export const EN_MESSAGES = {
   "export.helper.windowsterminal": "Windows Terminal color scheme JSON.",
   "export.helper.alacritty": "Alacritty color TOML.",
   "export.helper.kitty": "kitty color config.",
-  "export.helper.terminalbundle": "iTerm2, Windows Terminal, Alacritty, and kitty files.",
+  "export.helper.terminalbundle":
+    "iTerm2, Windows Terminal, Alacritty, kitty, Ghostty, and cmux files.",
   "export.primary.vscodejson": "Download VS Code theme.json",
   "export.primary.settings": "Copy VS Code settings snippet",
   "export.primary.iterm2": "Download iTerm2 .itermcolors",

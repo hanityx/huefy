@@ -30,6 +30,7 @@ export const createBuilderPanelPropsBase = (
     onCopyConfig: inputs.onCopyConfig,
     onExportThemeJson: inputs.onExportThemeJson,
     onLoadReferenceJson: inputs.onLoadReferenceJson,
+    onDiscardPalette: inputs.onDiscardPalette,
     onSwitchPreviewPreset: inputs.onSwitchPreviewPreset,
     onResetPreviewText: inputs.onResetPreviewText,
     onSetPreviewText: inputs.onSetPreviewText,
