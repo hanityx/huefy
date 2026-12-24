@@ -161,8 +161,142 @@ export const getWcagLevel = (ratio: number): "AAA" | "AA" | "Fail" => {
   return "Fail";
 };
 
-const getContrastAdjustmentDirection = (backgroundLightness: number) =>
-  backgroundLightness < 0.5 ? 1 : -1;
+const BINARY_SEARCH_STEPS = 24;
+
+type DirectionSolution = {
+  hex: string;
+  deltaL: number;
+  chromaLoss: number;
+};
+
+const searchMinimalLightness = (
+  startL: number,
+  endL: number,
+  chroma: number,
+  hue: number,
+  background: string,
+  targetRatio: number,
+): DirectionSolution | null => {
+  const endpointHex = oklchToHex({ l: endL, c: chroma, h: hue });
+  const endpointRatio = getContrastRatio(endpointHex, background);
+  if (endpointRatio < targetRatio) {
+    return null;
+  }
+
+  let low = 0;
+  let high = 1;
+  let bestHex = endpointHex;
+  let bestL = endL;
+
+  for (let step = 0; step < BINARY_SEARCH_STEPS; step += 1) {
+    const mid = (low + high) / 2;
+    const candidateL = startL + (endL - startL) * mid;
+    const candidateHex = oklchToHex({ l: candidateL, c: chroma, h: hue });
+    const candidateRatio = getContrastRatio(candidateHex, background);
+
+    if (candidateRatio >= targetRatio) {
+      bestHex = candidateHex;
+      bestL = candidateL;
+      high = mid;
+    } else {
+      low = mid;
+    }
+  }
+
+  return {
+    hex: bestHex,
+    deltaL: Math.abs(bestL - startL),
+    chromaLoss: 0,
+  };
+};
+
+const solveDirection = (
+  startL: number,
+  endL: number,
+  chroma: number,
+  hue: number,
+  background: string,
+  targetRatio: number,
+): DirectionSolution | null => {
+  const pureLightness = searchMinimalLightness(startL, endL, chroma, hue, background, targetRatio);
+  if (pureLightness) return pureLightness;
+
+  const achromaticHex = endL >= 0.5 ? "#ffffff" : "#000000";
+  const achromaticRatio = getContrastRatio(achromaticHex, background);
+  if (achromaticRatio < targetRatio) {
+    return null;
+  }
+
+  // Pure L shift clipped in sRGB at high chroma: find the minimum chroma taper
+  // that unlocks target contrast while preserving hue.
+  let low = 0;
+  let high = 1;
+  let bestChroma = 0;
+  let bestHex = achromaticHex;
+
+  for (let step = 0; step < BINARY_SEARCH_STEPS; step += 1) {
+    const mid = (low + high) / 2;
+    const candidateC = chroma * (1 - mid);
+    const candidateHex = oklchToHex({ l: endL, c: candidateC, h: hue });
+    const candidateRatio = getContrastRatio(candidateHex, background);
+
+    if (candidateRatio >= targetRatio) {
+      bestChroma = candidateC;
+      bestHex = candidateHex;
+      high = mid;
+    } else {
+      low = mid;
+    }
+  }
+
+  const refined = searchMinimalLightness(startL, endL, bestChroma, hue, background, targetRatio);
+  if (refined) {
+    return {
+      ...refined,
+      chromaLoss: Math.max(0, chroma - bestChroma),
+    };
+  }
+
+  return {
+    hex: bestHex,
+    deltaL: Math.abs(endL - startL),
+    chromaLoss: Math.max(0, chroma - bestChroma),
+  };
+};
+
+/**
+ * Minimally shifts OKLCH lightness (preserving hue and chroma whenever possible)
+ * so the returned hex achieves at least `targetRatio` contrast against `background`.
+ */
+export const findMinimalContrastHex = (
+  hex: string,
+  background: string,
+  targetRatio: number,
+): string => {
+  const bg = normalizeHex(background, "#0b1221");
+  const normalized = normalizeHex(hex, "#dfe8f5");
+  if (getContrastRatio(normalized, bg) >= targetRatio) {
+    return normalized;
+  }
+
+  const { l, c, h } = hexToOklch(normalized, { l: 0.7, c: 0.08, h: 220 });
+  const lighter = solveDirection(l, 1, c, h, bg, targetRatio);
+  const darker = solveDirection(l, 0, c, h, bg, targetRatio);
+
+  if (lighter && darker) {
+    const lighterCost = lighter.deltaL + lighter.chromaLoss * 1.5;
+    const darkerCost = darker.deltaL + darker.chromaLoss * 1.5;
+    return lighterCost <= darkerCost ? lighter.hex : darker.hex;
+  }
+
+  if (lighter) return lighter.hex;
+  if (darker) return darker.hex;
+
+  // Mathematically unreachable target (e.g. AAA against mid-gray): pick highest contrast endpoint.
+  const whiteRatio = getContrastRatio("#ffffff", bg);
+  const blackRatio = getContrastRatio("#000000", bg);
+  return whiteRatio >= blackRatio ? "#ffffff" : "#000000";
+};
 
 export const enforceContrast = (
   color: string,
@@ -173,15 +307,18 @@ export const enforceContrast = (
   let candidate = normalizeHex(color, "#ffffff");
   const bgL = hexToOklch(background, { l: 0.5, c: 0.03, h: 0 }).l;
 
+  // Preserve the established v1 generation steps for palettes that already
+  // pass. A fixed direction can hit black even when only white is legible.
+  const direction = (bgL < 0.5 ? 1 : -1) * (allowSofter ? 0.03 : 0.05);
   for (let i = 0; i < 10; i += 1) {
     if (getContrastRatio(candidate, background) >= minimumContrast) {
       return candidate;
     }
 
-    const delta = allowSofter ? 0.03 : 0.05;
-    const direction = getContrastAdjustmentDirection(bgL) * delta;
     candidate = adjustOklch(candidate, { dl: direction });
   }
 
-  return candidate;
+  return getContrastRatio(candidate, background) >= minimumContrast
+    ? candidate
+    : findMinimalContrastHex(color, background, minimumContrast);
 };

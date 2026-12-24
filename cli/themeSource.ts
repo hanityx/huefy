@@ -2,6 +2,7 @@ import { validateTheme, validateStudioDraft } from "../extensions/vscode/src/pro
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { recipeToSlice, type ThemeRecipe } from "../src/shared/domain/themeRecipe";
+import { fetchAndReadWithTimeout } from "../src/shared/infra/fetchAndReadWithTimeout";
 import {
   hasConvertibleVsCodePalette,
   parseVsCodeJsonc,
@@ -61,19 +62,22 @@ const requestRpc = async <T>(
   options: SupabaseConfig,
 ): Promise<T> => {
   requireSupabaseConfig(options);
-  const res = await fetch(`${options.supabaseUrl}/rest/v1/rpc/${functionName}`, {
-    method: "POST",
-    headers: {
-      apikey: options.supabaseAnonKey,
-      Authorization: `Bearer ${options.supabaseAnonKey}`,
-      "Content-Type": "application/json",
+  return fetchAndReadWithTimeout(
+    `${options.supabaseUrl}/rest/v1/rpc/${functionName}`,
+    {
+      method: "POST",
+      headers: {
+        apikey: options.supabaseAnonKey,
+        Authorization: `Bearer ${options.supabaseAnonKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
     },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) {
-    throw new Error(`Huefy ${functionName} request failed: ${res.status}`);
-  }
-  return (await res.json()) as T;
+    async (res) => {
+      if (!res.ok) throw new Error(`Huefy ${functionName} request failed: ${res.status}`);
+      return (await res.json()) as T;
+    },
+  );
 };
 
 export const resolveThemeRow = async (

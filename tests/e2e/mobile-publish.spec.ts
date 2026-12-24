@@ -152,6 +152,46 @@ test.describe("mobile Studio publish", { tag: "@feed-fixture" }, () => {
     await reader.close();
   });
 
+  test("simultaneous identical submissions keep one request and one retry @check-same-post", async ({
+    page,
+    context,
+  }) => {
+    const second = await context.newPage();
+    const posts = new Map<Page, string | null>();
+    const both = Promise.withResolvers<void>();
+    await context.route("**/api/publish", async (route) => {
+      const request = route.request();
+      posts.set(request.frame().page(), request.postData());
+      if (posts.size === 2) both.resolve();
+      await both.promise;
+      await route.abort();
+    });
+
+    const tabs = [page, second];
+    const publish = { name: "Publish", exact: true };
+    await Promise.all(
+      tabs.map(async (tab) => {
+        await tab.goto("/studio");
+        await tab.getByRole("button", publish).click();
+        await tab.getByLabel("Theme name").fill(theme.name);
+      }),
+    );
+    await Promise.all(
+      tabs.map(async (tab) => {
+        const dialog = tab.getByRole("dialog");
+        await dialog.getByRole("button", publish).click();
+        await expect(dialog.getByText(/Could not confirm publication/)).toBeVisible();
+      }),
+    );
+    expect(posts.size).toBe(2);
+    expect(JSON.parse(posts.get(page)!).requestId).toBeTruthy();
+    expect(posts.get(second)).toBe(posts.get(page));
+    await second.close();
+    await page.reload();
+    await page.getByRole("button", publish).click();
+    await expect(page.getByRole("button", { name: /Retry.*Mobile Pine/ })).toHaveCount(1);
+  });
+
   test("keeps both rights when two tabs finish distinct publications together @check-concurrent", async ({
     page,
   }) => {

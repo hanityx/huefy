@@ -1,5 +1,8 @@
+import "fake-indexeddb/auto";
+import { clear, createStore } from "idb-keyval";
 import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { resolveThemeRow } from "../../../cli/themeSource";
 import {
   deleteThemeAnon,
   fetchThemeById,
@@ -40,6 +43,7 @@ const makeLocalStorage = () => {
 };
 
 const localStorage = makeLocalStorage();
+const journal = createStore("huefy-publications", "pending");
 
 const stubFetch = (response: unknown = [], ok = true, status = ok ? 200 : 404) => {
   vi.stubGlobal(
@@ -57,7 +61,8 @@ const stubFetch = (response: unknown = [], ok = true, status = ok ? 200 : 404) =
 };
 
 describe("supabase feed counters", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    await clear(journal);
     calls.length = 0;
     localStorage.clear();
     localStorage.setItem("huefy.sb.access_token", "test-jwt");
@@ -65,6 +70,7 @@ describe("supabase feed counters", () => {
     vi.stubGlobal("window", { localStorage });
   });
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
   });
@@ -255,6 +261,98 @@ describe("supabase feed counters", () => {
     deleteToken: "A".repeat(43),
   };
 
+  describe.each(["headers", "body"])("stalled %s", (stage) => {
+    // Deliberately ignore abort, then deliver a late success. Neither a stuck
+    // transport nor a delayed parser may complete a timed-out mutation.
+    const stall = async (send: () => Promise<unknown>, payload?: unknown) => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const started = Promise.withResolvers<void>();
+      const headers = Promise.withResolvers<Response>();
+      const body = Promise.withResolvers<unknown>();
+      const res = { ok: true, status: 200, json: () => body.promise } as Response;
+      const request = vi.fn<typeof fetch>(() => {
+        started.resolve();
+        return headers.promise;
+      });
+      vi.stubGlobal("fetch", request);
+      const result = send().catch((error: unknown) => error);
+      await started.promise;
+      await vi.advanceTimersByTimeAsync(9_000);
+      const init = request.mock.calls[0][1];
+      expect(init?.signal?.aborted).not.toBe(true);
+      if (stage === "body") headers.resolve(res);
+      await vi.advanceTimersByTimeAsync(1_000);
+      const error = await Promise.race([result, "still waiting"]);
+      expect(error).toBeInstanceOf(Error);
+      expect(init?.signal?.aborted).toBe(true);
+      headers.resolve(res);
+      body.resolve(payload);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(request).toHaveBeenCalledTimes(1);
+      vi.useRealTimers();
+      return { error, sent: init?.body };
+    };
+
+    it("retries a publication with the same request ID and frozen body", async () => {
+      const { error, sent } = await stall(() => publishThemeAnon(pine), publishedPine);
+      expect(error).toMatchObject({ code: "unconfirmed" });
+      expect(getAnonDeleteToken(publishedPine.theme.id)).toBeNull();
+      stubFetch(publishedPine);
+      await publishThemeAnon(pine);
+      expect(calls[0].body).toEqual(JSON.parse(String(sent)));
+      expect(getAnonDeleteToken(publishedPine.theme.id)).toBe(publishedPine.deleteToken);
+    });
+
+    it("keeps deletion access until the next confirmed delete", async () => {
+      const { theme, deleteToken } = publishedPine;
+      saveAnonDeleteToken(theme.id, deleteToken);
+      const remove = () => deleteThemeAnon(theme.id, deleteToken);
+      await stall(remove, { deleted: true });
+      expect(getAnonDeleteToken(theme.id)).toBe(deleteToken);
+      stubFetch({ deleted: true });
+      await expect(remove()).resolves.toBe("deleted");
+      expect(getAnonDeleteToken(theme.id)).toBeNull();
+    });
+
+    it("does not repeat a signed-in or anonymous like", async () => {
+      await stall(() => likeTheme("theme-1"));
+      localStorage.clear();
+      await stall(() => unlikeTheme("theme-1"));
+    });
+
+    it("bounds signed-in publishing and liked-theme reads", async () => {
+      await stall(() => publishTheme({ ...pine, handle: "author" }));
+      await stall(fetchMyLikedThemeIds);
+    });
+
+    it("ends a stalled CLI lookup and accepts the next response", async () => {
+      const lookup = () =>
+        resolveThemeRow("theme-1", {
+          supabaseUrl: "https://supabase.test",
+          supabaseAnonKey: "test",
+        });
+      const { error } = await stall(lookup);
+      expect(error).toMatchObject({ message: expect.stringMatching(/timed out/i) });
+      stubFetch([{ id: "theme-1" }]);
+      await expect(lookup()).resolves.toMatchObject({ id: "theme-1" });
+    });
+  });
+
+  it("reuses the committed intent when the second tab still sees an empty local cache", async () => {
+    stubFetch({});
+    await expect(publishThemeAnon(pine)).rejects.toMatchObject({ code: "unconfirmed" });
+    const other = makeLocalStorage();
+    vi.stubGlobal("window", { localStorage: other });
+    await expect(publishThemeAnon(pine)).rejects.toMatchObject({ code: "unconfirmed" });
+    expect(calls).toHaveLength(2);
+    expect(calls[1].body).toEqual(calls[0].body);
+    stubFetch(publishedPine);
+    await publishThemeAnon(pine);
+    expect(calls[2].body).toEqual(calls[0].body);
+    await publishThemeAnon(pine);
+    expect(calls[3].body).not.toEqual(calls[0].body);
+  });
+
   it("requires verified durable storage of the complete intent before sending", async () => {
     vi.stubGlobal("window", {
       localStorage: {
@@ -331,6 +429,7 @@ describe("supabase feed counters", () => {
     await expect(publishThemeAnon(pine)).rejects.toMatchObject({ code: "storage_unavailable" });
     expect(localStorage.getItem(key)).toBe(malformed);
     localStorage.removeItem(key);
+    await clear(journal);
     const legacyKey = key.replace(":v2:", ":v1:");
     localStorage.setItem(legacyKey, record.requestId);
     await expect(publishThemeAnon(pine)).rejects.toMatchObject({ code: "expired" });
@@ -411,6 +510,7 @@ describe("supabase feed counters", () => {
     await fc.assert(
       fc.asyncProperty(fc.array(actions, { minLength: 1, maxLength: 20 }), async (steps) => {
         localStorage.clear();
+        await clear(journal);
         calls.length = 0;
         const original = new Map<string, string>();
         const input = {

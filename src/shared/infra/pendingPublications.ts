@@ -1,6 +1,8 @@
+import { createStore, promisifyRequest } from "idb-keyval";
 import { clampRecipe, type ThemeRecipe } from "@/shared/domain/themeRecipe";
 
 const PREFIX = "huefy:publish:v2:";
+const journal = createStore("huefy-publications", "pending");
 // The RPC can forget a receipt after 48h. Never treat an old request as a new one.
 const RETRY_WINDOW = 48 * 60 * 60 * 1000;
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -120,41 +122,70 @@ function intentKey(data: Publication) {
   });
 }
 
-// Lock the read/create and compare/remove steps, never the network request.
+// A Web Lock serializes the recovery list but does not refresh another tab's
+// localStorage cache in WebKit. Read and reserve the ID in one transaction.
+async function changePublication(
+  key: string,
+  change: (record: PendingPublication | null) => PendingPublication | null,
+) {
+  return journal("readwrite", async (store) => {
+    const raw = await promisifyRequest(store.get(key));
+    const current = raw === undefined ? null : parseRecord(raw, key);
+    const next = change(current);
+    if (next !== current) {
+      if (next) store.put(JSON.stringify(next), key);
+      else store.delete(key);
+      await promisifyRequest(store.transaction);
+    }
+    return next;
+  });
+}
+
 export async function beginPublication(
   input: PublicationInput,
 ): Promise<PendingPublication | null> {
   const data = normalize(input.retry?.data ?? input);
   const identity = intentKey(data);
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(identity));
-  const digest = btoa(String.fromCharCode(...new Uint8Array(hash)));
-  const key = PREFIX + digest;
+  const key = PREFIX + btoa(String.fromCharCode(...new Uint8Array(hash)));
+  const fromForm = input.retry ? JSON.stringify(input.retry) : input.intent?.get(key);
+  if (fromForm) {
+    const previous = parseRecord(fromForm, key);
+    if (intentKey(previous.data) !== identity) throw new Error("Mismatched publication");
+    if (canRetry(previous)) return previous;
+    if (!input.startNew) return null;
+  }
+
   return navigator.locks.request(key, async () => {
     const areas = storageAreas().map((area) => area.storage);
-    const saved = areas.map((area) => area.getItem(key)).find((value) => value !== null) ?? null;
-    const fromForm = input.intent?.get(key);
-    const raw = input.retry ? JSON.stringify(input.retry) : (fromForm ?? saved);
-    if (raw !== null) {
-      const previous = parseRecord(raw, key);
-      if (intentKey(previous.data) !== identity) throw new Error("Mismatched publication");
-      if (canRetry(previous)) {
-        input.intent?.set(key, raw);
-        return previous;
-      }
-      if (!input.startNew) return null;
-    }
+    const cached = areas.map((area) => area.getItem(key)).find((value) => value !== null);
+    const local = cached == null ? null : parseRecord(cached, key);
 
-    if (!input.startNew && areas.some(hasUndatedRequest)) return null;
-    // A stale form must not replace a newer attempt made in another tab.
-    if (saved && canRetry(parseRecord(saved, key))) return null;
-    const record = { key, requestId: crypto.randomUUID(), createdAt: Date.now(), data };
-    const serialized = JSON.stringify(record);
-    // Only a form that showed the tab-only warning may create a session record.
-    // A new probe here could silently downgrade after another tab filled localStorage.
-    const storage = input.sessionOnly ? window.sessionStorage : window.localStorage;
-    storage.setItem(key, serialized);
-    if (storage.getItem(key) !== serialized) throw new Error("Publication not saved");
-    input.intent?.set(key, serialized);
+    let superseded = false;
+    const reserve = (committed: PendingPublication | null) => {
+      const saved = committed ?? local;
+      if (saved) {
+        if (intentKey(saved.data) !== identity) throw new Error("Mismatched publication");
+        if (canRetry(saved)) {
+          // The form expired while another tab created a newer attempt.
+          superseded = Boolean(fromForm);
+          return saved;
+        }
+      }
+      if (!input.startNew && (saved || areas.some(hasUndatedRequest))) return committed;
+      const record = { key, requestId: crypto.randomUUID(), createdAt: Date.now(), data };
+      const serialized = JSON.stringify(record);
+      // The synchronous list also links a restored delete key to its pending request.
+      // Never downgrade a form that promised cross-tab recovery to session storage.
+      const storage = input.sessionOnly ? window.sessionStorage : window.localStorage;
+      storage.setItem(key, serialized);
+      if (storage.getItem(key) !== serialized) throw new Error("Publication not saved");
+      return record;
+    };
+
+    const record = input.sessionOnly ? reserve(null) : await changePublication(key, reserve);
+    if (superseded || !record || !canRetry(record)) return null;
+    input.intent?.set(key, JSON.stringify(record));
     return record;
   });
 }
@@ -163,11 +194,14 @@ export async function finishPublication(ref?: PublicationRef) {
   if (typeof ref?.key !== "string" || !ref.key.startsWith(PREFIX)) return;
   try {
     await navigator.locks.request(ref.key, async () => {
+      const matches = (raw: string | null) =>
+        raw && parseRecord(raw, ref.key).requestId === ref.requestId;
       for (const { storage } of storageAreas()) {
-        const raw = storage.getItem(ref.key);
-        if (raw && parseRecord(raw, ref.key).requestId === ref.requestId)
-          storage.removeItem(ref.key);
+        if (matches(storage.getItem(ref.key))) storage.removeItem(ref.key);
       }
+      await changePublication(ref.key, (saved) =>
+        saved?.requestId === ref.requestId ? null : saved,
+      );
     });
   } catch {
     // A confirmed publish must not look failed if cleanup becomes unavailable.

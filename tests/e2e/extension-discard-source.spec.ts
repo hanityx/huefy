@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { createMockVsCodeExtensionInitScript } from "../../scripts/qa/qa-helpers.mjs";
 
 const cssRoles = [
@@ -20,10 +20,22 @@ const cssRoles = [
 
 type DraftMessage = {
   type: string;
+  live?: boolean;
   draft?: {
     editingTheme?: { ui: Record<string, string>; tokens: Record<string, { color: string }> };
   };
 };
+
+const messages = (page: Page) =>
+  page.evaluate(
+    () =>
+      (window as Window & { __huefyMockVsCodeMessages?: DraftMessage[] })
+        .__huefyMockVsCodeMessages ?? [],
+  );
+
+const latestDraft = async (page: Page) =>
+  (await messages(page)).filter((receipt) => receipt.type === "save-studio-draft").at(-1)?.draft
+    ?.editingTheme;
 
 test("Extension Studio discards to its installed-source colors without applying with Live off", async ({
   page,
@@ -48,21 +60,11 @@ test("Extension Studio discards to its installed-source colors without applying 
   const baseline = await colors();
   expect(baseline).toHaveLength(14);
   expect(baseline.every((color) => /^#[0-9a-f]{6}$/i.test(color))).toBe(true);
-  const messages = () =>
-    page.evaluate(
-      () =>
-        (window as Window & { __huefyMockVsCodeMessages?: DraftMessage[] })
-          .__huefyMockVsCodeMessages ?? [],
-    );
-  const latestDraft = async () =>
-    (await messages()).filter((receipt) => receipt.type === "save-studio-draft").at(-1)?.draft
-      ?.editingTheme;
-
   await studio.getByRole("button", { name: "Apply option 2", exact: true }).click();
   await expect.poll(colors).not.toEqual(baseline);
   const generated = await colors();
   expect(generated[0]).not.toBe(baseline[0]);
-  await expect.poll(async () => (await latestDraft())?.ui.background).toBe(generated[0]);
+  await expect.poll(async () => (await latestDraft(page))?.ui.background).toBe(generated[0]);
 
   // An edit outside the wheel must not silently replace the installed reset target.
   await studio.getByRole("button", { name: "Fine-tune", exact: true }).click();
@@ -96,7 +98,7 @@ test("Extension Studio discards to its installed-source colors without applying 
         ]),
     ),
   };
-  await expect.poll(latestDraft).toMatchObject(expected);
+  await expect.poll(() => latestDraft(page)).toMatchObject(expected);
   // The active picker entry must include settings overrides just like "Use active theme".
   await page.getByTestId("ext-source-trigger").click();
   await source
@@ -105,12 +107,12 @@ test("Extension Studio discards to its installed-source colors without applying 
     .click();
   await expect(source).toHaveCount(0);
   expect(
-    (await messages()).filter(({ type }) => type === "request-current-theme-snapshot"),
+    (await messages(page)).filter(({ type }) => type === "request-current-theme-snapshot"),
   ).toHaveLength(1);
-  expect((await messages()).filter((receipt) => receipt.type === "apply-theme")).toEqual([]);
+  expect((await messages(page)).filter((receipt) => receipt.type === "apply-theme")).toEqual([]);
 });
 
-test("Packs changes the host layer without replacing Studio’s draft or leaving a stale apply badge", async ({
+test("Packs pauses Live, keeps Studio’s draft and updates the host apply badge @check-pause", async ({
   page,
   baseURL,
 }) => {
@@ -125,9 +127,26 @@ test("Packs changes the host layer without replacing Studio’s draft or leaving
     studio
       .locator("#huefy-extension-preview")
       .evaluate((el) => el.style.getPropertyValue("--huefy-preview-bg"));
-  await studio.getByRole("button", { name: "Apply option 2", exact: true }).click();
-  const draft = await background();
+  const editBackground = async (color: string) => {
+    await studio.getByRole("button", { name: "Fine-tune", exact: true }).click();
+    const hex = studio.getByRole("textbox", { name: "Background HEX value", exact: true });
+    await hex.fill(color);
+    await hex.press("Enter");
+    await expect.poll(background).toBe(color);
+    await hex.press("Escape");
+  };
+  const draft = "#234768";
+  await editBackground(draft);
+  const live = studio.getByRole("button", { name: "Live", exact: true });
+  const applies = async () => (await messages(page)).filter(({ type }) => type === "apply-theme");
+  await live.click();
+  await expect(live).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(applies).toMatchObject([{ live: true }]);
+  const beforeSwitch = (await messages(page)).length;
   await tab("Packs").click();
+  await expect
+    .poll(async () => (await messages(page)).slice(beforeSwitch).map(({ type }) => type))
+    .toContain("clear-live-apply");
   await packs
     .getByRole("article")
     .first()
@@ -135,6 +154,7 @@ test("Packs changes the host layer without replacing Studio’s draft or leaving
     .click();
   await expect(packs.getByRole("status")).toContainText("Applied");
   await tab("Studio").click();
+  await expect(live).toHaveAttribute("aria-pressed", "false");
   await expect(studio.getByText("Previous apply", { exact: true })).toBeVisible();
   await tab("Packs").click();
   await packs.getByRole("button", { name: "Revert", exact: true }).click();
@@ -142,4 +162,10 @@ test("Packs changes the host layer without replacing Studio’s draft or leaving
   await tab("Studio").click();
   await expect(studio.getByText("Unapplied", { exact: true })).toBeVisible();
   expect(await background()).toEqual(draft);
+
+  const before = await applies();
+  const next = "#203655";
+  await editBackground(next);
+  await expect.poll(async () => (await latestDraft(page))?.ui.background).toBe(next);
+  expect(await applies()).toEqual(before);
 });

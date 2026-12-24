@@ -1,5 +1,6 @@
 import { clampRecipe, type ThemeRecipe } from "@/shared/domain/themeRecipe";
 import { normalizeFeedSearchQuery } from "@/shared/domain/feedSearch";
+import { fetchAndReadWithTimeout } from "./fetchAndReadWithTimeout";
 import { getAccessToken, signOut } from "@/shared/infra/supabaseAuth";
 import {
   isGithubAuthEnabled,
@@ -171,54 +172,6 @@ async function parseJsonArray<T>(res: Response, context: string): Promise<T[]> {
   return data as T[];
 }
 
-const LIVE_FETCH_TIMEOUT_MS = 10_000;
-
-/**
- * Bound the ENTIRE HTTP read lifecycle — both connection/headers AND response body
- * consumption/parsing — under a single AbortController deadline so stalled bodies
- * cannot hang detail/profile/feed reads indefinitely.
- */
-const fetchAndReadWithTimeout = async <T>(
-  input: string,
-  init: RequestInit,
-  consumeResponse: (res: Response) => Promise<T>,
-  timeoutMs = LIVE_FETCH_TIMEOUT_MS,
-): Promise<T> => {
-  if (typeof AbortController === "undefined") {
-    const res = await fetch(input, init);
-    return consumeResponse(res);
-  }
-  const controller = new AbortController();
-  const cancel = () => controller.abort();
-  if (init.signal?.aborted) cancel();
-  else init.signal?.addEventListener("abort", cancel, { once: true });
-  let timedOut = false;
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  const timeoutPromise = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      timedOut = true;
-      controller.abort();
-      reject(new Error(`Supabase request timed out after ${timeoutMs}ms`));
-    }, timeoutMs);
-  });
-
-  try {
-    const work = (async () => {
-      const res = await fetch(input, { ...init, signal: controller.signal });
-      return consumeResponse(res);
-    })();
-    return await Promise.race([work, timeoutPromise]);
-  } catch (error) {
-    if (timedOut) {
-      throw new Error(`Supabase request timed out after ${timeoutMs}ms`);
-    }
-    throw error;
-  } finally {
-    init.signal?.removeEventListener("abort", cancel);
-    if (timer !== null) clearTimeout(timer);
-  }
-};
-
 export async function fetchThemePage({
   sort = "Recent",
   limit,
@@ -323,6 +276,20 @@ export async function fetchThemesByHandle(handle: string, limit = 120): Promise<
   );
 }
 
+async function authenticatedRows<T>(path: string, context: string, body?: object): Promise<T[]> {
+  return fetchAndReadWithTimeout(
+    `${SUPABASE_URL}/rest/v1/${path}`,
+    { headers: authHeaders(), method: body ? "POST" : "GET", body: JSON.stringify(body) },
+    async (res) => {
+      if (!res.ok) {
+        if (res.status === 401 && getAccessToken()) signOut();
+        throw new Error(`Supabase ${context} failed: ${res.status}`);
+      }
+      return parseJsonArray<T>(res, context);
+    },
+  );
+}
+
 /** Publish a recipe. Returns the inserted row. */
 export async function publishTheme(input: {
   handle: string;
@@ -333,26 +300,37 @@ export async function publishTheme(input: {
   if (!supabaseConfigured) {
     throw new Error("Supabase is not configured");
   }
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/publish_theme`, {
-    method: "POST",
-    headers: authHeaders(),
-    body: JSON.stringify({
-      theme_name: input.name,
-      theme_recipe: clampRecipe(input.recipe),
-      parent: input.parentId ?? null,
-    }),
+  const rows = await authenticatedRows<ThemeRow>("rpc/publish_theme", "publish", {
+    theme_name: input.name,
+    theme_recipe: clampRecipe(input.recipe),
+    parent: input.parentId ?? null,
   });
-  if (!res.ok) {
-    if (res.status === 401 && getAccessToken()) {
-      signOut();
-    }
-    throw new Error(`Supabase publish failed: ${res.status}`);
-  }
-  const rows = (await parseJsonArray<ThemeRow>(res, "publish")).map(normalizeThemeRow);
   if (!rows[0]) {
     throw new Error("Supabase publish returned no row");
   }
-  return rows[0];
+  return normalizeThemeRow(rows[0]);
+}
+
+const asRecord = (data: unknown) =>
+  data && typeof data === "object" && !Array.isArray(data)
+    ? (data as Record<string, unknown>)
+    : null;
+
+// Decode only. Never finish an intent, discard a key or start a fallback
+// request from a response that arrives after its deadline.
+function postAction(
+  url: string,
+  body: object,
+  headers: Record<string, string> = { "Content-Type": "application/json" },
+) {
+  return fetchAndReadWithTimeout(
+    url,
+    { method: "POST", headers, body: JSON.stringify(body) },
+    async (res) => {
+      const data: unknown = res.status === 204 ? null : await res.json?.().catch(() => null);
+      return { res, data };
+    },
+  );
 }
 
 /** Publish a recipe anonymously via /api/publish (v1 zero-account flow). */
@@ -364,26 +342,13 @@ export async function publishThemeAnon(input: PublicationInput): Promise<Publish
     throw new PublishApiError("storage_unavailable");
   });
   if (!intent) throw new PublishApiError("expired");
-  let res: Response;
-  try {
-    res = await fetch("/api/publish", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...intent.data, requestId: intent.requestId }),
-    });
-  } catch {
+  const { res, data } = await postAction("/api/publish", {
+    ...intent.data,
+    requestId: intent.requestId,
+  }).catch(() => {
     throw new PublishApiError("unconfirmed", "Network error during publish");
-  }
-
-  let payload: Record<string, unknown> | null = null;
-  try {
-    const parsed: unknown = await res.json();
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-      payload = parsed as Record<string, unknown>;
-    }
-  } catch {
-    payload = null;
-  }
+  });
+  const payload = asRecord(data);
 
   if (!res.ok) {
     const errCode = typeof payload?.error === "string" ? payload.error : "";
@@ -430,14 +395,10 @@ export async function deleteThemeAnon(
   themeId: string,
   deleteToken: string,
 ): Promise<"deleted" | "not_found"> {
-  const res = await fetch("/api/theme-delete", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ themeId, deleteToken }),
-  });
+  const { res, data } = await postAction("/api/theme-delete", { themeId, deleteToken });
   // An HTML/proxy reply is not confirmation, even with a 200 status.
   if (res.ok || res.status === 404) {
-    const payload = await res.json().catch(() => null);
+    const payload = asRecord(data);
     if (res.ok ? payload?.deleted === true : payload?.error === "not_found") {
       await finishPublication(getAnonDeleteAccess(themeId)?.pending);
       removeAnonDeleteToken(themeId);
@@ -453,108 +414,55 @@ export async function deleteThemeAnon(
 /** Theme ids the signed-in user has liked (RLS returns only their own rows). */
 export async function fetchMyLikedThemeIds(): Promise<string[]> {
   if (!supabaseConfigured || !isGithubAuthEnabled() || !getAccessToken()) return [];
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/theme_likes?select=theme_id`, {
-    headers: authHeaders(),
-  });
-  if (!res.ok) {
-    if (res.status === 401 && getAccessToken()) {
-      signOut();
-    }
-    throw new Error(`Supabase likes fetch failed: ${res.status}`);
-  }
-  const rows = await parseJsonArray<{ theme_id?: unknown }>(res, "likes fetch");
+  const rows = await authenticatedRows<{ theme_id?: unknown }>(
+    "theme_likes?select=theme_id",
+    "likes fetch",
+  );
   return rows.map((r) => (typeof r?.theme_id === "string" ? r.theme_id : "")).filter(Boolean);
 }
 
-async function isRateLimitResponse(res: Response): Promise<boolean> {
-  if (res.status === 429) return true;
-  try {
-    const payload = (await res.json()) as {
-      code?: unknown;
-      message?: unknown;
-      error?: unknown;
-    };
-    if (payload?.code === "42901" || payload?.error === "rate_limited") {
-      return true;
-    }
-    if (typeof payload?.message === "string" && /rate limit exceeded/i.test(payload.message)) {
-      return true;
-    }
-  } catch {
-    /* ignore non-JSON error body */
-  }
-  return false;
-}
-
-async function parseLikeMutationResponse(
-  res: Response,
-  fallbackLiked: boolean,
-): Promise<LikeMutationResult | undefined> {
-  if (res.status === 204 || typeof res.json !== "function") return undefined;
-  try {
-    const payload: unknown = await res.json();
-    const row = Array.isArray(payload) ? payload[0] : payload;
-    if (!row || typeof row !== "object") return undefined;
-    const record = row as Record<string, unknown>;
-    const rawCount = record.likeCount ?? record.like_count;
-    const numericCount =
-      typeof rawCount === "number" || typeof rawCount === "string" ? Number(rawCount) : Number.NaN;
-    if (!Number.isFinite(numericCount) || numericCount < 0) return undefined;
-    const isLiked =
-      typeof record.isLiked === "boolean"
-        ? record.isLiked
-        : typeof record.is_liked === "boolean"
-          ? record.is_liked
-          : typeof record.liked === "boolean"
-            ? record.liked
-            : fallbackLiked;
-    return { isLiked, likeCount: numericCount };
-  } catch {
-    return undefined;
-  }
-}
-
-async function toggleAnonymousLike(
-  themeId: string,
-  liked: boolean,
-): Promise<LikeMutationResult | undefined> {
-  const res = await fetch("/api/like", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ themeId, liked }),
-  });
-  if (res.ok) return parseLikeMutationResponse(res, liked);
-  if (await isRateLimitResponse(res)) {
-    throw new LikeRateLimitError();
-  }
-  throw new Error(`Anonymous ${liked ? "like" : "unlike"} failed: ${res.status}`);
-}
-
-/** Like a theme via authenticated Supabase RPC or the server-guarded /api/like endpoint. */
+/** Retry anonymously only after an explicit 401, never on an uncertain result. */
 async function toggleThemeLike(
   themeId: string,
   liked: boolean,
 ): Promise<LikeMutationResult | undefined> {
   if (!supabaseConfigured) return undefined;
   const token = isGithubAuthEnabled() ? getAccessToken() : null;
-  if (!token) {
-    return toggleAnonymousLike(themeId, liked);
+  let signedIn = token
+    ? await postAction(
+        `${SUPABASE_URL}/rest/v1/rpc/toggle_theme_like`,
+        { target_theme_id: themeId, liked },
+        authHeaders(token),
+      )
+    : null;
+  if (signedIn?.res.status === 401) {
+    signOut();
+    signedIn = null;
+  }
+  const { res, data } = signedIn ?? (await postAction("/api/like", { themeId, liked }));
+  const row = asRecord(Array.isArray(data) ? data[0] : data);
+  if (!res.ok) {
+    if (
+      res.status === 429 ||
+      row?.code === "42901" ||
+      row?.error === "rate_limited" ||
+      (typeof row?.message === "string" && /rate limit exceeded/i.test(row.message))
+    ) {
+      throw new LikeRateLimitError();
+    }
+    throw new Error(
+      `${signedIn ? "Supabase" : "Anonymous"} ${liked ? "like" : "unlike"} failed: ${res.status}`,
+    );
   }
 
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/toggle_theme_like`, {
-    method: "POST",
-    headers: authHeaders(token),
-    body: JSON.stringify({ target_theme_id: themeId, liked }),
-  });
-  if (res.ok) return parseLikeMutationResponse(res, liked);
-  if (res.status === 401) {
-    signOut();
-    return toggleAnonymousLike(themeId, liked);
-  }
-  if (await isRateLimitResponse(res)) {
-    throw new LikeRateLimitError();
-  }
-  throw new Error(`Supabase ${liked ? "like" : "unlike"} failed: ${res.status}`);
+  if (!row) return undefined;
+  const count = row.likeCount ?? row.like_count;
+  if (typeof count !== "number" && typeof count !== "string") return undefined;
+  const likeCount = Number(count);
+  if (!Number.isFinite(likeCount) || likeCount < 0) return undefined;
+  const isLiked =
+    [row.isLiked, row.is_liked, row.liked].find((value) => typeof value === "boolean") ?? liked;
+  return { isLiked, likeCount };
 }
 
 export async function likeTheme(themeId: string): Promise<LikeMutationResult | undefined> {

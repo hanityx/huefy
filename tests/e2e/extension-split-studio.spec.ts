@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { validateStudioDraft } from "../../extensions/vscode/src/protocol/studioDraft";
 import { createMockVsCodeExtensionInitScript } from "../../scripts/qa/qa-helpers.mjs";
 
 test.use({
@@ -699,11 +700,31 @@ test("pinning after removing #9 of 10 pins generates a unique next name without 
   expect(pinLabels.filter((label) => /#10$/.test(label))).toHaveLength(1);
 });
 
-test("Export JSON and Copy palette JSON emit distinct copy feedback for their distinct payloads", async ({
+test("Export JSON preserves the source, pin and latest edit; Copy palette JSON exports the edit @check-draft-export", async ({
   page,
 }) => {
-  await page.getByRole("button", { name: "Export", exact: true }).click();
+  const preview = page.locator("#huefy-extension-preview");
+  const background = () =>
+    preview.evaluate((el) => el.style.getPropertyValue("--huefy-preview-bg").toLowerCase());
+  const edit = async (color: string) => {
+    await page.getByRole("button", { name: "Fine-tune", exact: true }).click();
+    const hex = page.getByRole("textbox", { name: "Background HEX value", exact: true });
+    await hex.fill(color);
+    await hex.press("Enter");
+    await expect.poll(background).toBe(color);
+    await hex.press("Escape");
+  };
+  const original = await background();
+  const pinned = "#18304e";
+  const edited = "#09284d";
+  const openExport = page.getByRole("button", { name: "Export", exact: true });
   const sheet = page.getByRole("region", { name: "Export", exact: true });
+  await edit(pinned);
+  await openExport.click();
+  await sheet.getByRole("button", { name: "Pin variant", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await edit(edited);
+  await openExport.click();
   await sheet.getByRole("button", { name: "Copy palette JSON", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: /^Palette JSON copied$/ })).toBeVisible();
   await sheet.getByRole("button", { name: "Export JSON", exact: true }).click();
@@ -716,8 +737,17 @@ test("Export JSON and Copy palette JSON emit distinct copy feedback for their di
       .map((m) => JSON.parse(m.text!) as Record<string, unknown>),
   );
   expect(payloads).toHaveLength(2);
-  expect(payloads[0]).toHaveProperty("colors");
-  expect(payloads[1]).toHaveProperty("editingTheme");
+  expect(payloads[0]).toMatchObject({ colors: { "editor.background": edited } });
+  const sourceTheme = { ui: { background: original } };
+  expect(validateStudioDraft(payloads[1])).toMatchObject({
+    ok: true,
+    draft: {
+      version: 1,
+      sourceTheme,
+      editingTheme: { ui: { background: edited } },
+      savedVariants: [{ sourceTheme, theme: { ui: { background: pinned } } }],
+    },
+  });
 });
 
 test("Packs apply buttons expose distinct accessible names while keeping visible text and Packs tab fits at 220px", async ({

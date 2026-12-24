@@ -6,7 +6,7 @@ Huefy is released under the MIT License. This web distribution (`dist/`) bundles
 
 ---
 
-## Bundled Runtime Libraries (20 packages)
+## Bundled Runtime Libraries (21 packages)
 
 | Package | Version | License | Upstream / Author |
 | --- | --- | --- | --- |
@@ -23,6 +23,7 @@ Huefy is released under the MIT License. This web distribution (`dist/`) bundles
 | `@vscode/diff` | `0.0.2-145` | MIT | [Microsoft Corporation](https://github.com/microsoft/vscode-packages) |
 | `culori` | `4.0.2` | MIT | [Dan Burzo](https://github.com/Evercoder/culori) |
 | `dompurify` | `3.5.1` | Apache-2.0 *(dual: MPL-2.0 OR Apache-2.0)* | [Dr.-Ing. Mario Heiderich, Cure53](https://github.com/cure53/DOMPurify) |
+| `idb-keyval` | `6.3.0` | Apache-2.0 | [Jake Archibald](https://github.com/jakearchibald/idb-keyval) |
 | `jsonc-parser` | `3.3.1` | MIT | [Microsoft Corporation](https://github.com/microsoft/node-jsonc-parser) |
 | `marked` | `14.0.0` | MIT + BSD-3-Clause | [Christopher Jeffrey](https://github.com/markedjs/marked) |
 | `monaco-editor` | `0.58.0` | MIT | [Microsoft Corporation](https://github.com/microsoft/monaco-editor) |
@@ -46,6 +47,7 @@ Huefy is released under the MIT License. This web distribution (`dist/`) bundles
 - **`@vscode/diff@0.0.2-145`** (MIT): Copyright (c) Microsoft Corporation.
 - **`culori@4.0.2`** (MIT): Copyright (c) 2018 Dan Burzo
 - **`dompurify@3.5.1`** (Apache-2.0 *(dual: MPL-2.0 OR Apache-2.0)*): Copyright (c) Cure53 and other contributors — Redistributed under Apache-2.0 from its dual `(MPL-2.0 OR Apache-2.0)` license.
+- **`idb-keyval@6.3.0`** (Apache-2.0): Copyright 2016, Jake Archibald
 - **`jsonc-parser@3.3.1`** (MIT): Copyright (c) Microsoft
 - **`marked@14.0.0`** (MIT + BSD-3-Clause): Copyright (c) 2018+, MarkedJS (https://github.com/markedjs/) / Copyright (c) 2011-2018, Christopher Jeffrey (https://github.com/chjj/) / Copyright © 2004, John Gruber
 - **`monaco-editor@0.58.0`** (MIT): Copyright (c) 2016 - present Microsoft Corporation — Includes the Codicons icon font (`codicon.ttf`, Copyright (c) Microsoft Corporation), which is licensed under CC BY 4.0, not MIT — see the Codicons section below.
@@ -229,7 +231,7 @@ No endorsement by Microsoft Corporation is implied.
 
 ### Apache License, Version 2.0
 
-Applies to `dompurify@3.5.1`, `web-vitals@6.2.3`:
+Applies to `dompurify@3.5.1`, `idb-keyval@6.3.0`, `web-vitals@6.2.3`:
 
 ```text
                                  Apache License

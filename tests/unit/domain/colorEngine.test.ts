@@ -37,24 +37,13 @@ describe("colorEngine", () => {
     expect(getContrastRatio(adjusted, "#0b1221")).toBeGreaterThanOrEqual(4.5);
   });
 
-  it("moves a dark-theme foreground away from the background when boosting contrast", () => {
-    const background = "#1f1f1f";
-    const adjusted = enforceContrast("#303030", background, 4.5);
-
-    expect(hexToOklch(adjusted).l).toBeGreaterThan(hexToOklch("#303030").l);
-    expect(getContrastRatio(adjusted, background)).toBeGreaterThan(
-      getContrastRatio("#303030", background),
-    );
-  });
-
-  it("moves a light-theme foreground away from the background when boosting contrast", () => {
-    const background = "#e0e0e0";
-    const adjusted = enforceContrast("#dadada", background, 4.5);
-
-    expect(hexToOklch(adjusted).l).toBeLessThan(hexToOklch("#dadada").l);
-    expect(getContrastRatio(adjusted, background)).toBeGreaterThan(
-      getContrastRatio("#dadada", background),
-    );
+  it.each([
+    ["#303030", "#1f1f1f"],
+    ["#dadada", "#e0e0e0"],
+    ["#707070", "#707070"],
+  ])("meets the contrast target rather than just improving %s on %s", (color, background) => {
+    const adjusted = enforceContrast(color, background, 4.5);
+    expect(getContrastRatio(adjusted, background)).toBeGreaterThanOrEqual(4.5);
   });
 
   it("round-trips oklch to hex output format", () => {

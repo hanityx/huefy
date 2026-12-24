@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-const FEED_MIN_BY_PROJECT = { "chromium-desktop": 25, "webkit-mobile": 25 };
+const FEED_MIN_BY_PROJECT = { "chromium-desktop": 26, "webkit-mobile": 26 };
 
 const DEFAULT_MIN_BY_PROJECT = { "chromium-desktop": 199, "webkit-mobile": 190 };
 
@@ -20,6 +20,8 @@ const WEB_JOURNEYS = [
   "check-merge",
   "check-conflict",
   "check-packs",
+  "check-pause",
+  "check-draft-export",
   "check-reload",
   "check-export",
   "check-drag",
@@ -33,6 +35,7 @@ const WEB_JOURNEYS = [
 const FEED_JOURNEYS = [
   "check-recover",
   "check-concurrent",
+  "check-same-post",
   "check-resave",
   "check-backup",
   "check-expiry",

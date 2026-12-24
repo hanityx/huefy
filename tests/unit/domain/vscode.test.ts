@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 import { themeFromRecipe } from "../../../cli/themeSource";
 import { buildHuefyMonacoThemeData } from "../../../src/features/editor/monacoThemeData";
 import { buildJetBrainsIcls } from "../../../src/shared/targets/jetbrainsIcls";
-import { encodeRecipeParam } from "../../../src/shared/domain/themeRecipe";
+import { generateComposerPalette } from "../../../src/features/builder/colorComposerLogic";
+import { FEED_CATALOG_ITEMS } from "../../../src/shared/domain/feedCatalog";
+import {
+  encodeRecipeParam,
+  recipeToTheme,
+  type ThemeRecipe,
+} from "../../../src/shared/domain/themeRecipe";
 import { themeFromEncodedRecipe } from "../../../src/shared/infra/vscodeLiveApplyHost";
 import { sanitizeTheme } from "../../../src/shared/model/sanitize";
 import { getWcagContrastRatio } from "../../../scripts/qa/validators/colors.mjs";
@@ -57,6 +63,59 @@ describe("explicit appearance belongs to its source background", () => {
 });
 
 describe("derived workbench contrast", () => {
+  const pairs = [
+    ["button.foreground", "button.background", 4.5],
+    ["button.foreground", "button.hoverBackground", 4.5],
+    ["badge.foreground", "badge.background", 4.5],
+    ["activityBarBadge.foreground", "activityBarBadge.background", 4.5],
+    ["statusBarItem.remoteForeground", "statusBarItem.remoteBackground", 4.5],
+    ["statusBar.debuggingForeground", "statusBar.debuggingBackground", 4.5],
+    ["list.activeSelectionForeground", "list.activeSelectionBackground", 4.5],
+    ["list.inactiveSelectionForeground", "list.inactiveSelectionBackground", 4.5],
+    ["list.hoverForeground", "list.hoverBackground", 4.5],
+    ["editorCodeLens.foreground", "editor.background", 4.5],
+    ["input.placeholderForeground", "input.background", 4.5],
+    ["editorInlayHint.foreground", "editorInlayHint.background", 4.5],
+    ["tab.inactiveForeground", "tab.inactiveBackground", 3.2],
+    ["activityBar.inactiveForeground", "activityBar.background", 3.2],
+  ] as const;
+
+  function checkContrast(colors: Record<string, string>, name: string) {
+    for (const [text, fill, min] of pairs) {
+      const ratio = getWcagContrastRatio(colors[text], colors[fill]);
+      if (!(ratio >= min))
+        throw new Error(`${name}: ${text} on ${fill} is ${ratio}, expected >= ${min}`);
+    }
+  }
+
+  it("checks final output pairs for the official catalog", () => {
+    expect(FEED_CATALOG_ITEMS).toHaveLength(108);
+    for (const { id, recipe } of FEED_CATALOG_ITEMS) {
+      checkContrast(buildVsCodeThemeJson(recipeToTheme(recipe)).colors, id);
+    }
+  });
+
+  it.each(["dark", "light"] as const)("checks 1,152 generated %s palettes", (appearance) => {
+    let count = 0;
+    for (const surface of ["default", "harmonized"] as const) {
+      for (const mood of ["safe", "bold"] as const) {
+        for (const seed of [0, 1, 1715004, 0xffffffff]) {
+          for (let hue = 0; hue < 360; hue += 5) {
+            const overrides = generateComposerPalette(hue, mood, seed, appearance, surface);
+            const recipe: ThemeRecipe = { schema: 1, appearance, mood, seed, hue, overrides };
+            const settings = buildSettingsPayload(recipeToTheme(recipe));
+            checkContrast(
+              settings["workbench.colorCustomizations"],
+              `${surface} ${mood} seed=${seed} hue=${hue}`,
+            );
+            count++;
+          }
+        }
+      }
+    }
+    expect(count).toBe(1152);
+  });
+
   it.each([
     ["#ffffff", "#202020", "#007554"],
     ["#101820", "#eeeeee", "#777777"],
@@ -77,24 +136,7 @@ describe("derived workbench contrast", () => {
       expect(colors["button.background"]).toBe(accent);
       expect(theme.tokens.keyword).toEqual({ color: accent, locked: true });
       expect(colors["button.hoverBackground"]).not.toBe(accent);
-      for (const [text, fill, min] of [
-        ["button.foreground", "button.background", 4.5],
-        ["button.foreground", "button.hoverBackground", 4.5],
-        ["badge.foreground", "badge.background", 4.5],
-        ["activityBarBadge.foreground", "activityBarBadge.background", 4.5],
-        ["statusBarItem.remoteForeground", "statusBarItem.remoteBackground", 4.5],
-        ["statusBar.debuggingForeground", "statusBar.debuggingBackground", 4.5],
-        ["list.activeSelectionForeground", "list.activeSelectionBackground", 4.5],
-        ["list.inactiveSelectionForeground", "list.inactiveSelectionBackground", 4.5],
-        ["list.hoverForeground", "list.hoverBackground", 4.5],
-        ["editorCodeLens.foreground", "editor.background", 4.5],
-        ["input.placeholderForeground", "input.background", 4.5],
-        ["editorInlayHint.foreground", "editorInlayHint.background", 4.5],
-        ["tab.inactiveForeground", "tab.inactiveBackground", 3.2],
-        ["activityBar.inactiveForeground", "activityBar.background", 3.2],
-      ] as const) {
-        expect(getWcagContrastRatio(colors[text], colors[fill]), fill).toBeGreaterThanOrEqual(min);
-      }
+      checkContrast(colors, background);
     },
   );
 });
