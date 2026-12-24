@@ -1,6 +1,6 @@
 import type { PortableSourceEditor } from "@/shared/ui/panelContracts";
 import type { Theme } from "@/shared/model/models";
-import type { ToastState } from "@/app/toast/useToast";
+import type { ToastState } from "@/shared/ui/useToast";
 
 type ThemeExportsResult = ReturnType<
   (typeof import("../exports/useThemeExports"))["useThemeExports"]

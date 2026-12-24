@@ -29,7 +29,7 @@ import { isSameHexColor } from "@/shared/model/hexUtils";
 import { getChangedFineTuneRoles, type FineTuneUiRole } from "@/shared/infra/vscode";
 import { filterFamousThemes, type FamousThemeAppearanceFilter } from "@/shared/model/famousThemes";
 import { resolvePreviewPresetId } from "@/shared/model/preview";
-import { supabaseConfigured } from "@/shared/infra/supabaseFeed";
+import { useStudioPublish } from "./useStudioPublish";
 import { famousThemeNoteMessageKey } from "@/shared/model/i18n";
 import { MAX_PIN_COUNT, tokenKeys, type TokenKey } from "@/shared/model/models";
 import {
@@ -108,7 +108,8 @@ export function BuilderPanel({
   } = useBuilderThemeImport({ portableSource, onApplyPopularTheme, onLoadReferenceJson });
   const copyRecipeRef = useRef<() => Promise<boolean>>(null);
   const applyExternalPaletteRef = useRef<(palette: ComposerPalette) => void>(null);
-  const publishRef = useRef<() => void>(null);
+  const sourceName = portableSource?.active ? (portableSource.sourceName ?? theme.name) : undefined;
+  const { publish, publishRef, publicationUI } = useStudioPublish(t, sourceName);
 
   const composerPalette = useMemo(() => themeToComposerPalette(theme), [theme]);
   // Leaving a shared link starts a new session: its parent and locks must not
@@ -450,9 +451,7 @@ export function BuilderPanel({
                 displayNameOverride={
                   activeFamousItem?.label ?? (theme.name || baseCompareTheme.name)
                 }
-                portableSourceName={
-                  portableSource?.active ? (portableSource.sourceName ?? theme.name) : undefined
-                }
+                portableSourceName={sourceName}
                 paletteOverride={composerPalette}
                 sourceAppearance={detectThemeAppearance(theme)}
                 originalPalette={comparingOriginal ? basePalette : undefined}
@@ -467,6 +466,7 @@ export function BuilderPanel({
                 }
                 copyRecipeRef={copyRecipeRef}
                 applyExternalPaletteRef={applyExternalPaletteRef}
+                publish={publish}
                 publishRef={publishRef}
                 activeRoleKey={activeRoleKey}
                 subtitle={
@@ -504,6 +504,7 @@ export function BuilderPanel({
                 onCloseFloatingControls={closeFloatingComposer}
                 shortcutsEnabled={shortcutsEnabled}
               />
+              {publicationUI}
               <BuilderPreviewCard
                 theme={theme}
                 previewText={previewText}
@@ -534,7 +535,7 @@ export function BuilderPanel({
               onSetColorBlindMode={onSetColorBlindMode}
               onPinCurrent={onPinCurrent}
               copyRecipeRef={copyRecipeRef}
-              onPublish={supabaseConfigured ? () => publishRef.current?.() : undefined}
+              onPublish={publish ? () => publishRef.current?.() : undefined}
               sources={mobileTab === "sources" ? renderSourcesContent() : null}
               pinDisabled={pins.length >= MAX_PIN_COUNT}
               contrast={toolPreviews.contrast}

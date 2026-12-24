@@ -40,6 +40,18 @@ def exercise(vsix):
                 print("PASS " + name)
             else:
                 raise AssertionError(name + ": verifier accepted an invalid artifact")
+        candidate = Path(temp, "wrong-entry.vsix")
+        with ZipFile(candidate, "w") as target:
+            for row in source.infolist():
+                target.writestr(row.filename, source.read(row.filename), compress_type=row.compress_type)
+            target.writestr("extension/dist/assets/unused.js", 'fetch("/api/publish")')
+        try:
+            verifier.verify(candidate)
+        except ValueError as error:
+            if "Web-only endpoints" not in str(error):
+                raise
+        else:
+            raise AssertionError("packaging public routes in the WebView must fail")
         # Future registration: a new declared locale must ship manifest + notices + functional Studio.
         future = {**verifier.source_witnesses(), "qaa": ["Apply [QA]", "Studio unavailable [QA]"]}
         real_entry = verifier.verify(vsix)["webviewEntrypointAssets"]
@@ -67,7 +79,7 @@ def exercise(vsix):
                         print("PASS registered extra language without Studio is rejected")
                     else:
                         raise AssertionError("registered extra language lacked its Studio copy")
-    print(f"PASS complete archive + {len(cases) + 2} release regressions")
+    print(f"PASS complete archive + {len(cases) + 3} release regressions")
 
 
 if __name__ == "__main__":

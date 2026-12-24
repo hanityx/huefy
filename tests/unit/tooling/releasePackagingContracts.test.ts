@@ -247,6 +247,16 @@ describe("release, packaging, and build contracts", () => {
     const webviewSpec = getExtensionWebviewBuildSpec();
     expect(webviewSpec.command).toBe(process.execPath);
     expect(webviewSpec.args[0]).toMatch(/vite\.js$/);
+    expect(webviewSpec.args.slice(1)).toEqual([
+      "build",
+      path.resolve("src/webview"),
+      "--config",
+      path.resolve("vite.config.ts"),
+      "--outDir",
+      path.resolve("extensions/vscode/dist"),
+      "--emptyOutDir",
+    ]);
+    expect(webviewSpec.env.HUEFY_EXTENSION_WEBVIEW).toBe("1");
     expect(webviewSpec.env.HUEFY_VITE_BASE).toBe("./");
     expect(webviewSpec.env.VITE_SUPABASE_URL).toBe("");
   });

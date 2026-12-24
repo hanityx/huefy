@@ -40,9 +40,9 @@ describe("webviewPanel helpers", () => {
     expect(next).toContain('meta http-equiv="Content-Security-Policy"');
   });
 
-  it("allows Supabase connections so the in-extension feed can load", () => {
+  it("keeps Studio and Packs offline", () => {
     const csp = buildWebviewContentSecurityPolicy("vscode-webview://test");
-    expect(csp).toContain("connect-src https://*.supabase.co");
+    expect(csp).toContain("connect-src 'none'");
   });
 
   it("injects VS Code display language without inline script", () => {

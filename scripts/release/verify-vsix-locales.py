@@ -78,6 +78,8 @@ def verify(vsix):
             manifests[tag] = strings("package.nls" + suffix + ".json")["command.studio"]
         js = "\n".join(archive.read(f).decode("utf-8") for f in files
                        if f.startswith("extension/dist/") and f.endswith(".js"))
+        if any(endpoint in js for endpoint in ("/auth/v1/", "/api/publish", "/api/theme-delete")):
+            raise ValueError("Web-only endpoints in the packaged WebView")
         # Vite may preserve literals or emit Unicode escapes. Decode only those escapes.
         js = re.sub(r"\\u([a-fA-F0-9]{4})", lambda m: chr(int(m.group(1), 16)), js)
         for tag, labels in witnesses.items():

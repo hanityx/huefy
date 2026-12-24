@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import { parse } from "@babel/parser";
 import path from "node:path";
 
-const SOURCE_EXTENSIONS = [".ts", ".tsx", ".js", ".jsx", ".mts", ".mjs"];
+const SOURCE_EXTENSIONS = [".ts", ".tsx", ".js", ".jsx", ".mts", ".mjs", ".cjs"];
 const isSourceFile = (filePath) => SOURCE_EXTENSIONS.includes(path.extname(filePath));
 
 const resolveCandidatePaths = (basePath) => {
@@ -15,7 +15,6 @@ const resolveCandidatePaths = (basePath) => {
   }
 
   return [
-    ...(extension ? [basePath] : []),
     ...SOURCE_EXTENSIONS.map((candidateExtension) => `${basePath}${candidateExtension}`),
     ...SOURCE_EXTENSIONS.map((candidateExtension) =>
       path.join(basePath, `index${candidateExtension}`),
@@ -37,7 +36,7 @@ const inferAliasRoot = (fromFile) => {
   }
 };
 
-const extractImportSpecifiers = (source, file) => {
+export const extractImportSpecifiers = (source, file, { runtimeOnly = false } = {}) => {
   const { program } = parse(source, {
     sourceFilename: file,
     sourceType: "module",
@@ -47,11 +46,15 @@ const extractImportSpecifiers = (source, file) => {
   const specifiers = [];
   const visit = (node) => {
     if (!node || typeof node.type !== "string") return;
-    // Module declarations, re-exports and literal dynamic imports have a source node.
-    if (node.source?.type === "StringLiteral") {
-      const name = node.source.value;
-      if (name.startsWith(".") || name.startsWith("@/")) specifiers.push(name);
-    }
+    // Type-only edges matter for layering, but ship no code or notices.
+    if (runtimeOnly && (node.importKind === "type" || node.exportKind === "type")) return;
+    if (
+      runtimeOnly &&
+      node.specifiers?.length &&
+      node.specifiers.every((item) => item.importKind === "type" || item.exportKind === "type")
+    )
+      return;
+    if (node.source?.type === "StringLiteral") specifiers.push(node.source.value);
     for (const child of Object.values(node)) {
       if (Array.isArray(child)) child.forEach(visit);
       else if (child && typeof child === "object") visit(child);
@@ -61,22 +64,15 @@ const extractImportSpecifiers = (source, file) => {
   return specifiers;
 };
 
-const resolveImportSpecifier = (fromFile, specifier, knownFiles, options = {}) => {
+export const resolveImportSpecifier = (fromFile, specifier, exists, options = {}) => {
+  if (!specifier.startsWith(".") && !specifier.startsWith("@/")) return null;
   const basePath = specifier.startsWith("@/")
     ? path.resolve(
         options.aliasRoot ? path.resolve(options.aliasRoot) : inferAliasRoot(fromFile),
         specifier.slice(2),
       )
     : path.resolve(path.dirname(fromFile), specifier);
-  const candidates = resolveCandidatePaths(basePath);
-
-  for (const candidate of candidates) {
-    if (knownFiles.has(candidate)) {
-      return candidate;
-    }
-  }
-
-  return null;
+  return resolveCandidatePaths(basePath).find(exists) ?? null;
 };
 
 export const listSourceFiles = async (rootDir) => {
@@ -87,6 +83,7 @@ export const listSourceFiles = async (rootDir) => {
     const sortedEntries = [...entries].sort((left, right) => left.name.localeCompare(right.name));
 
     for (const entry of sortedEntries) {
+      if (entry.name === "node_modules") continue;
       const nextPath = path.join(currentDir, entry.name);
       if (entry.isDirectory()) {
         await walk(nextPath);
@@ -110,11 +107,12 @@ export const buildImportGraph = async (
 ) => {
   const knownFiles = new Set(files.map((filePath) => path.resolve(filePath)));
   const graph = new Map();
+  const exists = (candidate) => knownFiles.has(candidate);
 
   for (const filePath of knownFiles) {
     const source = await readFile(filePath);
     const dependencies = extractImportSpecifiers(source, filePath)
-      .map((specifier) => resolveImportSpecifier(filePath, specifier, knownFiles, options))
+      .map((specifier) => resolveImportSpecifier(filePath, specifier, exists, options))
       .filter((candidate) => candidate !== null);
 
     graph.set(filePath, [...new Set(dependencies)]);

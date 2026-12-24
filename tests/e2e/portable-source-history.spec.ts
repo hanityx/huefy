@@ -249,7 +249,34 @@ test("concurrent edits of two original roles survive both Studio save timers @ch
     await field.fill(hex);
     await field.press("Enter");
   };
-  await Promise.all([edit(page, "Selection", "#7489a2"), edit(other, "Comment", "#fdfdfd")]);
+  // Queue both autosaves together. A Web Lock orders the callbacks, but
+  // WebKit can still return the preceding revision to the second tab.
+  await page.evaluate(
+    () =>
+      new Promise<void>((ready) => {
+        void navigator.locks.request(
+          "huefy:theme:v1",
+          () =>
+            new Promise<void>((release) => {
+              window.addEventListener("release-saves", () => release(), { once: true });
+              ready();
+            }),
+        );
+      }),
+  );
+  try {
+    await Promise.all([edit(page, "Selection", "#7489a2"), edit(other, "Comment", "#fdfdfd")]);
+    await expect
+      .poll(() =>
+        page.evaluate(async () => {
+          const { pending } = await navigator.locks.query();
+          return pending?.filter((lock) => lock.name === "huefy:theme:v1").length;
+        }),
+      )
+      .toBeGreaterThanOrEqual(2);
+  } finally {
+    await page.evaluate(() => window.dispatchEvent(new Event("release-saves")));
+  }
   await expect
     .poll(() => savedDraft(page))
     .toMatchObject({

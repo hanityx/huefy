@@ -22,12 +22,13 @@ export default defineConfig(({ mode }) => {
     process.env.SENTRY_RELEASE ??
     process.env.VITE_SENTRY_RELEASE ??
     process.env.VERCEL_GIT_COMMIT_SHA;
+  const isExtensionWebviewBuild = process.env.HUEFY_EXTENSION_WEBVIEW === "1";
   const sentryUploadEnabled =
     !isTest &&
+    !isExtensionWebviewBuild &&
     Boolean(process.env.SENTRY_AUTH_TOKEN && process.env.SENTRY_ORG && process.env.SENTRY_PROJECT);
 
   const base = normalizeViteBase(process.env.HUEFY_VITE_BASE ?? process.env.VITE_BASE_PATH);
-  const isExtensionWebviewBuild = process.env.HUEFY_EXTENSION_WEBVIEW === "1";
 
   return {
     base,

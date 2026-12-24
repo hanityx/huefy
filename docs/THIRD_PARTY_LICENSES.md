@@ -14,26 +14,26 @@ Distribution-specific notice files shipped with build artifacts:
 
 | Package | Version | Target(s) | License | Upstream / Author |
 | --- | --- | --- | --- | --- |
-| `@sentry/browser` | `11.27.0` | Web, VSIX (Webview) | MIT | [Sentry](https://github.com/getsentry/sentry-javascript) |
-| `@sentry/browser-utils` | `11.27.0` | Web, VSIX (Webview) | MIT | [Sentry](https://github.com/getsentry/sentry-javascript) |
-| `@sentry/conventions` | `0.38.0` | Web, VSIX (Webview) | MIT | [Functional Software, Inc. dba Sentry](https://github.com/getsentry/sentry-conventions) |
-| `@sentry/core` | `11.27.0` | Web, VSIX (Webview) | MIT | [Sentry](https://github.com/getsentry/sentry-javascript) |
-| `@sentry/feedback` | `11.27.0` | Web, VSIX (Webview) | MIT | [Sentry](https://github.com/getsentry/sentry-javascript) |
-| `@sentry/react` | `11.27.0` | Web, VSIX (Webview) | MIT | [Sentry](https://github.com/getsentry/sentry-javascript) |
-| `@sentry/replay` | `11.27.0` | Web, VSIX (Webview) | MIT | [Sentry](https://github.com/getsentry/sentry-javascript) |
-| `@sentry/replay-canvas` | `11.27.0` | Web, VSIX (Webview) | MIT | [Sentry](https://github.com/getsentry/sentry-javascript) |
-| `@tanstack/query-core` | `5.108.7` | Web, VSIX (Webview) | MIT | [tannerlinsley](https://github.com/TanStack/query) |
-| `@tanstack/react-query` | `5.108.7` | Web, VSIX (Webview) | MIT | [tannerlinsley](https://github.com/TanStack/query) |
-| `@vscode/diff` | `0.0.2-145` | Web, VSIX (Webview) | MIT | [Microsoft Corporation](https://github.com/microsoft/vscode-packages) |
+| `@sentry/browser` | `11.27.0` | Web | MIT | [Sentry](https://github.com/getsentry/sentry-javascript) |
+| `@sentry/browser-utils` | `11.27.0` | Web | MIT | [Sentry](https://github.com/getsentry/sentry-javascript) |
+| `@sentry/conventions` | `0.38.0` | Web | MIT | [Functional Software, Inc. dba Sentry](https://github.com/getsentry/sentry-conventions) |
+| `@sentry/core` | `11.27.0` | Web | MIT | [Sentry](https://github.com/getsentry/sentry-javascript) |
+| `@sentry/feedback` | `11.27.0` | Web | MIT | [Sentry](https://github.com/getsentry/sentry-javascript) |
+| `@sentry/react` | `11.27.0` | Web | MIT | [Sentry](https://github.com/getsentry/sentry-javascript) |
+| `@sentry/replay` | `11.27.0` | Web | MIT | [Sentry](https://github.com/getsentry/sentry-javascript) |
+| `@sentry/replay-canvas` | `11.27.0` | Web | MIT | [Sentry](https://github.com/getsentry/sentry-javascript) |
+| `@tanstack/query-core` | `5.108.7` | Web | MIT | [tannerlinsley](https://github.com/TanStack/query) |
+| `@tanstack/react-query` | `5.108.7` | Web | MIT | [tannerlinsley](https://github.com/TanStack/query) |
+| `@vscode/diff` | `0.0.2-145` | Web | MIT | [Microsoft Corporation](https://github.com/microsoft/vscode-packages) |
 | `culori` | `4.0.2` | Web, VSIX (Webview), CLI | MIT | [Dan Burzo](https://github.com/Evercoder/culori) |
-| `dompurify` | `3.5.1` | Web, VSIX (Webview) | Apache-2.0 *(dual: MPL-2.0 OR Apache-2.0)* | [Dr.-Ing. Mario Heiderich, Cure53](https://github.com/cure53/DOMPurify) |
+| `dompurify` | `3.5.1` | Web | Apache-2.0 *(dual: MPL-2.0 OR Apache-2.0)* | [Dr.-Ing. Mario Heiderich, Cure53](https://github.com/cure53/DOMPurify) |
 | `jsonc-parser` | `3.3.1` | Web, VSIX (Webview + Host), CLI | MIT | [Microsoft Corporation](https://github.com/microsoft/node-jsonc-parser) |
-| `marked` | `14.0.0` | Web, VSIX (Webview) | MIT + BSD-3-Clause | [Christopher Jeffrey](https://github.com/markedjs/marked) |
-| `monaco-editor` | `0.58.0` | Web, VSIX (Webview) | MIT | [Microsoft Corporation](https://github.com/microsoft/monaco-editor) |
+| `marked` | `14.0.0` | Web | MIT + BSD-3-Clause | [Christopher Jeffrey](https://github.com/markedjs/marked) |
+| `monaco-editor` | `0.58.0` | Web | MIT | [Microsoft Corporation](https://github.com/microsoft/monaco-editor) |
 | `react` | `19.3.1` | Web, VSIX (Webview) | MIT | [Meta Platforms, Inc. and affiliates](https://github.com/react/react) |
 | `react-dom` | `19.3.1` | Web, VSIX (Webview) | MIT | [Meta Platforms, Inc. and affiliates](https://github.com/react/react) |
 | `scheduler` | `0.28.0` | Web, VSIX (Webview) | MIT | [Meta Platforms, Inc. and affiliates](https://github.com/react/react) |
-| `web-vitals` | `6.2.3` | Web, VSIX (Webview) | Apache-2.0 | [Philip Walton](https://github.com/GoogleChrome/web-vitals) |
+| `web-vitals` | `6.2.3` | Web | Apache-2.0 | [Philip Walton](https://github.com/GoogleChrome/web-vitals) |
 
 ### Package Copyright Notices
 

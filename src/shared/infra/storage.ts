@@ -116,7 +116,7 @@ const safeParse = <T>(input: string | null, fallback: T): T => {
 // changes only on replacement; the revision also changes on ordinary edits.
 export type StoredTheme = Theme & { revision?: number; sourceRevision?: number };
 
-const normalizeTheme = (raw: string, fallback: Theme): StoredTheme => {
+export const normalizeTheme = (raw: string, fallback: Theme = defaultTheme): StoredTheme => {
   const parsed = safeParse<StoredTheme | null>(raw, null);
   const theme: StoredTheme = sanitizeTheme(parsed, fallback);
   if (

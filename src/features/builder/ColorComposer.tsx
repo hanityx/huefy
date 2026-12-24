@@ -1,7 +1,6 @@
 import { formatContrastRatio } from "@/shared/domain/wcagAutoFix";
 import { Button, SelectField, SliderField, TextField } from "@/shared/ui";
 import { normalizePortableRgb } from "@/shared/infra/portableVsCodeTheme";
-import { PublishDialog } from "./PublishDialog";
 import {
   useCallback,
   useEffect,
@@ -11,16 +10,9 @@ import {
   useState,
   type CSSProperties,
 } from "react";
-import { encodeRecipeParam, type RecipeRole, type ThemeRecipe } from "@/shared/domain/themeRecipe";
-import { publishTheme, supabaseConfigured } from "@/shared/infra/supabaseFeed";
-import { isGithubAuthEnabled } from "@/shared/infra/supabaseConfig";
+import { encodeRecipeParam, type RecipeRole } from "@/shared/domain/themeRecipe";
 import { buildVsCodeApplyDeeplink } from "@/shared/infra/vscodeDeeplink";
 import { tokenKeys, type ThemeAppearance } from "@/shared/model/models";
-import {
-  consumeVerifiedAuthCallback,
-  isSignedIn,
-  signInWithGitHub,
-} from "@/shared/infra/supabaseAuth";
 import { ColorComposerActions } from "@/features/builder/ColorComposerActions";
 import {
   chipActionKey,
@@ -31,10 +23,6 @@ import {
 } from "@/features/builder/colorComposerChips";
 import { HueOrb } from "@/features/builder/HueOrb";
 import type { ColorComposerProps } from "@/features/builder/ColorComposer.types";
-import {
-  savePendingPublishRecipe,
-  takePendingPublishRecipe,
-} from "@/features/builder/ColorComposerPublishIntent";
 import { useComposerPalette } from "./useComposerPalette";
 import { buildComposerRecipe } from "@/features/builder/colorComposerRecipe";
 import { composerClass, composerClasses } from "@/features/builder/colorComposerStyles";
@@ -87,6 +75,7 @@ export function ColorComposer({
   copyRecipeRef,
   applyExternalPaletteRef,
   publishRef,
+  publish,
 }: ColorComposerProps) {
   const {
     seed,
@@ -352,8 +341,6 @@ export function ColorComposer({
     onCommitThemePreview();
   };
 
-  const [publication, setPublication] = useState<ThemeRecipe | null>(null);
-
   const buildCurrentRecipe = ({ hue, radius } = activeRoleOrb) =>
     buildComposerRecipe({
       hue,
@@ -364,56 +351,6 @@ export function ColorComposer({
       appearance,
       palette: activePalette,
     });
-
-  const publishRecipeToFeed = useCallback(
-    async (recipe: ThemeRecipe) => {
-      try {
-        await publishTheme({
-          handle: "",
-          name: recipe.name ?? "Untitled",
-          recipe,
-          parentId: recipe.parentId ?? parentId,
-        });
-        return t("composer.publishSuccess");
-      } catch {
-        return t("composer.publishFailed");
-      }
-    },
-    [parentId, t],
-  );
-
-  useEffect(() => {
-    if (variant === "extension") return;
-    if (!supabaseConfigured || !isGithubAuthEnabled() || !isSignedIn()) return;
-    if (!consumeVerifiedAuthCallback()) return;
-    const pendingRecipe = takePendingPublishRecipe();
-    if (!pendingRecipe) return;
-    void publishRecipeToFeed(pendingRecipe).then(flashToast);
-  }, [flashToast, publishRecipeToFeed, variant]);
-
-  const openPublishFlow = async () => {
-    if (!isGithubAuthEnabled()) {
-      // A focused chip isn't an edit. Use Keyword for the gallery filters.
-      setPublication(buildCurrentRecipe(roleOrbPoint(activePalette.keyword, null)));
-      return;
-    }
-    const recipe = buildCurrentRecipe();
-    if (!isSignedIn()) {
-      savePendingPublishRecipe(recipe);
-      try {
-        await signInWithGitHub(window.location.href);
-      } catch {
-        takePendingPublishRecipe();
-        flashToast(t("composer.publishFailed"));
-      }
-      return;
-    }
-    flashToast(await publishRecipeToFeed(recipe));
-  };
-  // The mobile sheet replaces the dock actions at <= 640px but opens the same flow.
-  useImperativeHandle(publishRef, () => () => {
-    void openPublishFlow();
-  });
 
   const applyDeckItem = (item: (typeof deck)[number]) => {
     selectCandidate(item);
@@ -490,6 +427,10 @@ export function ColorComposer({
   });
 
   const currentRecipe = buildCurrentRecipe();
+  // Changing focus is not a new gallery color. Both dock and mobile use Keyword.
+  const openPublish = () =>
+    publish?.open(buildCurrentRecipe(roleOrbPoint(activePalette.keyword, null)));
+  useImperativeHandle(publishRef, () => openPublish);
   const locks = Object.keys(lockedColors).join(",");
 
   // A reload of this history entry must not replay the incoming palette over later
@@ -1177,17 +1118,13 @@ export function ColorComposer({
                   {t("instant.pin")}
                 </Button>
               )}
-              {supabaseConfigured && (
+              {publish && (
                 <Button
                   variant="secondary"
                   size="sm"
                   className={composerClass("composer-inline-publish")}
-                  onClick={() => void openPublishFlow()}
-                  aria-label={
-                    !isGithubAuthEnabled() || isSignedIn()
-                      ? t("composer.publishToFeed")
-                      : t("composer.publishAuthAria")
-                  }
+                  onClick={openPublish}
+                  aria-label={publish.label}
                 >
                   {t("composer.publishToFeed")}
                 </Button>
@@ -1228,25 +1165,14 @@ export function ColorComposer({
       <ColorComposerActions
         show={showShowcaseActions && !customActionsSlot}
         validationIntentSubmitted={validationIntentSubmitted}
-        showPublish={supabaseConfigured}
-        publishLabel={t("composer.publishToFeed")}
         vscodeHref={vscodeDeeplinkHref}
         vscodeLabel={vscodeApplyLabel}
         t={t}
         onShareRecipe={shareRecipe}
         onCopyPalette={copyPalette}
         onMarkUsable={markUsable}
-        onPublish={() => void openPublishFlow()}
+        onPublish={publish ? openPublish : undefined}
       />
-
-      {publication && (
-        <PublishDialog
-          recipe={publication}
-          suggestedName={portableSourceName}
-          t={t}
-          onClose={() => setPublication(null)}
-        />
-      )}
 
       {!openFloatingControls && feedback}
     </div>

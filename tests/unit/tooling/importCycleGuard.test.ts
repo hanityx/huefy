@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 import { afterEach, describe, expect, it } from "vitest";
+import { extractImportSpecifiers } from "../../../scripts/importCycleGuard.mjs";
 
 const tempDirs: string[] = [];
 const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
@@ -39,6 +40,23 @@ const runCycleCheck = (targetDir: string) =>
   });
 
 describe("check-import-cycles", () => {
+  it("keeps type edges for layering but only counts real runtime imports for packaging", () => {
+    const source = [
+      'import type { Theme } from "types";',
+      'export { type Palette } from "./colors.js";',
+      'import "@fontsource/geist-mono/400.css";',
+      "const example = \"import('demo')\";",
+      'export const lazy = () => import("editor");',
+    ].join("\n");
+    const runtime = ["@fontsource/geist-mono/400.css", "editor"];
+    expect(extractImportSpecifiers(source, "fixture.ts", { runtimeOnly: true })).toEqual(runtime);
+    expect(extractImportSpecifiers(source, "fixture.ts")).toEqual([
+      "types",
+      "./colors.js",
+      ...runtime,
+    ]);
+  });
+
   it("passes when the target graph has no cycles (including @/ aliases)", async () => {
     const root = await createFixture({
       "src/app/entry.ts":

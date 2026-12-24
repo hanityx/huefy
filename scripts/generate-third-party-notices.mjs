@@ -1,13 +1,17 @@
 #!/usr/bin/env node
 
 import { existsSync, realpathSync } from "node:fs";
-import { readdir, readFile, writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import {
+  extractImportSpecifiers,
+  listSourceFiles,
+  resolveImportSpecifier,
+} from "./importCycleGuard.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-const SOURCE_EXTENSIONS = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"];
 const LICENSE_FILE_CANDIDATES = [
   "LICENSE",
   "LICENSE.md",
@@ -310,79 +314,6 @@ export const isDirectEntry = (metaUrl, argv1 = process.argv[1]) => {
 
 const normalizeLf = (text) => text.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
 
-const stripCommentsPreservingStrings = (source) =>
-  source.replace(
-    /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\/\/[^\n]*|\/\*[\s\S]*?\*\//g,
-    (match) => (match.startsWith("//") || match.startsWith("/*") ? " " : match),
-  );
-
-const isSourceFile = (filePath) => {
-  if (!SOURCE_EXTENSIONS.some((ext) => filePath.endsWith(ext))) return false;
-  if (/\.(?:test|spec)\.[^./]+$/i.test(filePath)) return false;
-  return true;
-};
-
-const walkSourceFiles = async (dirPath) => {
-  const entries = await readdir(dirPath, { withFileTypes: true });
-  const files = [];
-  for (const entry of entries) {
-    if (entry.name === "node_modules" || entry.name === "__tests__") continue;
-    const fullPath = path.join(dirPath, entry.name);
-    if (entry.isDirectory()) {
-      files.push(...(await walkSourceFiles(fullPath)));
-    } else if (entry.isFile() && isSourceFile(fullPath)) {
-      files.push(fullPath);
-    }
-  }
-  return files.sort();
-};
-
-const extractModuleSpecifiers = (source) => {
-  const cleaned = stripCommentsPreservingStrings(source);
-  const specifiers = [];
-
-  const staticFromRe =
-    /(?:^|[;\n])\s*(?:import|export)\s+(?!type\b)(?:\*(?:\s+as\s+[\w$]+)?|\{[^}]*\}|[\w$]+(?:\s*,\s*(?:\{[^}]*\}|\*\s+as\s+[\w$]+))?)\s+from\s*["']([^"']+)["']/gm;
-  for (const match of cleaned.matchAll(staticFromRe)) {
-    specifiers.push(match[1]);
-  }
-
-  const sideEffectRe = /(?:^|[;\n])\s*import\s*["']([^"']+)["']/gm;
-  for (const match of cleaned.matchAll(sideEffectRe)) {
-    specifiers.push(match[1]);
-  }
-
-  const dynamicImportRe = /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g;
-  for (const match of cleaned.matchAll(dynamicImportRe)) {
-    specifiers.push(match[1]);
-  }
-
-  return specifiers;
-};
-
-const resolveLocalModule = (fromFile, specifier, repoRoot) => {
-  const cleanSpec = specifier.split("?")[0];
-  let basePath;
-  if (cleanSpec.startsWith("@/")) {
-    basePath = path.join(repoRoot, "src", cleanSpec.slice(2));
-  } else if (cleanSpec.startsWith(".")) {
-    basePath = path.resolve(path.dirname(fromFile), cleanSpec);
-  } else {
-    return null;
-  }
-
-  if (existsSync(basePath) && isSourceFile(basePath)) return basePath;
-  for (const ext of SOURCE_EXTENSIONS) {
-    const candidate = `${basePath}${ext}`;
-    if (existsSync(candidate)) return candidate;
-  }
-  for (const ext of SOURCE_EXTENSIONS) {
-    const indexCandidate = path.join(basePath, `index${ext}`);
-    if (existsSync(indexCandidate)) return indexCandidate;
-  }
-  return null;
-};
-
 const toPackageName = (specifier) => {
   const cleanSpec = specifier.split("?")[0];
   if (
@@ -406,6 +337,7 @@ const collectImportedPackagesFromFiles = async ({
   repoRoot,
   excludeFiles = new Set(),
 }) => {
+  const aliasRoot = path.join(repoRoot, "src");
   const visitedFiles = new Set();
   const queue = seedFiles.map((filePath) => path.resolve(filePath));
   const packages = new Set();
@@ -416,8 +348,13 @@ const collectImportedPackagesFromFiles = async ({
     visitedFiles.add(currentFile);
 
     const source = await readFile(currentFile, "utf8");
-    for (const specifier of extractModuleSpecifiers(source)) {
-      const resolvedLocal = resolveLocalModule(currentFile, specifier, repoRoot);
+    for (const specifier of extractImportSpecifiers(source, currentFile, { runtimeOnly: true })) {
+      const resolvedLocal = resolveImportSpecifier(
+        currentFile,
+        specifier.split("?")[0],
+        existsSync,
+        { aliasRoot },
+      );
       if (resolvedLocal) {
         if (!visitedFiles.has(resolvedLocal) && !excludeFiles.has(resolvedLocal)) {
           queue.push(resolvedLocal);
@@ -966,7 +903,7 @@ const renderExtensionNotice = ({ extHostRecords, extWebviewRecords, bundledFonts
     "",
     "<!-- Generated deterministically by scripts/generate-third-party-notices.mjs. Do not edit by hand. -->",
     "",
-    "Huefy is released under the [MIT License](LICENSE). This extension package (`.vsix`) bundles the following third-party extension host dependencies, webview JavaScript/CSS libraries, the CC BY 4.0 Codicons icon font, SIL Open Font License 1.1 webfonts, and MIT starter palettes.",
+    "Huefy is released under the [MIT License](LICENSE). This extension package (`.vsix`) bundles the following third-party extension host dependencies, webview JavaScript/CSS libraries, SIL Open Font License 1.1 webfonts, and MIT starter palettes.",
     "",
     "---",
     "",
@@ -1089,18 +1026,19 @@ export const buildAllThirdPartyNotices = async (repoRoot = REPO_ROOT) => {
   const webFontLoaderPath = path.join(srcDir, "shared", "infra", "editorFontLoader.ts");
   const cliEntryPath = path.join(repoRoot, "cli", "huefy.ts");
 
-  const allSrcFiles = await walkSourceFiles(srcDir);
-  const allApiFiles = existsSync(apiDir) ? await walkSourceFiles(apiDir) : [];
+  const allApiFiles = existsSync(apiDir)
+    ? (await listSourceFiles(apiDir)).filter((file) => !/\.(test|spec)\./.test(path.basename(file)))
+    : [];
 
-  // 1) Web bundle direct imports (all src/ files + relative cross-boundary imports like jsonc-parser).
+  // 1) Web routes and dependencies reachable from the public entry.
   const webDirectAll = await collectImportedPackagesFromFiles({
-    seedFiles: allSrcFiles,
+    seedFiles: [path.join(srcDir, "main.tsx")],
     repoRoot,
   });
 
-  // 2) Extension webview direct imports (excludes web-only editorFontLoader.ts aliased in vite.config.ts).
+  // The packaged entry excludes public routes, analytics, and publishing.
   const extWebviewDirectAll = await collectImportedPackagesFromFiles({
-    seedFiles: allSrcFiles,
+    seedFiles: [path.join(srcDir, "webview/main.tsx")],
     repoRoot,
     excludeFiles: new Set([path.resolve(webFontLoaderPath)]),
   });

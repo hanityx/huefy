@@ -1,11 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const NOTICE_FILES = [
-  "docs/THIRD_PARTY_LICENSES.md",
-  "public/THIRD_PARTY_LICENSES.md",
-  "extensions/vscode/THIRD_PARTY_LICENSES.md",
-] as const;
+const WEB_NOTICES = ["docs/THIRD_PARTY_LICENSES.md", "public/THIRD_PARTY_LICENSES.md"] as const;
+const EXTENSION_NOTICE = "extensions/vscode/THIRD_PARTY_LICENSES.md";
 
 // Verbatim "Copyright ..." lines from each upstream starter theme LICENSE file.
 const STARTER_THEME_COPYRIGHT_LINES = [
@@ -35,7 +32,14 @@ describe("third-party notices", () => {
     ).toBe(true);
   });
 
-  it.each(NOTICE_FILES)("%s attributes codicon.ttf under CC BY 4.0, not MIT", (file) => {
+  it("lists the offline WebView dependencies without attributing web-only assets", () => {
+    const notice = readFileSync(EXTENSION_NOTICE, "utf8");
+    expect(notice).toContain("jsonc-parser");
+    expect(notice).toContain("culori");
+    expect(notice).not.toMatch(/monaco-editor|codicon\.ttf|@sentry\/|@tanstack\//);
+  });
+
+  it.each(WEB_NOTICES)("%s attributes codicon.ttf under CC BY 4.0, not MIT", (file) => {
     const notice = readFileSync(file, "utf8");
 
     expect(notice).not.toContain("`codicon.ttf`, Microsoft Corporation, MIT License");
@@ -50,7 +54,7 @@ describe("third-party notices", () => {
     expect(notice).toContain("Modifications: none.");
   });
 
-  it.each(NOTICE_FILES)(
+  it.each([...WEB_NOTICES, EXTENSION_NOTICE])(
     "%s keeps upstream copyright lines for every MIT starter palette",
     (file) => {
       const notice = readFileSync(file, "utf8");

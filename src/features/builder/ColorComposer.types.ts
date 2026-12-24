@@ -45,4 +45,5 @@ export type ColorComposerProps = {
   applyExternalPaletteRef?: Ref<(palette: ComposerPalette) => void>;
   /** Opens the same publish flow as the dock button (used by the mobile sheet). */
   publishRef?: Ref<() => void>;
+  publish?: { label: string; open: (recipe: ThemeRecipe) => void };
 };

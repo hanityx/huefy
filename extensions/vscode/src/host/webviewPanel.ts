@@ -18,8 +18,7 @@ export const buildWebviewContentSecurityPolicy = (cspSource: string) =>
     `style-src ${cspSource} 'unsafe-inline'`,
     `font-src ${cspSource}`,
     `script-src ${cspSource}`,
-    // Allow the in-extension feed to read the Supabase REST/Auth API.
-    "connect-src https://*.supabase.co",
+    "connect-src 'none'",
   ].join("; ");
 
 export const getDistFsPath = (

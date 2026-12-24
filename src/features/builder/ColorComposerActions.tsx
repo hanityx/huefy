@@ -5,22 +5,18 @@ import { composerClass } from "@/features/builder/colorComposerStyles";
 type ColorComposerActionsProps = {
   show: boolean;
   validationIntentSubmitted: boolean;
-  showPublish: boolean;
-  publishLabel: string;
   vscodeHref: string;
   vscodeLabel: string;
   t: (key: MessageKey, params?: Record<string, string | number>) => string;
   onShareRecipe: () => void;
   onCopyPalette: () => void;
   onMarkUsable: () => void;
-  onPublish: () => void;
+  onPublish?: () => void;
 };
 
 export function ColorComposerActions({
   show,
   validationIntentSubmitted,
-  showPublish,
-  publishLabel,
   vscodeHref,
   vscodeLabel,
   t,
@@ -50,9 +46,9 @@ export function ColorComposerActions({
       >
         {t("composer.markUsable")}
       </Button>
-      {showPublish && (
+      {onPublish && (
         <Button size="sm" variant="primary" onClick={onPublish}>
-          {publishLabel}
+          {t("composer.publishToFeed")}
         </Button>
       )}
     </div>
