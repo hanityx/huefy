@@ -7,7 +7,7 @@ import {
   findCatalogThemesByHandle,
   type FeedHueTag,
   type FeedSpecimenKey,
-} from "@/product/feedCatalog";
+} from "@/shared/domain/feedCatalog";
 import { normalizeFeedSearchQuery } from "@/product/feedSearch";
 
 export {

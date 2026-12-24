@@ -103,14 +103,35 @@ describe("check-import-cycles", () => {
     expect(output).toContain("state.helpers.ts");
   });
 
+  it("resolves .js to TypeScript and finds a lazy re-export cycle, not sample code", async () => {
+    const root = await createFixture({
+      "src/shared/a.ts": 'export { b } from "./b.js";',
+      "src/shared/b.ts": 'export const b = () => import("./a.js");',
+      "src/shared/demo.ts": "export const demo = `import './demo'`;",
+    });
+    const result = runCycleCheck(path.join(root, "src"));
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain("shared/a.ts");
+    expect(result.stderr).not.toContain("demo.ts");
+  });
+
+  it("rejects UI dependencies from shared code even without a cycle", async () => {
+    const root = await createFixture({
+      "src/shared/domain/color.ts": 'import { App } from "@/product/App";',
+      "src/product/App.tsx": "export const App = () => <div />;",
+    });
+    const result = runCycleCheck(path.join(root, "src"));
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain("shared/domain/color.ts");
+    expect(result.stderr).toContain("product/App.tsx");
+  });
+
   it("wires the cycle guard into the main check script", async () => {
     const pkg = JSON.parse(await fs.readFile(path.join(repoRoot, "package.json"), "utf8")) as {
       scripts?: Record<string, string>;
     };
 
-    expect(pkg.scripts?.["check:cycles"]).toMatch(
-      /^node \.\/scripts\/check-import-cycles\.mjs(?:\s+src(?:\/app)?)?$/,
-    );
+    expect(pkg.scripts?.["check:cycles"]).toContain("src api cli extensions/vscode/src");
     expect(pkg.scripts?.check).toContain("npm run check:cycles");
   });
 });

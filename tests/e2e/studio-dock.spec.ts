@@ -49,7 +49,7 @@ test.describe("Studio dock E2E", () => {
       .toBeGreaterThan(0);
   });
 
-  test("a 30-step drag keeps Monaco and its minimap in sync and commits only once", async ({
+  test("a 30-step drag keeps Monaco and its minimap in sync and commits only once @check-drag", async ({
     page,
   }) => {
     const errors: string[] = [];
@@ -73,8 +73,14 @@ test.describe("Studio dock E2E", () => {
         box.y + box.height / 2 + Math.sin(angle) * radius,
       );
     };
+    // Secondary buttons must not start a drag, and another pointer cannot
+    // steal or cancel the current one while the color field has capture.
+    await orb.dispatchEvent("pointerdown", { pointerType: "mouse", button: 2, pointerId: 77 });
+    await expect(orb).toHaveAttribute("data-dragging", "false");
     await move(0);
     await page.mouse.down();
+    await orb.dispatchEvent("pointerdown", { pointerType: "touch", pointerId: 77 });
+    await orb.dispatchEvent("lostpointercapture", { pointerType: "touch", pointerId: 77 });
     await expect(orb).toHaveAttribute("data-dragging", "true");
 
     // Sampling the canvas itself catches a missed paint even when the minimap
@@ -191,6 +197,41 @@ test.describe("Studio dock E2E", () => {
     expect(errors).toEqual([]);
   });
 
+  test("Original is read-only and Edited regains the space released by the dock", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/studio");
+    const editor = page.locator(".monaco-editor").first();
+    const line = editor.locator(".view-line").first();
+    await expect(line).toBeVisible({ timeout: 20_000 });
+    const dock = page.locator('[data-appearance][aria-label="Color composer"]');
+    const orb = dock.getByRole("slider", { name: "Color composer" });
+    await expect(orb).toBeInViewport({ ratio: 1 });
+    expect(await orb.boundingBox()).toMatchObject({ width: 92, height: 92 });
+    const initial = (await editor.boundingBox())!;
+    expect(initial.y + initial.height).toBeLessThanOrEqual((await dock.boundingBox())!.y);
+
+    const originalText = await line.textContent();
+    const input = editor.getByRole("textbox", { name: "Builder preview" });
+    for (const mode of ["Original", "Edited"]) {
+      await page.getByRole("button", { name: mode, exact: true }).click();
+      await input.focus();
+      await page.keyboard.press("Home");
+      await page.keyboard.press(mode === "Original" ? "x" : "y");
+      await page.keyboard.press("Escape");
+    }
+    await expect.poll(() => line.textContent()).toBe("y" + originalText);
+
+    await page.getByRole("button", { name: "Expand composer", exact: true }).click();
+    await expect.poll(() => orb.boundingBox()).toMatchObject({ width: 176, height: 176 });
+    await expect
+      .poll(async () => (await editor.boundingBox())!.height)
+      .toBeGreaterThan(initial.height);
+    const expanded = (await editor.boundingBox())!;
+    expect(expanded.x + expanded.width).toBeLessThanOrEqual((await dock.boundingBox())!.x);
+  });
+
   test("dragging one of several identical colors only repaints its own tokens", async ({
     page,
   }) => {
@@ -259,6 +300,10 @@ test.describe("Studio dock E2E", () => {
       return {
         afterContent: after.content,
         afterWidth: parseFloat(after.width),
+        transitions: [
+          after,
+          ...Array.from(orbEl.querySelectorAll("svg *"), (el) => getComputedStyle(el)),
+        ].map((style) => style.transitionProperty),
         reflection: getComputedStyle(glass, "::before").backgroundImage,
         pointerEvents: getComputedStyle(glass).pointerEvents,
       };
@@ -270,6 +315,12 @@ test.describe("Studio dock E2E", () => {
     ).toBeGreaterThanOrEqual(14);
     expect(orbPseudo.reflection).toContain("radial-gradient(");
     expect(orbPseudo.pointerEvents).toBe("none");
+    expect(orbPseudo.transitions.join(",")).not.toMatch(/stroke|box-shadow/);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect
+      .poll(() => wheel.evaluate((el) => getComputedStyle(el, "::after").transitionDuration))
+      .toBe("0s");
+    await page.emulateMedia({ reducedMotion: "no-preference" });
     await expect(wheel.locator("canvas")).toBeVisible();
 
     // 1-click HEX copy + REAL independent paste round-trip (Chromium clipboard permissions) + WCAG milestone badge
@@ -411,6 +462,10 @@ test.describe("Studio dock E2E", () => {
       await expect(
         page.getByRole("button", { name: /Download VS Code theme\.json/i }).first(),
       ).toBeVisible();
+      await expect(page.getByRole("combobox", { name: "Export format" })).not.toHaveCSS(
+        "background-image",
+        "none",
+      );
     }
 
     const finalLayout = await collectLayoutAndDockTelemetry(page);
@@ -418,12 +473,10 @@ test.describe("Studio dock E2E", () => {
     expect(finalLayout.clippedDockChildren).toHaveLength(0);
   });
 
-  test("Extension Studio installed theme picker and 680px split pane render cleanly", async ({
+  test("Extension Studio installed theme picker and 680px split pane render cleanly @desktop-only", async ({
     browser,
     baseURL,
   }) => {
-    test.skip(test.info().project.name !== "chromium-desktop", "desktop-only");
-
     const url = baseURL ?? "http://127.0.0.1:4174";
     const extCtx = await browser.newContext({
       viewport: { width: 1440, height: 900 },

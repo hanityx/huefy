@@ -13,20 +13,6 @@ import type {
 } from "@/shared/model/models";
 import type { PreviewPreset, PreviewPresetId } from "@/shared/model/preview";
 
-export type DiffSummaryItem = {
-  key: TokenKey;
-  left: string;
-  right: string;
-  changed: boolean;
-};
-
-export type ReferenceDraftSummary = {
-  isValid: boolean;
-  isActionable: boolean;
-  themeName: string | null;
-  changedTokenCount: number;
-};
-
 export type PortableSourceEditor = {
   active: boolean;
   sourceName: string | null;

@@ -41,9 +41,6 @@ const hostPush = (page: Page, data: HostMessage) =>
 
 const fonts = [{ family: "Hack" }, { family: "QA Mono" }, { family: "Fira Code" }];
 
-// The VS Code webview always runs on Chromium (Electron).
-test.skip(({ browserName }) => browserName !== "chromium", "VS Code webviews run on Chromium");
-
 test("Restore original follows the host backup after a panel reopen, even when the font looks unchanged", async ({
   page,
 }) => {

@@ -96,9 +96,6 @@ const hostPush = (page: Page, data: HostMessage) =>
     data,
   );
 
-// The VS Code webview always runs on Chromium (Electron).
-test.skip(({ browserName }) => browserName !== "chromium", "VS Code webviews run on Chromium");
-
 test("at 421x673 with 58 installed fonts, clicking the center of Restore original hits Restore original (never Export)", async ({
   page,
 }) => {

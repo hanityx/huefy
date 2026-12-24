@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -122,14 +121,5 @@ describe("Feed, Profile, ThemeDetail, and ErrorBoundary resilience", () => {
       />,
     );
     expect(modalHtml).not.toContain('data-testid="modal-anonymous-counter-notice"');
-  });
-
-  it("uses opaque surface backing and reserves editor scroll clearance for mobile sheet CSS", () => {
-    const css = readFileSync("src/features/builder/BuilderPanel.module.css", "utf8");
-    const mobileIdx = css.indexOf("@media (max-width: 640px)");
-    expect(mobileIdx).toBeGreaterThan(-1);
-    const mobileBlock = css.slice(mobileIdx, mobileIdx + 1600);
-    expect(mobileBlock).toContain("var(--cb-mobile-sheet-clearance)");
-    expect(mobileBlock).toContain("background: var(--cb-surface-base)");
   });
 });

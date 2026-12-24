@@ -20,6 +20,11 @@ npm run test:feed
 npm run test:visual
 ```
 
+Use `npm run test:smoke` for the short Studio and extension journeys on both engines. Run
+`node scripts/qa/run-playwright-gated.mjs` for the complete offline CI check. Engine and feed
+tags select the applicable cases before launch; unexpected skips, retries that only pass on
+replay, or a missing required journey fail the check.
+
 `npm run test:feed` uses a preview on port 4175 and mocks gallery requests, including publishing, likes, and deletion. It doesn’t need a backend.
 
 For API tests, see [local backend setup](../docs/ARCHITECTURE.md#run-locally). `npm run test:api` reads `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` from your shell. Write tests require a disposable project and `HUEFY_SUPABASE_LIVE_WRITE_SMOKE=1`. The signed-in like test also needs `HUEFY_SUPABASE_ACCESS_TOKEN`.

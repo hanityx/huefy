@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   FONT_MENU_GAP,
@@ -50,26 +49,5 @@ describe("ExtensionFontSwitcher menu placement and stacking", () => {
     expect(placement.width).toBe(240 - FONT_MENU_VIEWPORT_MARGIN * 2);
     expect(placement.left).toBe(FONT_MENU_VIEWPORT_MARGIN);
     expect(placement.left + placement.width).toBeLessThanOrEqual(240 - FONT_MENU_VIEWPORT_MARGIN);
-  });
-
-  it("portals the font menu above the dock and status toast without inline JSX style props", () => {
-    const tsx = readFileSync("src/product/components/ExtensionFontSwitcher.tsx", "utf8");
-    const css = readFileSync("src/product/components/ExtensionFontSwitcher.module.css", "utf8");
-    const studioCss = readFileSync("src/product/ExtensionStudio.module.css", "utf8");
-    const menuRule = css.match(/\.menu \{(?<body>[^}]+)\}/)?.groups?.body ?? "";
-    const listRule = css.match(/\.list \{(?<body>[^}]+)\}/)?.groups?.body ?? "";
-    const toastRule = studioCss.match(/\.srToast \{(?<body>[^}]+)\}/)?.groups?.body ?? "";
-    const menuZ = Number(menuRule.match(/z-index:\s*(\d+)/)?.[1] ?? 0);
-    const toastZ = Number(toastRule.match(/z-index:\s*(\d+)/)?.[1] ?? 0);
-
-    expect(tsx).toContain("createPortal(");
-    expect(tsx).not.toMatch(/style=\{/);
-    expect(menuRule).toContain("position: fixed");
-    expect(menuZ).toBeGreaterThan(toastZ);
-    expect(toastZ).toBeGreaterThan(40);
-    expect(toastRule).toContain("pointer-events: none");
-    expect(menuRule).toContain("max-height: var(--ext-font-menu-max-height");
-    expect(listRule).toContain("flex: 1 1 auto");
-    expect(listRule).toContain("min-height: 0");
   });
 });

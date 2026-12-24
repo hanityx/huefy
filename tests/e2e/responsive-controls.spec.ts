@@ -39,6 +39,8 @@ test("Studio keeps mobile tabs reachable while the source panel scrolls", async 
   await page.goto("/studio");
   const tabs = page.getByRole("group", { name: "Studio mobile sections" });
   const sources = tabs.getByRole("button", { name: "Sources" });
+  await expect(tabs.getByRole("button")).toHaveCount(3);
+  await expect(tabs.locator("..")).toHaveCSS("background-color", /^rgb\(/);
   await expect(sources).toBeInViewport({ ratio: 1 });
   await sources.click({ timeout: 2000 });
   const file = page.getByLabel("Drop or choose a theme JSON or JSONC file");

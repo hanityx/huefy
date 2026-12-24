@@ -76,7 +76,7 @@ const hostActions = async (page: Page) =>
     .filter((request) => request.type === "revert-theme" || request.type === "apply-theme")
     .map((request) => request.type);
 
-test("Retry on the host error banner retries Revert instead of re-applying the palette", async ({
+test("Retry on the host error banner retries Revert instead of re-applying the palette @check-revert", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });

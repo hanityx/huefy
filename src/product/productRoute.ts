@@ -140,8 +140,6 @@ export const buildFeedHref = (basePrefix?: string) => {
   return withBasePrefix(localePrefix ? `${localePrefix}/themes` : "/themes", resolvedBase);
 };
 
-export const buildThemesHref = buildFeedHref;
-
 export const buildThemeHref = (themeId: string, basePrefix?: string) => {
   const resolvedBase =
     basePrefix === undefined ? getConfiguredBasePrefix() : normalizeRouteBasePrefix(basePrefix);

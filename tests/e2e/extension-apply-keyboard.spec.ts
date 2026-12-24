@@ -4,8 +4,7 @@ import { createMockVsCodeExtensionInitScript } from "../../scripts/qa/qa-helpers
 test("wide VS Code Studio Apply is keyboard accessible without advertising an unbound command key", async ({
   browser,
   baseURL,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "chromium-desktop", "exercise the wide Studio renderer");
+}) => {
   const context = await browser.newContext({
     viewport: { width: 1440, height: 900 },
     colorScheme: "dark",

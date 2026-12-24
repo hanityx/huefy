@@ -1,14 +1,15 @@
 import fs from "node:fs/promises";
+import { parse } from "@babel/parser";
 import path from "node:path";
 
 const SOURCE_EXTENSIONS = [".ts", ".tsx", ".js", ".jsx", ".mts", ".mjs"];
-const IMPORT_PATTERN =
-  /(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?["']([^"']+)["']|import\s*\(\s*["']([^"']+)["']\s*\)/g;
-
 const isSourceFile = (filePath) => SOURCE_EXTENSIONS.includes(path.extname(filePath));
 
 const resolveCandidatePaths = (basePath) => {
   const extension = path.extname(basePath);
+  if (extension === ".js") {
+    return [basePath, basePath.slice(0, -3) + ".ts", basePath.slice(0, -3) + ".tsx"];
+  }
   if (SOURCE_EXTENSIONS.includes(extension)) {
     return [basePath];
   }
@@ -21,11 +22,6 @@ const resolveCandidatePaths = (basePath) => {
     ),
   ];
 };
-
-const stripComments = (source) =>
-  source
-    .replace(/\/\*[\s\S]*?\*\//g, (match) => match.replace(/[^\n]/g, " "))
-    .replace(/(^|[^:\\])\/\/[^\n]*/g, "$1");
 
 const inferAliasRoot = (fromFile) => {
   let current = path.dirname(path.resolve(fromFile));
@@ -41,20 +37,28 @@ const inferAliasRoot = (fromFile) => {
   }
 };
 
-const extractImportSpecifiers = (source) => {
-  const cleaned = stripComments(source);
-  const pattern = new RegExp(IMPORT_PATTERN.source, "g");
-  const matches = [];
-  let match;
-
-  while ((match = pattern.exec(cleaned)) !== null) {
-    const specifier = match[1] ?? match[2];
-    if (!specifier) continue;
-    if (!specifier.startsWith(".") && !specifier.startsWith("@/")) continue;
-    matches.push(specifier);
-  }
-
-  return matches;
+const extractImportSpecifiers = (source, file) => {
+  const { program } = parse(source, {
+    sourceFilename: file,
+    sourceType: "module",
+    plugins: /\.[jt]sx$/.test(file) ? ["typescript", "jsx"] : ["typescript"],
+    createImportExpressions: true,
+  });
+  const specifiers = [];
+  const visit = (node) => {
+    if (!node || typeof node.type !== "string") return;
+    // Module declarations, re-exports and literal dynamic imports have a source node.
+    if (node.source?.type === "StringLiteral") {
+      const name = node.source.value;
+      if (name.startsWith(".") || name.startsWith("@/")) specifiers.push(name);
+    }
+    for (const child of Object.values(node)) {
+      if (Array.isArray(child)) child.forEach(visit);
+      else if (child && typeof child === "object") visit(child);
+    }
+  };
+  visit(program);
+  return specifiers;
 };
 
 const resolveImportSpecifier = (fromFile, specifier, knownFiles, options = {}) => {
@@ -109,7 +113,7 @@ export const buildImportGraph = async (
 
   for (const filePath of knownFiles) {
     const source = await readFile(filePath);
-    const dependencies = extractImportSpecifiers(source)
+    const dependencies = extractImportSpecifiers(source, filePath)
       .map((specifier) => resolveImportSpecifier(filePath, specifier, knownFiles, options))
       .filter((candidate) => candidate !== null);
 
@@ -119,29 +123,11 @@ export const buildImportGraph = async (
   return graph;
 };
 
-const buildCycleSignature = (cycle) => {
-  const nodes = cycle.slice(0, -1);
-  const variants = [];
-
-  const addVariants = (candidateNodes) => {
-    for (let index = 0; index < candidateNodes.length; index += 1) {
-      const rotated = candidateNodes.slice(index).concat(candidateNodes.slice(0, index));
-      variants.push(rotated.join("->"));
-    }
-  };
-
-  addVariants(nodes);
-  addVariants([...nodes].reverse());
-
-  return variants.sort()[0] ?? "";
-};
-
 export const findImportCycles = (graph) => {
   const visited = new Set();
   const stack = [];
   const stackSet = new Set();
   const cycles = [];
-  const cycleSignatures = new Set();
 
   const visit = (node) => {
     visited.add(node);
@@ -158,9 +144,6 @@ export const findImportCycles = (graph) => {
 
       const cycleStart = stack.indexOf(dependency);
       const cycle = stack.slice(cycleStart).concat(dependency);
-      const signature = buildCycleSignature(cycle);
-      if (cycleSignatures.has(signature)) continue;
-      cycleSignatures.add(signature);
       cycles.push(cycle);
     }
 

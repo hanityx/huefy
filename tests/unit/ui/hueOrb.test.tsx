@@ -1,6 +1,6 @@
 import React from "react";
 import { readFileSync } from "node:fs";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { HueOrb } from "../../../src/features/builder/HueOrb";
 import {
@@ -13,11 +13,13 @@ import {
   snapToMinorTick,
 } from "../../../src/features/builder/hueOrbDial";
 import {
+  generateComposerPalette,
   hexToOrbPoint,
   stepRoleWheel,
   type RoleWheelEdit,
 } from "../../../src/features/builder/colorComposerLogic";
-import { hexToOklch } from "../../../src/shared/domain/colorMath";
+import { SURFACE_DEFAULTS } from "../../../src/shared/model/surfaceDefaults";
+import { getContrastRatio, hexToOklch } from "../../../src/shared/domain/colorMath";
 import { defaultTheme } from "../../../src/shared/model/models";
 
 const noop = () => {};
@@ -123,19 +125,6 @@ describe("HueOrb watch-dial micro-physics", () => {
     expect(draggingMarkup).toContain('data-dial-engaged="true"');
   });
 
-  it("steps 5 degrees on Arrow keys and 15 degrees on Shift+Arrow without hijacking Space", () => {
-    const source = readFileSync("src/features/builder/HueOrb.tsx", "utf8");
-    expect(source).toContain("event.shiftKey ? MAJOR_TICK_STEP_DEG : MINOR_TICK_STEP_DEG");
-    expect(source).toContain('if (event.key === "Enter")');
-    expect(source).not.toContain('event.key === " "');
-
-    const onStepHue = vi.fn();
-    onStepHue(MINOR_TICK_STEP_DEG);
-    onStepHue(MAJOR_TICK_STEP_DEG);
-    expect(onStepHue).toHaveBeenNthCalledWith(1, 5);
-    expect(onStepHue).toHaveBeenNthCalledWith(2, 15);
-  });
-
   it("uses pure visual tactile physics with zero audio APIs or sound elements", () => {
     const orbSource = readFileSync("src/features/builder/HueOrb.tsx", "utf8");
     const dialSource = readFileSync("src/features/builder/hueOrbDial.ts", "utf8");
@@ -144,19 +133,25 @@ ${dialSource}`;
 
     expect(combined).not.toMatch(/AudioContext|webkitAudioContext|new\s+Audio\b|<audio\b|\.play\(/);
   });
+});
 
-  it("guards against non-primary mouse buttons, secondary pointer-downs, and mismatched lostpointercapture", () => {
-    const orbSource = readFileSync("src/features/builder/HueOrb.tsx", "utf8");
-    expect(orbSource).toContain('if (event.pointerType === "mouse" && event.button !== 0) return;');
-    expect(orbSource).toContain("if (activePointerIdRef.current !== null) return;");
-    expect(orbSource).toContain("if (activePointerIdRef.current !== event.pointerId) return;");
-  });
-
-  it("animates only GPU-composited opacity/transform properties (no stroke or box-shadow transitions)", () => {
-    const css = readFileSync("src/features/builder/HueOrb.module.css", "utf8");
-    expect(css).not.toMatch(/transition:[^;]*stroke/);
-    expect(css).not.toMatch(/transition:[^;]*box-shadow/);
-  });
+it("generates crisp jewel-tone light syntax palettes with AA contrast instead of crushed near-black", () => {
+  for (const hue of [20, 144, 183, 240, 265, 310]) {
+    const palette = generateComposerPalette(hue, "safe", 0x1a2b3c, "light");
+    const bg = SURFACE_DEFAULTS.light.background;
+    expect(palette.background).toBe(bg);
+    for (const role of ["keyword", "function", "string", "number", "type", "error"] as const) {
+      const oklch = hexToOklch(palette[role]);
+      const ratio = getContrastRatio(palette[role], bg);
+      expect(oklch.l, `${role}@${hue} L`).toBeGreaterThanOrEqual(0.36);
+      expect(oklch.c, `${role}@${hue} C`).toBeGreaterThanOrEqual(0.085);
+      expect(ratio, `${role}@${hue} contrast`).toBeGreaterThanOrEqual(4.5);
+    }
+    const commentOklch = hexToOklch(palette.comment);
+    expect(commentOklch.l).toBeGreaterThanOrEqual(0.46);
+    expect(commentOklch.c).toBeLessThanOrEqual(0.04);
+    expect(getContrastRatio(palette.comment, bg)).toBeGreaterThanOrEqual(3.2);
+  }
 });
 
 const circularHueDelta = (actual: number, expected: number) => {
@@ -302,18 +297,5 @@ describe("Color wheel keyboard role stepping", () => {
     ]) {
       expect(stepRoleWheel("keyword", keywordHex, true, null, step)).toEqual({ status: "locked" });
     }
-  });
-
-  it("wires ColorComposer keyboard steps through stepActiveRole and previewRoleColor (not previewOrbit)", () => {
-    const source = readFileSync("src/features/builder/ColorComposer.tsx", "utf8");
-    expect(source).toContain(
-      'onStepHue={(deltaDegrees) => stepActiveRole({ kind: "hue", deltaDegrees })}',
-    );
-    expect(source).toContain(
-      'onStepRadius={(deltaRadius) => stepActiveRole({ kind: "radius", deltaRadius })}',
-    );
-    expect(source).toContain('if (result.status === "locked")');
-    expect(source).toContain('t("composer.wheelLocked"');
-    expect(source).toContain("previewRoleColor(role, result.hex)");
   });
 });

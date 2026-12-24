@@ -25,6 +25,49 @@ describe("Non-vacuous a11y guards", () => {
 });
 
 describe("Playwright gated count verifier", () => {
+  const desktop = "chromium-desktop";
+  const mobile = "webkit-mobile";
+  const pass = (projectName: string) => ({
+    projectName,
+    status: "expected",
+    results: [{ status: "passed" }],
+  });
+
+  it("rejects a mostly skipped run even if both engines met the old floors", () => {
+    const tests = [
+      ...Array.from({ length: 10 }, () => pass(desktop)),
+      ...Array.from({ length: 6 }, () => pass(mobile)),
+      ...Array.from({ length: 353 }, () => ({ ...pass(mobile), status: "skipped" })),
+    ];
+    expect(summarizePlaywrightJsonReport({ suites: [{ specs: [{ tests }] }] }).ok).toBe(false);
+  });
+
+  it("requires each critical journey on each engine, not a replacement pass", () => {
+    const verify = (secondTag: string) =>
+      summarizePlaywrightJsonReport(
+        {
+          suites: [
+            {
+              specs: [
+                { tags: ["check-reload"], tests: [pass(desktop)] },
+                { tags: [secondTag], tests: [pass(mobile)] },
+              ],
+            },
+          ],
+        },
+        { [desktop]: 1, [mobile]: 1 },
+        { requiredTags: ["check-reload"] },
+      );
+    expect(verify("check-reload").ok).toBe(true);
+    expect(verify("other").issues).toEqual([expect.stringContaining(mobile)]);
+  });
+
+  it("rejects an unexpected skip even when the other tests are green", () => {
+    const tests = [pass(desktop), { ...pass(desktop), status: "skipped" }];
+    const report = { suites: [{ specs: [{ tests }] }] };
+    expect(summarizePlaywrightJsonReport(report, { [desktop]: 1 }).ok).toBe(false);
+  });
+
   it("respects declared failures without allowing unexpected passes", () => {
     const projectName = "chromium-desktop";
     const check = (status: string, result: string) =>
@@ -65,7 +108,7 @@ describe("Playwright gated count verifier", () => {
       { [projectName]: 2 },
     );
     expect(summary.ok).toBe(false);
-    expect(summary.issues).toEqual(['Project "webkit-mobile" had 1 flaky test(s)']);
+    expect(summary.issues).toContain('Project "webkit-mobile" had 1 flaky test(s)');
     expect(summary.byProject[projectName]).toEqual({
       executed: 2,
       passed: 1,
@@ -75,62 +118,10 @@ describe("Playwright gated count verifier", () => {
     });
   });
 
-  it("rejects a skipped fixture even when other tests meet the minimum", () => {
-    const projectName = "webkit-mobile";
-    const tests = [
-      { projectName, status: "expected", results: [{ status: "passed" }] },
-      { projectName, status: "skipped", results: [{ status: "skipped" }] },
-    ];
-    const report = { suites: [{ specs: [{ tests }] }] };
-    const summary = summarizePlaywrightJsonReport(
-      report,
-      { [projectName]: 1 },
-      { requireAll: true },
-    );
-    expect(summary.ok).toBe(false);
-    expect(summary.issues).toEqual(['Project "webkit-mobile" skipped 1 required test(s)']);
-  });
-
-  it("fails when a required project silently skips tests below its minimum executed threshold", () => {
-    const mockReport = {
-      suites: [
-        {
-          specs: [
-            {
-              tests: [
-                {
-                  projectName: "chromium-desktop",
-                  status: "expected",
-                  results: [{ status: "passed" }],
-                },
-                {
-                  projectName: "webkit-mobile",
-                  status: "skipped",
-                  results: [{ status: "skipped" }],
-                },
-              ],
-            },
-          ],
-        },
-      ],
-    };
-
-    const failRes = summarizePlaywrightJsonReport(mockReport, {
-      "chromium-desktop": 1,
-      "webkit-mobile": 1,
-    }) as {
-      ok: boolean;
-      issues: string[];
-      byProject: Record<string, { executed: number; skipped: number }>;
-    };
-    expect(failRes.ok).toBe(false);
-    expect(failRes.byProject["webkit-mobile"].executed).toBe(0);
-    expect(failRes.byProject["webkit-mobile"].skipped).toBe(1);
-    expect(failRes.issues.some((i) => i.includes("webkit-mobile"))).toBe(true);
-
-    const passRes = summarizePlaywrightJsonReport(mockReport, {
-      "chromium-desktop": 1,
-    }) as { ok: boolean };
-    expect(passRes.ok).toBe(true);
+  it("fails if a required project has too few attempts, even without a skip", () => {
+    const report = { suites: [{ specs: [{ tests: [pass(desktop)] }] }] };
+    const summary = summarizePlaywrightJsonReport(report, { [desktop]: 1, [mobile]: 1 });
+    expect(summary.issues).toEqual([expect.stringContaining(mobile)]);
+    expect(summarizePlaywrightJsonReport(report, { [desktop]: 1 }).ok).toBe(true);
   });
 });

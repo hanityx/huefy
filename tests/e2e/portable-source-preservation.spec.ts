@@ -39,7 +39,7 @@ const previewBackground = (p: Page) =>
     .first()
     .evaluate((el) => getComputedStyle(el).backgroundColor);
 
-test("a comment-only edit survives pin, switch, reload and reimport without recoloring the workbench", async ({
+test("a comment-only edit survives pin, switch, reload and reimport without recoloring the workbench @check-pin", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });

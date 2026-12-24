@@ -1,5 +1,4 @@
 import React from "react";
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ColorComposer } from "../../../src/features/builder/ColorComposer";
@@ -19,132 +18,28 @@ import { LOCALE_OPTIONS, translate, type MessageKey } from "../../../src/shared/
 const t = (key: MessageKey, params?: Record<string, string | number>) =>
   translate("en", key, params);
 
-type Input =
-  | { kind: "click"; shiftKey?: boolean; altKey?: boolean }
-  | { kind: "key"; key: string; shiftKey?: boolean; altKey?: boolean; repeat?: boolean };
-
-/**
- * Mirrors ColorComposer's chip wiring: onClick and onKeyDown both funnel into
- * `activateChip(role, isForceToggleLock(event))`, which resolves the action
- * with `resolveChipActivation`.
- */
-const createChipHarness = (selectable: boolean, activeRole: RecipeRole = "keyword") => {
-  const state = { activeRole, locked: new Set<RecipeRole>() };
-  const activate = (role: RecipeRole, input: Input) => {
-    if (input.kind === "key" && (!isChipActivationKey(input.key) || input.repeat)) return;
-    const event = { shiftKey: Boolean(input.shiftKey), altKey: Boolean(input.altKey) };
-    const activation = resolveChipActivation(
-      { selectable, isActive: role === state.activeRole },
-      isForceToggleLock(event),
-    );
-    if (activation === "select" && selectable) state.activeRole = role;
-    else if (state.locked.has(role)) state.locked.delete(role);
-    else state.locked.add(role);
-  };
-  const aria = (role: RecipeRole) =>
-    chipAriaState({
-      selectable,
-      isActive: role === state.activeRole,
-      locked: state.locked.has(role),
-    });
-  return { state, activate, aria };
-};
-
-const plainInputs: Array<[string, Input]> = [
-  ["click", { kind: "click" }],
-  ["Enter", { kind: "key", key: "Enter" }],
-  ["Space", { kind: "key", key: " " }],
-];
-
-describe("color composer swatch activation parity", () => {
-  it.each(plainInputs)("%s on an inactive chip selects the role only", (_name, input) => {
-    const chips = createChipHarness(true);
-    chips.activate("string", input);
-    expect(chips.state.activeRole).toBe("string");
-    expect(chips.state.locked.has("string")).toBe(false);
-    expect(chips.aria("string")).toEqual({ "aria-current": "true", "aria-pressed": false });
-    expect(chips.aria("keyword")).toEqual({ "aria-current": undefined, "aria-pressed": false });
+describe("color composer swatch actions", () => {
+  it("selects only an inactive selectable role, and Shift or Alt locks directly", () => {
+    const inactive = { selectable: true, isActive: false };
+    expect(resolveChipActivation(inactive, false)).toBe("select");
+    expect(resolveChipActivation({ ...inactive, isActive: true }, false)).toBe("toggleLock");
+    expect(isForceToggleLock({ shiftKey: false, altKey: false })).toBe(false);
+    for (const modifiers of [
+      { shiftKey: true, altKey: false },
+      { shiftKey: false, altKey: true },
+    ]) {
+      expect(resolveChipActivation(inactive, isForceToggleLock(modifiers))).toBe("toggleLock");
+    }
   });
 
-  it.each(plainInputs)("%s on the already-active chip toggles its lock", (_name, input) => {
-    const chips = createChipHarness(true);
-    chips.activate("string", input);
-    chips.activate("string", input);
-    expect(chips.state.activeRole).toBe("string");
-    expect(chips.aria("string")).toEqual({ "aria-current": "true", "aria-pressed": true });
-    chips.activate("string", input);
-    expect(chips.aria("string")).toEqual({ "aria-current": "true", "aria-pressed": false });
+  it("activates on Enter or Space, not navigation or typing", () => {
+    expect(["Enter", " ", "Tab", "a"].filter(isChipActivationKey)).toEqual(["Enter", " "]);
   });
 
-  it("produces identical state for click, Enter and Space sequences", () => {
-    const sequence: RecipeRole[] = ["string", "string", "number", "keyword", "keyword", "number"];
-    const snapshots = plainInputs.map(([, input]) => {
-      const chips = createChipHarness(true);
-      for (const role of sequence) chips.activate(role, input);
-      return { active: chips.state.activeRole, locked: [...chips.state.locked].sort() };
-    });
-    expect(snapshots[0]).toEqual({ active: "number", locked: ["keyword", "string"] });
-    expect(snapshots[1]).toEqual(snapshots[0]);
-    expect(snapshots[2]).toEqual(snapshots[0]);
-  });
-
-  it.each([
-    ["Shift+click", { kind: "click", shiftKey: true }],
-    ["Alt+click", { kind: "click", altKey: true }],
-    ["Shift+Enter", { kind: "key", key: "Enter", shiftKey: true }],
-    ["Shift+Space", { kind: "key", key: " ", shiftKey: true }],
-  ] as Array<[string, Input]>)(
-    "%s locks an inactive chip directly and keeps the selection",
-    (_name, input) => {
-      const chips = createChipHarness(true);
-      chips.activate("string", input);
-      expect(chips.state.activeRole).toBe("keyword");
-      expect(chips.aria("string")).toEqual({ "aria-current": undefined, "aria-pressed": true });
-      chips.activate("string", input);
-      expect(chips.aria("string")).toEqual({ "aria-current": undefined, "aria-pressed": false });
-    },
-  );
-
-  it("ignores non-activation keys and key auto-repeat", () => {
-    const chips = createChipHarness(true);
-    chips.activate("string", { kind: "key", key: "Tab" });
-    chips.activate("string", { kind: "key", key: "Enter", repeat: true });
-    expect(chips.state.activeRole).toBe("keyword");
-    expect(chips.state.locked.size).toBe(0);
-    expect(isChipActivationKey("Enter")).toBe(true);
-    expect(isChipActivationKey(" ")).toBe(true);
-    expect(isChipActivationKey("a")).toBe(false);
-  });
-
-  it.each(plainInputs)(
-    "%s in standalone mode toggles the lock without selection state",
-    (_name, input) => {
-      const chips = createChipHarness(false);
-      chips.activate("string", input);
-      expect(chips.aria("string")).toEqual({ "aria-current": undefined, "aria-pressed": true });
-      expect(chips.aria("keyword")).toEqual({ "aria-current": undefined, "aria-pressed": false });
-      chips.activate("string", input);
-      expect(chips.aria("string")).toEqual({ "aria-current": undefined, "aria-pressed": false });
-    },
-  );
-
-  it("routes pointer and keyboard through the same activateChip handler in ColorComposer", () => {
-    const source = readFileSync("src/features/builder/ColorComposer.tsx", "utf8");
-    const chipBlock = source.slice(
-      source.indexOf("colorChips.map((chip)"),
-      source.indexOf("rolesCaption ?"),
-    );
-    expect(chipBlock).toContain("{...chipAriaState(chipContext)}");
-    expect(chipBlock).toContain(
-      "onClick={(event) => activateChip(role, isForceToggleLock(event))}",
-    );
-    expect(chipBlock).toContain(
-      "activateChip(role, isForceToggleLock(event));\n                }}",
-    );
-    expect(chipBlock.match(/activateChip\(role, isForceToggleLock\(event\)\)/g)).toHaveLength(2);
-    expect(chipBlock).not.toContain("toggleLock(");
-    expect(chipBlock).not.toMatch(/onSelectRole\??\.?\(/);
-    expect(chipBlock).not.toContain("isActiveRole || locked");
+  it("does not announce a selection when standalone chips toggle their lock", () => {
+    const standalone = { selectable: false, isActive: true, locked: true };
+    expect(resolveChipActivation(standalone, false)).toBe("toggleLock");
+    expect(chipAriaState(standalone)).toEqual({ "aria-current": undefined, "aria-pressed": true });
   });
 });
 

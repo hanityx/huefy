@@ -2,6 +2,9 @@ import { defineConfig, devices } from "@playwright/test";
 import { resolveChromiumExecutablePath } from "./scripts/qa/preview-server.mjs";
 
 const feedFixture = process.env.HUEFY_QA_FEED_FIXTURE === "1";
+// Select the right tests at discovery. A skip in a selected test is a coverage gap.
+const feedMode = process.env.HUEFY_FEED_LIVE ? /@local-feed/ : /@live-feed/;
+const excluded = feedFixture ? [] : [/@feed-fixture/, feedMode];
 const BASE_URL = feedFixture
   ? "http://127.0.0.1:4175"
   : (process.env.HUEFY_QA_URL ?? "http://127.0.0.1:4174");
@@ -31,13 +34,13 @@ const webServerCommand = `${build}${vite} preview ${previewArgs} --host ${previe
 export default defineConfig({
   testDir: "./tests",
   testMatch: /.*\.spec\.ts/,
-  ...(feedFixture ? { grep: /@feed-fixture/ } : { grepInvert: /@feed-fixture/ }),
+  ...(feedFixture ? { grep: /@feed-fixture/ } : {}),
   outputDir: feedFixture ? "./output/playwright/feed-results" : "./output/playwright/results",
   snapshotPathTemplate: "{testDir}/visual-baselines/{arg}{ext}",
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
-  workers: process.env.CI ? 1 : undefined,
+  workers: process.env.CI ? 2 : undefined,
   reporter: [["list"], ["html", { outputFolder: "output/playwright/report", open: "never" }]],
   expect: {
     timeout: 10_000,
@@ -56,6 +59,7 @@ export default defineConfig({
   projects: [
     {
       name: "chromium-desktop",
+      grepInvert: [...excluded, /@mobile-only/],
       use: {
         ...devices["Desktop Chrome"],
         viewport: { width: 1512, height: 982 },
@@ -64,6 +68,13 @@ export default defineConfig({
     },
     {
       name: "webkit-mobile",
+      grepInvert: [...excluded, /@desktop-only/],
+      // Desktop-only VS Code keyboard and native font menus run in Electron.
+      testIgnore: [
+        "**/extension-apply-keyboard.spec.ts",
+        "**/webview-font-restore.spec.ts",
+        "**/webview-revert-and-font-menu.spec.ts",
+      ],
       use: {
         ...devices["iPhone 14"],
       },

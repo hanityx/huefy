@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { moderateAuthorHandle, moderateThemeTitle } from "../../../api/_lib/titleModeration";
-import { FEED_CATALOG_ITEMS } from "../../../src/product/feedCatalog";
+import { FEED_CATALOG_ITEMS } from "../../../src/shared/domain/feedCatalog";
 import { famousThemes } from "../../../src/shared/model/famousThemes";
 
 describe("api/_lib/titleModeration — moderateThemeTitle", () => {

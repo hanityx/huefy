@@ -1,5 +1,4 @@
 import React from "react";
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { BuilderPanel } from "../../../src/features/builder/BuilderPanel";
@@ -109,13 +108,5 @@ describe("BuilderPanel", () => {
 
     expect(markup).toContain('aria-label="스튜디오 독 도구"');
     expect(markup).not.toContain('aria-label="Studio dock tools"');
-  });
-
-  it("guards anonymous publishing upfront when both localStorage and sessionStorage are unavailable", () => {
-    const composerSource = readFileSync("src/features/builder/ColorComposer.tsx", "utf8");
-
-    expect(composerSource).toContain('probeAnonDeleteTokenStorage() === "none"');
-    expect(composerSource).toContain('t("publish.errorStorageUnavailable")');
-    expect(composerSource).toContain("disabled={publishSubmitting || publishStorageBlocked}");
   });
 });

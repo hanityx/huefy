@@ -71,7 +71,7 @@ test("Studio uses shared recipe colors for both Apply and the downloaded theme",
   await assertReplay(page, recipe, "remix-regression-fixture-color-theme.json");
 });
 
-test("a new Remix replaces the previous sample name and colors in Apply and export", async ({
+test("a new Remix replaces the previous sample name and colors in Apply and export @check-export", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -90,8 +90,9 @@ test("a new Remix replaces the previous sample name and colors in Apply and expo
   await assertReplay(page, next, "midnight-ember-color-theme.json");
 });
 
-test("Feed card Remix preserves the encoded palette in Studio and export", async ({ page }) => {
-  test.skip(Boolean(process.env.HUEFY_FEED_LIVE), "Fixture uses the bundled local catalog");
+test("Feed card Remix preserves the encoded palette in Studio and export @local-feed", async ({
+  page,
+}) => {
   await page.route("**/rest/v1/rpc/feed_ranked", async (route) => {
     await route.fulfill({
       status: 503,
@@ -283,7 +284,9 @@ test("a legacy draft lock stays with its draft, not a new Remix", async ({ page 
   await expect.poll(() => currentPalette(page)).toEqual(overrides);
 });
 
-test("reloading an undone Remix keeps the old draft's token lock", async ({ page }) => {
+test("reloading an undone Remix keeps the old draft's token lock @check-reload", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.addInitScript(() => {
     if (localStorage.getItem("huefy:theme:v1")) return;

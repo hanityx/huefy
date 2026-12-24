@@ -15,9 +15,9 @@ async function openFirstTheme(page: Page) {
 
 test.describe("Feed UI smoke", () => {
   test.use({ locale: "en-US" });
-  test("local catalog: pagination, filters, search, appearance and Remix", async ({ page }) => {
-    test.skip(!!process.env.HUEFY_FEED_LIVE, "live mode - covered by live test");
-
+  test("local catalog: pagination, filters, search, appearance and Remix @local-feed", async ({
+    page,
+  }) => {
     const consoleErrors: string[] = [];
     const pageErrors: string[] = [];
     page.on("console", (msg) => {
@@ -69,6 +69,9 @@ test.describe("Feed UI smoke", () => {
     await expect(hues).toHaveCSS("border-top-width", "0px");
     const hueButtons = hues.getByRole("button");
     await expect(hueButtons).toHaveCount(8);
+    const allHues = hueButtons.first().locator('[aria-hidden="true"]');
+    await expect(allHues).toBeVisible();
+    await expect(allHues).not.toHaveCSS("background-image", "none");
     for (const button of (await hueButtons.all()).slice(1)) {
       await button.click();
       await expect(button).toHaveAttribute("aria-pressed", "true");
@@ -111,9 +114,7 @@ test.describe("Feed UI smoke", () => {
     expect(pageErrors, `Page errors: ${pageErrors.join("; ")}`).toHaveLength(0);
   });
 
-  test("live feed - sort transition, filters, detail modal", async ({ page }) => {
-    test.skip(!process.env.HUEFY_FEED_LIVE, "live mode disabled (set HUEFY_FEED_LIVE=1)");
-
+  test("live feed - sort transition, filters, detail modal @live-feed", async ({ page }) => {
     await page.goto("/themes");
     const status = page.getByRole("status").first();
     const cards = page.getByRole("article");

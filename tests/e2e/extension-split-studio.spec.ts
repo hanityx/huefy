@@ -280,6 +280,21 @@ test("Terminal keeps the Black swatch under a stationary pointer in a narrow edi
   const black = page.getByRole("button", { name: /^0 Black · / });
   await expect(black).toHaveAttribute("aria-pressed", "false");
   await page.evaluate(() => document.fonts.ready);
+  const swatches = page.locator("button[data-ansi-index]");
+  await expect(swatches).toHaveCount(16);
+  expect(
+    await swatches.evaluateAll((buttons) =>
+      buttons.every((button) => {
+        const box = button.getBoundingClientRect();
+        return (
+          box.width >= 24 && box.height >= 24 && box.left >= 0 && box.right <= window.innerWidth
+        );
+      }),
+    ),
+  ).toBe(true);
+  if (await page.evaluate(() => CSS.supports("forced-color-adjust", "none"))) {
+    await expect(black.locator('[aria-hidden="true"]')).toHaveCSS("forced-color-adjust", "none");
+  }
   const center = await black.evaluate((button) => {
     const rect = button.getBoundingClientRect();
     return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
@@ -433,8 +448,20 @@ test("split Studio edits the real palette, and undo and redo follow gestures rat
   await expect(undo).toBeDisabled();
   await expect(redo).toBeDisabled();
   const original = await background();
+  const chromeColors = () =>
+    page.locator('[data-route="extension-studio"]').evaluate((studio) => {
+      const style = getComputedStyle(studio);
+      return { foreground: style.color, background: style.backgroundColor };
+    });
+  const chrome = await chromeColors();
+  const applyColor = await button("Apply").evaluate((el) => getComputedStyle(el).backgroundColor);
+  await page.evaluate(() =>
+    document.documentElement.style.setProperty("--vscode-button-background", "#fa0cee"),
+  );
   await button("Light").click();
   await expect.poll(background).toBe("#FFFFFF");
+  expect(await chromeColors()).toEqual(chrome);
+  await expect(button("Apply")).toHaveCSS("background-color", applyColor);
   await undo.click();
   await expect.poll(background).toBe(original);
   await expect(undo).toBeDisabled();
@@ -504,8 +531,10 @@ test("Live Studio keeps the full composer available when a split editor changes 
   await expect(lockBtn).toHaveAttribute("aria-pressed", "true");
 
   const liveBtn = page.getByRole("button", { name: "Live", exact: true });
+  const widthBefore = (await liveBtn.boundingBox())!.width;
   await liveBtn.click();
   await expect(liveBtn).toHaveAttribute("aria-pressed", "true");
+  expect((await liveBtn.boundingBox())!.width).toBe(widthBefore);
 
   const preview = page.locator("#huefy-extension-preview");
   const option2 = page.getByRole("button", { name: "Apply option 2", exact: true });

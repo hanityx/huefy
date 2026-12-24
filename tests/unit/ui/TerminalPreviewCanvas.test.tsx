@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import React from "react";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -94,14 +93,6 @@ describe("TerminalPreviewCanvas & VscodePreviewShell terminal view", () => {
       </VscodePreviewShell>,
     );
     expect(readOnlyMarkup).not.toContain('data-testid="preview-tab-terminal"');
-  });
-
-  it("enforces WCAG 2.2 24x24px target size and forced-colors preservation on ANSI swatches", () => {
-    const css = readFileSync("src/shared/ui/TerminalPreviewCanvas.module.css", "utf8");
-    expect(css).toContain("min-width: 24px;");
-    expect(css).toContain("min-height: 24px;");
-    expect(css).toContain("forced-color-adjust: none;");
-    expect(css).toContain("flex-wrap: wrap;");
   });
 
   it("binds terminal ANSI CSS variables and Terminal tab inside Extension CodePreviewCanvas", () => {

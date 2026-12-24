@@ -112,7 +112,9 @@ test.describe("owned profile themes use confirmed server state", { tag: "@feed-f
     await expect(dialog).toHaveCount(0);
   });
 
-  test("owner can delete from a profile without refreshing away a stale card", async ({ page }) => {
+  test("owner can delete from a profile without refreshing away a stale card @check-delete", async ({
+    page,
+  }) => {
     const backend = await fixture(page);
     await page.addInitScript(
       ({ id, token }) => {

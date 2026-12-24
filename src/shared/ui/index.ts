@@ -18,8 +18,4 @@ export { TerminalPreviewCanvas } from "@/shared/ui/TerminalPreviewCanvas";
 export { Toast } from "@/shared/ui/Toast";
 export { Toolbar } from "@/shared/ui/Toolbar";
 export { VscodePreviewShell } from "@/shared/ui/VscodePreviewShell";
-export type {
-  BuilderPanelProps,
-  DiffSummaryItem,
-  ReferenceDraftSummary,
-} from "@/shared/ui/panelContracts";
+export type { BuilderPanelProps } from "@/shared/ui/panelContracts";

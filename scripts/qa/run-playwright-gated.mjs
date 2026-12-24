@@ -5,17 +5,29 @@ import { pathToFileURL } from "node:url";
 
 const FEED_MIN_BY_PROJECT = { "chromium-desktop": 18, "webkit-mobile": 18 };
 
-const DEFAULT_MIN_BY_PROJECT = {
-  "chromium-desktop": 10,
-  "webkit-mobile": 6,
-};
+const DEFAULT_MIN_BY_PROJECT = { "chromium-desktop": 189, "webkit-mobile": 180 };
+
+// Floors catch a truncated run. A different passing test cannot replace a required journey.
+const WEB_JOURNEYS = [
+  "check-reload",
+  "check-export",
+  "check-drag",
+  "check-revert",
+  "check-pin",
+  "check-web-lightness",
+  "check-web-chroma",
+  "check-extension-lightness",
+  "check-extension-chroma",
+];
+const FEED_JOURNEYS = ["check-publish", "check-delete"];
 
 export const summarizePlaywrightJsonReport = (
   report,
   minByProject = DEFAULT_MIN_BY_PROJECT,
-  { requireAll = false } = {},
+  { requiredTags = [] } = {},
 ) => {
   const byProject = {};
+  const passedTags = new Set();
   const ensureProject = (name) => {
     if (!byProject[name]) {
       byProject[name] = { executed: 0, passed: 0, failed: 0, skipped: 0, flaky: 0 };
@@ -42,9 +54,12 @@ export const summarizePlaywrightJsonReport = (
             else if (
               testItem.status === "expected" &&
               finalStatus === (testItem.expectedStatus ?? "passed")
-            )
+            ) {
               bucket.passed += 1;
-            else bucket.failed += 1;
+              if (finalStatus === "passed") {
+                for (const tag of spec.tags ?? []) passedTags.add(`${proj}:${tag}`);
+              }
+            } else bucket.failed += 1;
           }
         }
       }
@@ -68,8 +83,13 @@ export const summarizePlaywrightJsonReport = (
         `Project "${projectName}" executed ${stats.executed} test(s), below required minimum ${minExecuted}`,
       );
     }
-    if (requireAll && stats.skipped) {
+    if (stats.skipped) {
       issues.push(`Project "${projectName}" skipped ${stats.skipped} required test(s)`);
+    }
+    for (const tag of requiredTags) {
+      if (!passedTags.has(`${projectName}:${tag}`)) {
+        issues.push(`Project "${projectName}" did not pass ${tag}`);
+      }
     }
     if (stats.flaky > 0) {
       issues.push(`Project "${projectName}" had ${stats.flaky} flaky test(s)`);
@@ -139,10 +159,14 @@ const main = () => {
   }
 
   const rawReport = JSON.parse(fs.readFileSync(args.jsonReportPath, "utf8"));
+  // The live feed replaces the local smoke and excludes one offline-only remix.
+  const minimum = process.env.HUEFY_FEED_LIVE
+    ? { "chromium-desktop": 188, "webkit-mobile": 179 }
+    : DEFAULT_MIN_BY_PROJECT;
   const summary = summarizePlaywrightJsonReport(
     rawReport,
-    args.feedFixture ? FEED_MIN_BY_PROJECT : DEFAULT_MIN_BY_PROJECT,
-    { requireAll: args.feedFixture },
+    args.feedFixture ? FEED_MIN_BY_PROJECT : minimum,
+    { requiredTags: args.feedFixture ? FEED_JOURNEYS : WEB_JOURNEYS },
   );
   const fullSummary = {
     generatedAt: new Date().toISOString(),

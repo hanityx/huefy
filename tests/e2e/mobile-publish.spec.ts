@@ -128,7 +128,7 @@ test.describe("mobile Studio publish", { tag: "@feed-fixture" }, () => {
     expect(stored.some((entry: { id: string }) => entry.id === "old-499")).toBe(false);
   });
 
-  test("blocks anonymous publish upfront with 0 POST /api/publish calls when both localStorage and sessionStorage throw", async ({
+  test("blocks anonymous publish upfront with 0 POST /api/publish calls when both localStorage and sessionStorage throw @check-publish", async ({
     page,
   }) => {
     await page.addInitScript(() => {

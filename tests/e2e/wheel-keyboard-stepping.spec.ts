@@ -439,7 +439,9 @@ test.describe("Color composer", () => {
       ["Lightness", "Keyword", 0.7],
       ["Chroma", "Error", 0.095],
     ] as const) {
-      test(`${surface} Studio: ${axis} edits only ${role}'s selected channel`, async ({ page }) => {
+      test(`${surface} Studio: ${axis} edits only ${role}'s selected channel @check-${surface.toLowerCase()}-${axis.toLowerCase()}`, async ({
+        page,
+      }) => {
         const scope = await openStudio(page, surface);
         await scope.getByRole("button", { name: "Expand composer" }).click();
         const original = await palette(scope);

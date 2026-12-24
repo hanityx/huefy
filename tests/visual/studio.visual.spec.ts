@@ -57,8 +57,7 @@ const readComposerState = async (page: Page): Promise<ComposerState> =>
   });
 
 test.describe("Studio visual regression", () => {
-  test("desktop home matches baseline", async ({ page }) => {
-    test.skip(test.info().project.name !== "chromium-desktop", "desktop-only");
+  test("desktop home matches baseline @desktop-only", async ({ page }) => {
     await page.goto(STUDIO_PATH, { waitUntil: "networkidle" });
     await expect
       .poll(async () => (await readComposerState(page)).allocatedThemeRendered)
@@ -77,8 +76,7 @@ test.describe("Studio visual regression", () => {
     }
   });
 
-  test("mobile home matches baseline", async ({ page }) => {
-    test.skip(test.info().project.name !== "webkit-mobile", "mobile-only");
+  test("mobile home matches baseline @mobile-only", async ({ page }) => {
     await page.goto(STUDIO_PATH, { waitUntil: "networkidle" });
     await expect
       .poll(async () => (await readComposerState(page)).allocatedThemeRendered)
@@ -97,10 +95,9 @@ test.describe("Studio visual regression", () => {
     }
   });
 
-  test("color composer drag updates palette and editor without horizontal overflow", async ({
+  test("color composer drag updates palette and editor without horizontal overflow @desktop-only", async ({
     page,
   }) => {
-    test.skip(test.info().project.name !== "chromium-desktop", "desktop-only");
     await page.goto(STUDIO_PATH, { waitUntil: "networkidle" });
     const field = page.locator('[role="slider"][aria-label="Color composer"]').first();
     await field.waitFor({ timeout: 10_000 });
@@ -147,8 +144,7 @@ test.describe("Studio visual regression", () => {
     expect(afterDrag.overflowX, "composer introduced horizontal overflow").toBe(false);
   });
 
-  test("export dock affordances are visible in viewport", async ({ page }) => {
-    test.skip(test.info().project.name !== "chromium-desktop", "desktop-only");
+  test("export dock affordances are visible in viewport @desktop-only", async ({ page }) => {
     await page.goto(STUDIO_PATH, { waitUntil: "networkidle" });
     await page.locator(".monaco-editor .view-lines").waitFor({ state: "visible", timeout: 20_000 });
     await page
@@ -178,8 +174,7 @@ test.describe("Studio visual regression", () => {
     expect(overflowX, "export sheet introduced horizontal overflow").toBe(false);
   });
 
-  test("mobile first screen keeps color composer discoverable", async ({ page }) => {
-    test.skip(test.info().project.name !== "webkit-mobile", "mobile-only");
+  test("mobile first screen keeps color composer discoverable @mobile-only", async ({ page }) => {
     await page.goto(STUDIO_PATH, { waitUntil: "networkidle" });
     const composer = page.locator('[aria-label="Color composer"]').first();
     await composer.waitFor({ timeout: 10_000 });

@@ -1,37 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
-  buildReferenceDiffSummary,
-  countChangedReferenceDiffItems,
-  decideReferenceDraftApply,
-  getReferenceDraftSummary,
+  parseChangedReferenceTheme,
   parseReferenceTheme,
 } from "../../../src/app/reference/referenceDraft";
-import { readReferenceTextFromFile } from "../../../src/app/reference/useReferenceTheme";
 import { cloneTheme, referenceSeed } from "../../../src/shared/model/models";
-
-describe("readReferenceTextFromFile", () => {
-  it("returns undefined for missing file input", async () => {
-    await expect(readReferenceTextFromFile(null)).resolves.toBeUndefined();
-  });
-
-  it("returns file text when reader succeeds", async () => {
-    const fileLike = {
-      text: async () => '{"name":"Sample"}',
-    };
-
-    await expect(readReferenceTextFromFile(fileLike)).resolves.toBe('{"name":"Sample"}');
-  });
-
-  it("returns null when file reader throws", async () => {
-    const fileLike = {
-      text: async () => {
-        throw new Error("read failed");
-      },
-    };
-
-    await expect(readReferenceTextFromFile(fileLike)).resolves.toBeNull();
-  });
-});
 
 describe("parseReferenceTheme", () => {
   it("returns null for invalid JSON input", () => {
@@ -57,182 +29,45 @@ describe("parseReferenceTheme", () => {
   });
 });
 
-describe("getReferenceDraftSummary", () => {
-  it("flags invalid draft input without crashing", () => {
-    expect(getReferenceDraftSummary("{bad-json", referenceSeed)).toEqual({
-      isValid: false,
-      isActionable: false,
-      themeName: null,
-      changedTokenCount: 0,
-    });
-  });
-
-  it("marks parseable drafts with no effective theme change as non-actionable", () => {
-    const current = cloneTheme(referenceSeed);
-
-    expect(
-      getReferenceDraftSummary(
-        JSON.stringify({
-          name: current.name,
-          colors: {
-            "editor.background": current.ui.background,
-            "editor.foreground": current.ui.foreground,
-          },
-        }),
-        current,
-      ),
-    ).toEqual({
-      isValid: true,
-      isActionable: false,
-      themeName: current.name,
-      changedTokenCount: 0,
-    });
-  });
-
-  it("treats unsupported token scopes as non-actionable when parsing succeeds", () => {
-    const current = cloneTheme(referenceSeed);
-
-    expect(
-      getReferenceDraftSummary(
-        JSON.stringify({
-          tokenColors: [{ scope: "meta.custom.scope", settings: { foreground: "#123456" } }],
-        }),
-        current,
-      ),
-    ).toEqual({
-      isValid: true,
-      isActionable: false,
-      themeName: current.name,
-      changedTokenCount: 0,
-    });
-  });
-
-  it("treats invalid foreground values that normalize back to current colors as non-actionable", () => {
-    const current = cloneTheme(referenceSeed);
-
-    expect(
-      getReferenceDraftSummary(
-        JSON.stringify({
-          tokenColors: [{ scope: "keyword.control", settings: { foreground: "#xyzxyz" } }],
-        }),
-        current,
-      ),
-    ).toEqual({
-      isValid: true,
-      isActionable: false,
-      themeName: current.name,
-      changedTokenCount: 0,
-    });
-  });
-
-  it("marks supported token or ui changes as actionable", () => {
-    const current = cloneTheme(referenceSeed);
-
-    const summary = getReferenceDraftSummary(
-      JSON.stringify({
-        name: "Updated Ref",
-        colors: {
-          "editor.background": "#111111",
-        },
-        tokenColors: [{ scope: "keyword.control", settings: { foreground: "#ff0000" } }],
-      }),
-      current,
-    );
-
-    expect(summary).toEqual({
-      isValid: true,
-      isActionable: true,
-      themeName: "Updated Ref",
-      changedTokenCount: 1,
-    });
-  });
-
-  it("keeps ui-only changes actionable even when token change count stays zero", () => {
-    const current = cloneTheme(referenceSeed);
-
-    expect(
-      getReferenceDraftSummary(
-        JSON.stringify({
-          name: current.name,
-          colors: {
-            "editor.selectionBackground": "#123456",
-          },
-        }),
-        current,
-      ),
-    ).toEqual({
-      isValid: true,
-      isActionable: true,
-      themeName: current.name,
-      changedTokenCount: 0,
-    });
-  });
-});
-
-describe("buildReferenceDiffSummary", () => {
-  it("tracks changed token colors without involving hook state", () => {
-    const current = cloneTheme(referenceSeed);
-    const reference = cloneTheme(referenceSeed);
-    reference.tokens.keyword.color = "#ff00aa";
-
-    const diffSummary = buildReferenceDiffSummary(current, reference);
-
-    expect(countChangedReferenceDiffItems(diffSummary)).toBe(1);
-    expect(diffSummary.find((item) => item.key === "keyword")).toEqual({
-      key: "keyword",
-      left: current.tokens.keyword.color,
-      right: "#ff00aa",
-      changed: true,
-    });
-  });
-});
-
-describe("decideReferenceDraftApply", () => {
-  it("returns invalid_json error when draft JSON is malformed", () => {
-    expect(decideReferenceDraftApply("{bad-json", referenceSeed)).toMatchObject({
-      parsed: null,
-      shouldApply: false,
-      error: "invalid_json",
-      summary: {
-        isValid: false,
-        isActionable: false,
+describe("loading a reference theme", () => {
+  it.each([
+    [
+      "same name and colors",
+      {
+        name: referenceSeed.name,
+        colors: { "editor.background": referenceSeed.ui.background.toUpperCase() },
       },
-    });
+    ],
+    [
+      "unknown token scope",
+      { tokenColors: [{ scope: "meta.custom.scope", settings: { foreground: "#123456" } }] },
+    ],
+    [
+      "malformed color",
+      { tokenColors: [{ scope: "keyword.control", settings: { foreground: "#xyzxyz" } }] },
+    ],
+  ])("keeps the current source for %s", (_, value) => {
+    const raw = JSON.stringify(value);
+    expect(parseReferenceTheme(raw, referenceSeed)).not.toBeNull();
+    expect(parseChangedReferenceTheme(raw, referenceSeed)).toBeNull();
   });
 
-  it("keeps parseable non-actionable drafts as load-only", () => {
-    const current = cloneTheme(referenceSeed);
-    const decision = decideReferenceDraftApply(
-      JSON.stringify({
-        name: current.name,
-        colors: {
-          "editor.background": current.ui.background,
-        },
-      }),
-      current,
+  it.each([
+    ["name", { name: "Imported Ref" }, { name: "Imported Ref" }],
+    [
+      "editor",
+      { colors: { "editor.selectionBackground": "#123456" } },
+      { ui: { selection: "#123456" } },
+    ],
+    [
+      "token",
+      { tokenColors: [{ scope: "keyword.control", settings: { foreground: "#ff00aa" } }] },
+      { tokens: { keyword: { color: "#ff00aa" } } },
+    ],
+  ])("accepts a single %s change", (_, value, expected) => {
+    expect(parseChangedReferenceTheme(JSON.stringify(value), referenceSeed)).toMatchObject(
+      expected,
     );
-
-    expect(decision.error).toBeNull();
-    expect(decision.parsed).not.toBeNull();
-    expect(decision.summary.isValid).toBe(true);
-    expect(decision.summary.isActionable).toBe(false);
-    expect(decision.shouldApply).toBe(false);
-  });
-
-  it("marks actionable drafts as apply-ready", () => {
-    const current = cloneTheme(referenceSeed);
-    const decision = decideReferenceDraftApply(
-      JSON.stringify({
-        name: "Imported Ref",
-        tokenColors: [{ scope: "keyword.control", settings: { foreground: "#ff00aa" } }],
-      }),
-      current,
-    );
-
-    expect(decision.error).toBeNull();
-    expect(decision.parsed?.name).toBe("Imported Ref");
-    expect(decision.summary.isActionable).toBe(true);
-    expect(decision.shouldApply).toBe(true);
   });
 });
 
@@ -381,24 +216,19 @@ describe("external VS Code theme JSON/JSONC import (Web Sources)", () => {
 
   it("parses Dracula, Tokyo Night, Nord, One Dark Pro, and GitHub Light JSONC cleanly across 14 roles", () => {
     for (const fixture of realThemeFixtures) {
-      const decision = decideReferenceDraftApply(fixture.jsonc, referenceSeed);
-      expect(decision.error, fixture.name).toBeNull();
-      expect(decision.summary.isValid, fixture.name).toBe(true);
-      expect(decision.summary.isActionable, fixture.name).toBe(true);
-      expect(decision.parsed?.name, fixture.name).toBe(fixture.name);
-      expect(decision.parsed?.ui.background, fixture.name).toBe(fixture.bg);
-      expect(decision.parsed?.tokens.keyword.color, fixture.name).toBe(fixture.keyword);
-      expect(decision.parsed?.ui.selection, fixture.name).toMatch(/^#[0-9a-f]{6}$/);
-      expect(decision.parsed?.ui.activeLine, fixture.name).toMatch(/^#[0-9a-f]{6}$/);
+      const theme = parseChangedReferenceTheme(fixture.jsonc, referenceSeed);
+      expect(theme?.name, fixture.name).toBe(fixture.name);
+      expect(theme?.ui.background, fixture.name).toBe(fixture.bg);
+      expect(theme?.tokens.keyword.color, fixture.name).toBe(fixture.keyword);
+      expect(theme?.ui.selection, fixture.name).toMatch(/^#[0-9a-f]{6}$/);
+      expect(theme?.ui.activeLine, fixture.name).toMatch(/^#[0-9a-f]{6}$/);
     }
   });
 
   it("rejects non-object JSON roots and unterminated JSONC comments cleanly without crashing", () => {
     for (const invalid of ["null", "[]", "42", '"just a string"', '{"name":"x" /* unclosed']) {
-      const decision = decideReferenceDraftApply(invalid, referenceSeed);
-      expect(decision.parsed, invalid).toBeNull();
-      expect(decision.error, invalid).toBe("invalid_json");
-      expect(decision.summary.isValid, invalid).toBe(false);
+      expect(parseReferenceTheme(invalid, referenceSeed), invalid).toBeNull();
+      expect(parseChangedReferenceTheme(invalid, referenceSeed), invalid).toBeNull();
     }
   });
 });

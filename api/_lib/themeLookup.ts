@@ -1,4 +1,4 @@
-import { findCatalogThemeById, FEED_CATALOG_ITEMS } from "../../src/product/feedCatalog.js";
+import { findCatalogThemeById, FEED_CATALOG_ITEMS } from "../../src/shared/domain/feedCatalog.js";
 import type { ComposerPalette } from "../../src/shared/domain/composerPalette.js";
 import {
   clampRecipe,
