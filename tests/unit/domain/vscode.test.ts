@@ -1,4 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { themeFromRecipe } from "../../../cli/themeSource";
+import { buildHuefyMonacoThemeData } from "../../../src/features/editor/monacoThemeData";
+import { buildJetBrainsIcls } from "../../../src/shared/targets/jetbrainsIcls";
+import { encodeRecipeParam } from "../../../src/shared/domain/themeRecipe";
+import { themeFromEncodedRecipe } from "../../../src/shared/infra/vscodeLiveApplyHost";
+import { sanitizeTheme } from "../../../src/shared/model/sanitize";
 import { getWcagContrastRatio } from "../../../scripts/qa/validators/colors.mjs";
 import {
   buildSettingsPayload,
@@ -8,6 +14,47 @@ import {
   parseVsCodeThemeValue,
 } from "../../../src/shared/infra/vscode";
 import { cloneTheme, defaultTheme } from "../../../src/shared/model/models";
+
+describe("explicit appearance belongs to its source background", () => {
+  const recipe = {
+    schema: 1,
+    hue: 210,
+    mood: "safe",
+    seed: 1715004,
+    appearance: "light",
+    overrides: { background: "#777777" },
+  } as const;
+  it("keeps the recipe mode for web, CLI, Monaco and JetBrains until the background changes", () => {
+    const cli = themeFromRecipe({ recipe, id: "test", name: "Gray" });
+    const web = themeFromEncodedRecipe(encodeRecipeParam(recipe))!;
+    for (const source of [cli, web, sanitizeTheme(web, defaultTheme)]) {
+      const theme = cloneTheme(source);
+      theme.tokens.comment.color = "#ffbb33";
+      expect(buildVsCodeThemeJson(theme).type).toBe("light");
+      expect(buildHuefyMonacoThemeData(theme).base).toBe("vs");
+      expect(buildJetBrainsIcls(theme)).toContain('parent_scheme="Default"');
+      theme.ui.background = "#181818";
+      expect(buildVsCodeThemeJson(theme).type).toBe("dark");
+      expect(buildHuefyMonacoThemeData(theme).base).toBe("vs-dark");
+      expect(buildJetBrainsIcls(theme)).toContain('parent_scheme="Darcula"');
+    }
+  });
+
+  it("honors VS Code uiTheme over type and forgets previous hints on an untyped import", () => {
+    const colors = { "editor.background": "#777777" };
+    const typed = parseVsCodeThemeValue({ type: "light", colors }, defaultTheme);
+    expect(buildVsCodeThemeJson(typed).type).toBe("light");
+    const host = parseVsCodeThemeValue({ type: "dark", uiTheme: "hc-light", colors }, typed);
+    expect(buildVsCodeThemeJson(host).type).toBe("light");
+    expect(buildVsCodeThemeJson(parseVsCodeThemeValue({ colors }, host)).type).toBe("dark");
+  });
+
+  it("infers an untagged v1 recipe from the final overridden background", () => {
+    const legacy = { ...recipe, appearance: undefined, overrides: { background: "#ffffff" } };
+    const theme = themeFromEncodedRecipe(encodeRecipeParam(legacy))!;
+    expect(buildVsCodeThemeJson(theme).type).toBe("light");
+  });
+});
 
 describe("derived workbench contrast", () => {
   it.each([

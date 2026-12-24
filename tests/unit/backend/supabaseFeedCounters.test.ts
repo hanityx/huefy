@@ -28,6 +28,10 @@ const makeLocalStorage = () => {
   const store = new Map<string, string>();
   return {
     keys: () => [...store.keys()],
+    key: (index: number) => [...store.keys()][index] ?? null,
+    get length() {
+      return store.size;
+    },
     getItem: (k: string) => store.get(k) ?? null,
     setItem: (k: string, v: string) => void store.set(k, v),
     removeItem: (k: string) => void store.delete(k),
@@ -335,6 +339,20 @@ describe("supabase feed counters", () => {
     await publishThemeAnon({ ...pine, startNew: true });
     expect(calls[1].body).not.toEqual(calls[0].body);
     expect(localStorage.getItem(legacyKey)).toBe(record.requestId);
+  });
+
+  it("asks before publishing when a different v1 ID cannot be linked to its original body", async () => {
+    const sessionStorage = makeLocalStorage();
+    vi.stubGlobal("window", { localStorage, sessionStorage });
+    const key = "huefy:publish:v1:opaque";
+    const id = crypto.randomUUID();
+    sessionStorage.setItem(key, id);
+    stubFetch(publishedPine);
+    await expect(publishThemeAnon(pine)).rejects.toMatchObject({ code: "expired" });
+    expect(calls).toHaveLength(0);
+    await publishThemeAnon({ ...pine, startNew: true });
+    expect(sessionStorage.getItem(key)).toBe(id);
+    expect(calls).toHaveLength(1);
   });
 
   it("blocks expired retries from both an old form and a new tab", async () => {

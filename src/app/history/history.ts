@@ -37,6 +37,11 @@ export const samePaletteBase = (left?: PaletteBase, right?: PaletteBase) => {
   if (left === right) return true;
   if (!left || !right) return false;
   if (left.name !== right.name) return false;
+  if (
+    left.appearanceHint?.mode !== right.appearanceHint?.mode ||
+    left.appearanceHint?.background !== right.appearanceHint?.background
+  )
+    return false;
   if (!samePaletteColor(left.ui.background, right.ui.background)) return false;
   if (!samePaletteColor(left.ui.foreground, right.ui.foreground)) return false;
   if (!samePaletteColor(left.ui.selection, right.ui.selection)) return false;

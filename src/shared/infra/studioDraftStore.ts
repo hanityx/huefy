@@ -483,7 +483,7 @@ export const createStudioDraftStore = (options: CreateStudioDraftStoreOptions = 
         entry?.preview?.[key] ??
         findMinimalContrastHex(base.tokens[key].color, base.ui.background, 4.5);
     }
-    const theme = parseVsCodeThemeValue(payload, base);
+    const theme = parseVsCodeThemeValue(payload, base, entry?.uiTheme);
     if (isPlainObject(colors) && typeof colors["editor.foreground"] !== "string") {
       // The host hint sets the chrome, but missing text must suit the imported background.
       const scheme = inferColorScheme(theme.ui.background);

@@ -19,6 +19,7 @@ export type MonacoFontSetLike = {
 
 const getThemeColorSignature = (theme: Theme): string =>
   [
+    theme.appearanceHint?.mode,
     theme.ui.background,
     theme.ui.foreground,
     theme.ui.activeLine,

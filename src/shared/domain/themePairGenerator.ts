@@ -22,8 +22,11 @@ export type GeneratePairedThemeOptions = {
 
 const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
 
-export const detectThemeAppearance = (theme: Theme): ThemeAppearance =>
-  isDarkColor(theme.ui.background) ? "dark" : "light";
+export const detectThemeAppearance = (theme: Theme): ThemeAppearance => {
+  const hint = theme.appearanceHint;
+  if (hint && hint.background === theme.ui.background.toLowerCase()) return hint.mode;
+  return isDarkColor(theme.ui.background) ? "dark" : "light";
+};
 
 const buildPairedName = (name: string, target: ThemeAppearance): string => {
   const trimmed = name.trim() || "Huefy";

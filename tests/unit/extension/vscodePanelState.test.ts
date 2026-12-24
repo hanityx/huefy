@@ -850,6 +850,8 @@ describe("studioDraftStore 4-state lifecycle, timeout, Retry, and request-ID gua
     expect(second.tokens).toEqual(first.tokens);
     const gray = { "editor.background": "#777777" };
     const light = load("vs", gray).ui;
+    const grayDraft = JSON.parse(store.exportDraftJson());
+    expect(grayDraft.editingTheme.appearanceHint).toEqual({ mode: "light", background: "#777777" });
     expect(light.selection).toBe(first.ui.selection);
     expect(getWcagContrastRatio(light.foreground, light.background)).toBeGreaterThanOrEqual(4.5);
     expect(load("vs-dark", gray).ui.selection).not.toBe(first.ui.selection);

@@ -23,6 +23,7 @@ import { themeToComposerPalette } from "@/shared/domain/composerPalette";
 import {
   analyzeColorBlindConflicts,
   checkSyntaxColorConflicts,
+  detectThemeAppearance,
   getContrastRatio,
   simulateColorBlindTheme,
   type ColorBlindMode,
@@ -31,7 +32,7 @@ import {
 import {
   DEFAULT_RECIPE,
   parseEncodedRecipe,
-  recipeToSlice,
+  recipeToTheme,
   type RecipeRole,
   type ThemeRecipe,
 } from "@/shared/domain/themeRecipe";
@@ -62,13 +63,7 @@ import {
   type Locale,
   type MessageKey,
 } from "@/shared/model/i18n";
-import {
-  defaultTheme,
-  withPaletteBase,
-  tokenKeys,
-  type Theme,
-  type TokenKey,
-} from "@/shared/model/models";
+import { withPaletteBase, tokenKeys, type TokenKey } from "@/shared/model/models";
 import { SURFACE_DEFAULTS } from "@/shared/model/surfaceDefaults";
 import { Button, FineTuneHexField, Toast } from "@/shared/ui";
 import {
@@ -132,16 +127,6 @@ const CVD_MODES: readonly { mode: ColorBlindMode; labelKey: MessageKey }[] = [
   { mode: "tritanopia", labelKey: "studio.cvdTritan" },
 ];
 
-const makeTheme = (recipe: ThemeRecipe): Theme => {
-  const { ui, tokens } = recipeToSlice(recipe);
-  return {
-    ...defaultTheme,
-    name: recipe.name ?? "Huefy Theme",
-    ui,
-    tokens,
-  };
-};
-
 const nextVariantName = (baseName: string, existing: readonly { name: string }[]): string => {
   let index = existing.length + 1;
   while (existing.some((variant) => variant.name === `${baseName} #${index}`)) index++;
@@ -180,7 +165,7 @@ export function ExtensionStudio({
     () =>
       draftStore ??
       createStudioDraftStore({
-        initialTheme: makeTheme(DEFAULT_EXTENSION_RECIPE),
+        initialTheme: recipeToTheme(DEFAULT_EXTENSION_RECIPE),
         onRevert: (reverted) =>
           setStatusFeedback(tx(reverted ? "status.reverted" : "status.nothingToRevert")),
         initialSourceLabel: DEFAULT_EXTENSION_RECIPE.name ?? "Huefy Graphite",
@@ -419,7 +404,7 @@ export function ExtensionStudio({
         setStatusFeedback(tx("status.invalidRecipe"));
         return;
       }
-      const nextTheme = makeTheme(next);
+      const nextTheme = recipeToTheme(next);
       const result = store.applyDeeplinkTheme(nextTheme, {
         onDispatched: (dispatched) => {
           if (!dispatched.queued) {
@@ -1159,6 +1144,7 @@ export function ExtensionStudio({
             }
             items={[]}
             paletteOverride={composerPalette}
+            sourceAppearance={detectThemeAppearance(editingTheme)}
             originalPalette={
               compareMode === "original" ? themeToComposerPalette(sourceTheme) : undefined
             }

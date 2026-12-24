@@ -442,7 +442,8 @@ export const ZH_CN_MESSAGES: Record<MessageKey, string> = {
   "publish.submit": "发布",
   "publish.submitting": "正在发布…",
   "publish.cancel": "取消",
-  "publish.errorInvalidTitle": "请仅使用 2–32 个英文字母或数字。",
+  "publish.errorInvalidTitle":
+    "2–32 个半角字符。至少包含 1 个英文字母，字母和数字合计至少 2 个。可使用空格和 . + -。",
   "publish.errorTitleNotAllowed": "请换一个主题名称。",
   "publish.errorInvalidHandle": "署名须为 2–24 位小写英文字母、数字或 ._-",
   "publish.errorHandleNotAllowed": "请换一个署名。",
@@ -462,7 +463,7 @@ export const ZH_CN_MESSAGES: Record<MessageKey, string> = {
   "publish.keepKey": "请勿分享删除密钥。如果同时丢失浏览器数据和备份，你将无法删除主题。",
   "publish.sessionOnly": "只能在此标签页中重试或删除。关闭前请备份密钥。",
   "publish.retry": "重试 · {{name}}",
-  "publish.expired": "已超出安全重试期限。重新发布前请查看主题列表。",
+  "publish.expired": "无法确认之前的发布结果。重新发布前请先查看主题列表。",
   "publish.startNew": "作为新主题发布",
   "publish.saveKey": "重新保存密钥",
   "publish.keySaved": "删除密钥已保存到此浏览器。",

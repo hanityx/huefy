@@ -15,6 +15,7 @@ type ColorComposerThemeItem = {
 export type ColorComposerProps = {
   items: ColorComposerThemeItem[];
   paletteOverride: ComposerPalette;
+  sourceAppearance?: ThemeAppearance;
   /** null targets the whole palette; it is not a role stored in the recipe. */
   activeRoleKey?: RecipeRole | null;
   originalPalette?: ComposerPalette;

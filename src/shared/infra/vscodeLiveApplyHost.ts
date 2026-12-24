@@ -13,8 +13,7 @@ export const applyThemeToVsCodeHost = (
 export const themeFromEncodedRecipe = (recipeBase64: string): Theme | null => {
   const recipe = parseEncodedRecipe(recipeBase64);
   if (!recipe) return null;
-  const { ui, tokens } = recipeToSlice(recipe);
-  return { ...defaultTheme, ui, tokens };
+  return { ...defaultTheme, ...recipeToSlice(recipe) };
 };
 
 export const applyEncodedRecipeToVsCodeHost = (recipeBase64: string): boolean => {

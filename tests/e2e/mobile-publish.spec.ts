@@ -74,7 +74,9 @@ test.describe("mobile Studio publish", { tag: "@feed-fixture" }, () => {
         page.getByRole("link", { name: "Apply in VS Code" }).filter({ visible: true }),
       ).toHaveCount(0);
       await publish.click();
-      await expect(page.getByRole("dialog", { name: "Publish to Themes" })).toBeVisible();
+      const dialog = page.getByRole("dialog", { name: "Publish to Themes" });
+      await expect(dialog).toBeVisible();
+      await expect(dialog.getByLabel("Theme name")).toHaveAccessibleDescription(/English letter/);
     });
   }
 
@@ -107,6 +109,7 @@ test.describe("mobile Studio publish", { tag: "@feed-fixture" }, () => {
     };
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto("/studio");
+    await page.getByRole("button", { name: "Apply option 2", exact: true }).first().click();
     await publish();
     await page
       .getByRole("button", { name: /^Comment color / })
@@ -254,6 +257,64 @@ test.describe("mobile Studio publish", { tag: "@feed-fixture" }, () => {
     await expect(page.getByRole("button", { name: "Delete", exact: true })).toBeVisible();
     await page.reload();
     await expect(page.getByRole("button", { name: "Delete", exact: true })).toBeVisible();
+  });
+
+  test("requires a new publication decision after a v1 option and role change @check-v1-upgrade", async ({
+    page,
+  }) => {
+    await mockPublishBackend(page);
+    const requests: string[] = [];
+    page.on("request", (request) => {
+      if (request.url().endsWith("/api/publish")) requests.push(request.postDataJSON().requestId);
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/studio");
+    await page.getByRole("button", { name: "Apply option 2", exact: true }).first().click();
+    await page
+      .getByRole("button", { name: /^Comment color / })
+      .first()
+      .click();
+
+    // v1 used the selected role's recipe, still exposed by the Apply link.
+    const href = await page
+      .getByRole("link", { name: /in VS Code$/, includeHidden: true })
+      .first()
+      .getAttribute("href");
+    const recipe = JSON.parse(
+      Buffer.from(new URL(href!).searchParams.get("r")!, "base64").toString(),
+    );
+    const name = "River Mist";
+    const data = { name, recipe: { ...recipe, name }, parentId: recipe.parentId ?? null };
+    const legacy = await page.evaluate(async (input) => {
+      const hash = await crypto.subtle.digest(
+        "SHA-256",
+        new TextEncoder().encode(JSON.stringify(input)),
+      );
+      const key = "huefy:publish:v1:" + btoa(String.fromCharCode(...new Uint8Array(hash)));
+      const id = crypto.randomUUID();
+      localStorage.setItem(key, id);
+      return { key, id };
+    }, data);
+    await page.reload();
+    await page
+      .getByRole("button", { name: /^String color / })
+      .first()
+      .click();
+    const button = { name: "Publish", exact: true };
+    await page.getByRole("button", button).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Theme name").fill(name);
+    await dialog.getByRole("button", button).click();
+    const startNew = dialog.getByRole("button", { name: "Publish as new" });
+    await expect(startNew).toBeVisible();
+    expect(requests).toHaveLength(0);
+    await startNew.click();
+    await expect(page).toHaveURL(new RegExp("/theme/" + theme.id + "$"));
+    expect(requests).toHaveLength(1);
+    expect(requests[0] !== legacy.id).toBe(true);
+    expect(await page.evaluate(({ key, id }) => localStorage.getItem(key) === id, legacy)).toBe(
+      true,
+    );
   });
 
   test("requires an explicit new publication after expiry @check-expiry", async ({ page }) => {

@@ -10,7 +10,7 @@ import {
 } from "@/product/productRoute";
 import { revalidatePreloadedAssets, withPreloadRecovery } from "@/app/revalidatePreloadedAssets";
 import {
-  isDarkColor,
+  detectThemeAppearance,
   simulateColorBlindTheme,
   type ColorBlindMode,
 } from "@/shared/domain/colorEngine";
@@ -111,9 +111,7 @@ export function AppShell({
   const [appearanceOverride, setAppearanceOverride] = useState<ThemeAppearance | null>(null);
   const [isComposerPreviewActive, setIsComposerPreviewActive] = useState(false);
 
-  const detectedAppearance: ThemeAppearance = isDarkColor(builderPreviewInput.theme.ui.background)
-    ? "dark"
-    : "light";
+  const detectedAppearance = detectThemeAppearance(builderPreviewInput.theme);
   const activeAppearance = appearanceOverride ?? detectedAppearance;
 
   const changedRoleCount = useMemo(

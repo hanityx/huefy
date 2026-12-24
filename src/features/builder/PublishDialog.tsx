@@ -183,6 +183,7 @@ export function PublishDialog({ t, recipe, suggestedName, onClose }: PublishDial
         >
           <TextField
             label={t("publish.titleLabel")}
+            hint={publishError === "invalid_title" ? undefined : t("publish.errorInvalidTitle")}
             placeholder={t("publish.titlePlaceholder")}
             value={publishTitleInput}
             maxLength={32}

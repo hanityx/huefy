@@ -27,7 +27,7 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest",
-    "test:smoke": "playwright test tests/e2e --grep @check- --workers=2",
+    "test:smoke": "node ./scripts/qa/run-playwright-gated.mjs --smoke",
     "test:e2e": "playwright test tests/e2e",
     "test:feed": "node ./scripts/qa/run-playwright-gated.mjs --feed-fixture",
     "test:visual": "playwright test tests/visual",

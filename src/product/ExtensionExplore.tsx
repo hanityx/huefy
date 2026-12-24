@@ -6,8 +6,8 @@ import {
   subscribeToHostRevertedMessages,
   subscribeToVsCodeBridgeResultMessages,
 } from "@/shared/infra/vscodeBridge";
-import { recipeToPalette, recipeToSlice, type ThemeRecipe } from "@/shared/domain/themeRecipe";
-import { defaultTheme, type Theme } from "@/shared/model/models";
+import { recipeToPalette, recipeToTheme } from "@/shared/domain/themeRecipe";
+import type { Theme } from "@/shared/model/models";
 import { Button } from "@/shared/ui";
 import {
   loadExtensionStudioLocale,
@@ -16,16 +16,6 @@ import {
 } from "@/product/extensionStudioCopy";
 import { SAMPLE, sortSampleItems } from "@/product/feedSamples";
 import styles from "./ExtensionStudio.module.css";
-
-const makeTheme = (recipe: ThemeRecipe): Theme => {
-  const { ui, tokens } = recipeToSlice(recipe);
-  return {
-    ...defaultTheme,
-    name: recipe.name ?? "Huefy Theme",
-    ui,
-    tokens,
-  };
-};
 
 export function ExtensionExplore() {
   const [locale] = useState(() => loadExtensionStudioLocale());
@@ -150,7 +140,7 @@ export function ExtensionExplore() {
                     ? tx("explore.status.applying", { name: themeName })
                     : tx("a11y.applyPackTheme", { name: themeName })
                 }
-                onClick={() => sendRequest(makeTheme(item.recipe))}
+                onClick={() => sendRequest(recipeToTheme(item.recipe))}
               >
                 {pending?.name === themeName
                   ? tx("explore.action.applying")

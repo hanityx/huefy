@@ -1,5 +1,12 @@
 import { themeToComposerPalette } from "./composerPalette.js";
-import { tokenKeys, type Theme, type ThemeAppearance, type TokenKey } from "../model/models.js";
+import {
+  appearanceHint,
+  defaultTheme,
+  tokenKeys,
+  type Theme,
+  type ThemeAppearance,
+  type TokenKey,
+} from "../model/models.js";
 import { createSeededRng, generateAnchoredThemes } from "./colorRandom.js";
 
 /**
@@ -28,7 +35,7 @@ export interface ThemeRecipe {
   hue: number;
   /** Vividness / energy — the orb radius bucket. */
   mood: "safe" | "bold";
-  /** Editor appearance family. Omitted legacy recipes default to dark. */
+  /** Omitted v1 modes still generate dark colors, then infer the mode after overrides. */
   appearance?: ThemeAppearance;
   /** Structure seed — drives spread / per-role L,C variation deterministically. */
   seed: number;
@@ -38,10 +45,7 @@ export interface ThemeRecipe {
 
 export type RecipeRole = "background" | "foreground" | "selection" | "activeLine" | TokenKey;
 
-export interface ThemeSlice {
-  ui: Theme["ui"];
-  tokens: Theme["tokens"];
-}
+export type ThemeSlice = Pick<Theme, "ui" | "tokens" | "appearanceHint">;
 
 export const DEFAULT_RECIPE: ThemeRecipe = {
   schema: 1,
@@ -107,7 +111,8 @@ export const clampRecipe = (input: Partial<ThemeRecipe>): ThemeRecipe => ({
   name: sanitizeRecipeText(input.name),
   hue: wrapHue(typeof input.hue === "number" ? input.hue : DEFAULT_RECIPE.hue),
   mood: input.mood === "bold" ? "bold" : "safe",
-  appearance: input.appearance === "light" ? "light" : "dark",
+  appearance:
+    input.appearance === "light" || input.appearance === "dark" ? input.appearance : undefined,
   seed: (typeof input.seed === "number" ? input.seed : DEFAULT_RECIPE.seed) >>> 0,
   overrides: sanitizeRecipeOverrides(input.overrides),
 });
@@ -115,7 +120,7 @@ export const clampRecipe = (input: Partial<ThemeRecipe>): ThemeRecipe => ({
 /** Derive the full theme slice (ui + tokens) a recipe describes. */
 export const recipeToSlice = (recipe: ThemeRecipe): ThemeSlice => {
   const hue = wrapHue(recipe.hue);
-  const slice = generateAnchoredThemes(
+  const { ui, tokens } = generateAnchoredThemes(
     BASE_THEME,
     hue,
     1,
@@ -124,11 +129,7 @@ export const recipeToSlice = (recipe: ThemeRecipe): ThemeSlice => {
     recipe.appearance ?? DEFAULT_RECIPE.appearance,
   )[0];
 
-  if (!recipe.overrides) return slice;
-
-  const ui = { ...slice.ui };
-  const tokens = { ...slice.tokens };
-  for (const [role, color] of Object.entries(recipe.overrides)) {
+  for (const [role, color] of Object.entries(recipe.overrides ?? {})) {
     if (!color) continue;
     if (UI_ROLES.has(role)) {
       ui[role as keyof Theme["ui"]] = color;
@@ -137,8 +138,14 @@ export const recipeToSlice = (recipe: ThemeRecipe): ThemeSlice => {
       tokens[key] = { ...tokens[key], color };
     }
   }
-  return { ui, tokens };
+  return { ui, tokens, appearanceHint: appearanceHint(recipe.appearance, ui.background) };
 };
+
+export const recipeToTheme = (recipe: ThemeRecipe): Theme => ({
+  ...defaultTheme,
+  name: recipe.name ?? "Huefy Theme",
+  ...recipeToSlice(recipe),
+});
 
 /** Flat 14-key palette (the shape the composer chips / CSS vars consume). */
 export const recipeToPalette = (recipe: ThemeRecipe) =>

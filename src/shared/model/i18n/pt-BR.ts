@@ -458,7 +458,8 @@ export const PT_BR_MESSAGES: Record<MessageKey, string> = {
   "publish.submit": "Publicar",
   "publish.submitting": "Publicando…",
   "publish.cancel": "Cancelar",
-  "publish.errorInvalidTitle": "Use 2–32 letras inglesas ou números.",
+  "publish.errorInvalidTitle":
+    "De 2 a 32 caracteres. Inclua uma letra de A a Z e mais uma letra ou número. Espaços, pontos, + e - são permitidos.",
   "publish.errorTitleNotAllowed": "Escolha outro nome para o tema.",
   "publish.errorInvalidHandle": "Use 2–24 letras minúsculas (a-z), números ou ._-",
   "publish.errorHandleNotAllowed": "Escolha outro nome de usuário.",
@@ -485,7 +486,7 @@ export const PT_BR_MESSAGES: Record<MessageKey, string> = {
     "Só é possível tentar de novo ou excluir nesta aba. Faça uma cópia da chave antes de fechá-la.",
   "publish.retry": "Tentar novamente · {{name}}",
   "publish.expired":
-    "O prazo para tentar de novo terminou. Confira os temas antes de publicar outra cópia.",
+    "Não foi possível confirmar uma publicação anterior. Confira os temas antes de publicar outra cópia.",
   "publish.startNew": "Publicar como novo",
   "publish.saveKey": "Salvar chave novamente",
   "publish.keySaved": "Chave de exclusão salva neste navegador.",

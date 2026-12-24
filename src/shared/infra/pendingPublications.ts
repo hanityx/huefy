@@ -100,13 +100,33 @@ export function pendingPublications(): PendingPublication[] {
   return pending.sort((a, b) => b.createdAt - a.createdAt);
 }
 
+// v1 only stored an opaque ID: neither its age nor the original palette can
+// be verified. Keep the ID intact and ask before creating a new publication.
+function hasUndatedRequest(area: Storage) {
+  for (let i = 0; i < area.length; i++) {
+    if (area.key(i)?.startsWith("huefy:publish:v1:")) return true;
+  }
+  return false;
+}
+
+// A full snapshot already determines every color. Selection and deck state
+// can change on reload; only ignore them for lookup, never rewrite the POST.
+function intentKey(data: Publication) {
+  const { recipe } = data;
+  if (Object.keys(recipe.overrides ?? {}).length !== 14) return JSON.stringify(data);
+  return JSON.stringify({
+    ...data,
+    recipe: { ...recipe, hue: undefined, mood: undefined, seed: undefined },
+  });
+}
+
 // Lock the read/create and compare/remove steps, never the network request.
 export async function beginPublication(
   input: PublicationInput,
 ): Promise<PendingPublication | null> {
   const data = normalize(input.retry?.data ?? input);
-  const body = JSON.stringify(data);
-  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body));
+  const identity = intentKey(data);
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(identity));
   const digest = btoa(String.fromCharCode(...new Uint8Array(hash)));
   const key = PREFIX + digest;
   return navigator.locks.request(key, async () => {
@@ -116,7 +136,7 @@ export async function beginPublication(
     const raw = input.retry ? JSON.stringify(input.retry) : (fromForm ?? saved);
     if (raw !== null) {
       const previous = parseRecord(raw, key);
-      if (JSON.stringify(previous.data) !== body) throw new Error("Mismatched publication");
+      if (intentKey(previous.data) !== identity) throw new Error("Mismatched publication");
       if (canRetry(previous)) {
         input.intent?.set(key, raw);
         return previous;
@@ -124,9 +144,7 @@ export async function beginPublication(
       if (!input.startNew) return null;
     }
 
-    // v1 kept just an ID, with no trustworthy creation time.
-    const legacyKey = "huefy:publish:v1:" + digest;
-    if (!input.startNew && areas.some((area) => area.getItem(legacyKey) !== null)) return null;
+    if (!input.startNew && areas.some(hasUndatedRequest)) return null;
     // A stale form must not replace a newer attempt made in another tab.
     if (saved && canRetry(parseRecord(saved, key))) return null;
     const record = { key, requestId: crypto.randomUUID(), createdAt: Date.now(), data };

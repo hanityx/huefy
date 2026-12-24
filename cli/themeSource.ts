@@ -197,8 +197,7 @@ export const themeFromRecipe = (row: Pick<ThemeRow, "id" | "name" | "recipe">): 
   const slice = recipeToSlice({ ...row.recipe, id: row.id, name: row.name });
   return {
     name: row.name || row.recipe.name || "Huefy Theme",
-    ui: slice.ui,
-    tokens: slice.tokens,
+    ...slice,
     typography: { ...defaultTheme.typography },
     meta: defaultTheme.meta,
   };

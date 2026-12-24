@@ -3,12 +3,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-const FEED_MIN_BY_PROJECT = { "chromium-desktop": 24, "webkit-mobile": 24 };
+const FEED_MIN_BY_PROJECT = { "chromium-desktop": 25, "webkit-mobile": 25 };
 
-const DEFAULT_MIN_BY_PROJECT = { "chromium-desktop": 198, "webkit-mobile": 189 };
+const DEFAULT_MIN_BY_PROJECT = { "chromium-desktop": 199, "webkit-mobile": 190 };
 
 // Floors catch a truncated run. A different passing test cannot replace a required journey.
 const WEB_JOURNEYS = [
+  "check-home",
+  "check-original",
   "check-autosave",
   "check-recovery-pin",
   "check-pin-restore-before",
@@ -34,6 +36,7 @@ const FEED_JOURNEYS = [
   "check-resave",
   "check-backup",
   "check-expiry",
+  "check-v1-upgrade",
   "check-legacy",
   "check-quota",
   "check-publish",
@@ -128,11 +131,13 @@ export const summarizePlaywrightJsonReport = (
 
 const parseArgs = (argv) => {
   const feedFixture = argv.includes("--feed-fixture") || process.env.HUEFY_QA_FEED_FIXTURE === "1";
-  const prefix = feedFixture ? "feed-" : "";
+  const smoke = argv.includes("--smoke");
+  const prefix = feedFixture ? "feed-" : smoke ? "smoke-" : "";
   const args = {
     summaryOut: path.join(process.cwd(), "output", "playwright", `${prefix}gated-summary.json`),
     jsonReportPath: path.join(process.cwd(), "output", "playwright", `${prefix}results.json`),
     feedFixture,
+    smoke,
     targets: feedFixture ? ["tests/e2e"] : ["tests/e2e", "tests/visual"],
   };
   for (let i = 0; i < argv.length; i += 1) {
@@ -161,6 +166,7 @@ const main = () => {
   }
 
   const pwArgs = [cliPath, "test", ...args.targets, "--reporter=list,json"];
+  if (args.smoke) pwArgs.push("--grep", "@check-", "--workers=2");
   const run = spawnSync(process.execPath, pwArgs, {
     cwd: process.cwd(),
     env: {
@@ -178,14 +184,17 @@ const main = () => {
   }
 
   const rawReport = JSON.parse(fs.readFileSync(args.jsonReportPath, "utf8"));
+  const requiredTags = args.feedFixture ? FEED_JOURNEYS : WEB_JOURNEYS;
   // The live feed replaces the local smoke and excludes one offline-only remix.
-  const minimum = process.env.HUEFY_FEED_LIVE
-    ? { "chromium-desktop": 197, "webkit-mobile": 188 }
-    : DEFAULT_MIN_BY_PROJECT;
+  const minimum = args.smoke
+    ? { "chromium-desktop": requiredTags.length, "webkit-mobile": requiredTags.length }
+    : process.env.HUEFY_FEED_LIVE
+      ? { "chromium-desktop": 198, "webkit-mobile": 189 }
+      : DEFAULT_MIN_BY_PROJECT;
   const summary = summarizePlaywrightJsonReport(
     rawReport,
     args.feedFixture ? FEED_MIN_BY_PROJECT : minimum,
-    { requiredTags: args.feedFixture ? FEED_JOURNEYS : WEB_JOURNEYS },
+    { requiredTags },
   );
   const fullSummary = {
     generatedAt: new Date().toISOString(),

@@ -21,6 +21,7 @@ type TokenKey = (typeof TOKEN_KEYS)[number];
 export const UI_KEYS = ["background", "foreground", "selection", "activeLine"] as const;
 
 export type StoredTheme = {
+  appearanceHint?: { mode: "dark" | "light"; background: string };
   name: string;
   ui: Record<(typeof UI_KEYS)[number], string>;
   typography: {
@@ -150,8 +151,13 @@ export const validateTheme = (input: unknown): StoredTheme | null => {
     return null;
   }
 
+  const hint = input.appearanceHint;
+  const background = isPlainObject(hint) && normalizeHex(hint.background);
   return {
     name: input.name.trim(),
+    ...(background && (hint.mode === "light" || hint.mode === "dark")
+      ? { appearanceHint: { mode: hint.mode, background } }
+      : {}),
     ui,
     typography: {
       editorFontFamily: rawTypo.editorFontFamily,

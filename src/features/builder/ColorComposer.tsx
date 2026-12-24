@@ -60,6 +60,7 @@ import {
 export function ColorComposer({
   items,
   paletteOverride,
+  sourceAppearance,
   activeRoleKey: selectedRole = "keyword",
   originalPalette,
   discardTarget,
@@ -107,6 +108,7 @@ export function ColorComposer({
   } = useComposerPalette({
     activeRoleKey: selectedRole ?? "keyword",
     paletteOverride,
+    sourceAppearance,
     onPreviewPalette,
     onCommitThemePreview,
     onLockedRolesChange,

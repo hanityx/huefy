@@ -197,7 +197,7 @@ test.describe("Studio dock E2E", () => {
     expect(errors).toEqual([]);
   });
 
-  test("Original is read-only and Edited regains the space released by the dock", async ({
+  test("Original is read-only and Edited regains the space released by the dock @check-original", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });

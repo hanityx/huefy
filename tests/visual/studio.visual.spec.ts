@@ -57,13 +57,14 @@ const readComposerState = async (page: Page): Promise<ComposerState> =>
   });
 
 test.describe("Studio visual regression", () => {
-  test("desktop home matches baseline @desktop-only", async ({ page }) => {
+  test("Studio home matches its viewport baseline @check-home", async ({ page, isMobile }) => {
+    const viewport = isMobile ? "mobile" : "desktop";
     await page.goto(STUDIO_PATH, { waitUntil: "networkidle" });
     await expect
       .poll(async () => (await readComposerState(page)).allocatedThemeRendered)
       .toBe(true);
     if (process.platform === "linux") {
-      await expect(page).toHaveScreenshot("desktop-home.png", {
+      await expect(page).toHaveScreenshot(`${viewport}-home.png`, {
         scale: "css",
         fullPage: false,
         animations: "disabled",
@@ -72,26 +73,7 @@ test.describe("Studio visual regression", () => {
       const shot = await page.screenshot({ scale: "css", fullPage: false, animations: "disabled" });
       expect(shot.byteLength).toBeGreaterThan(10_000);
       const state = await readComposerState(page);
-      expect(state.overflowX, "desktop home introduced horizontal overflow").toBe(false);
-    }
-  });
-
-  test("mobile home matches baseline @mobile-only", async ({ page }) => {
-    await page.goto(STUDIO_PATH, { waitUntil: "networkidle" });
-    await expect
-      .poll(async () => (await readComposerState(page)).allocatedThemeRendered)
-      .toBe(true);
-    if (process.platform === "linux") {
-      await expect(page).toHaveScreenshot("mobile-home.png", {
-        scale: "css",
-        fullPage: false,
-        animations: "disabled",
-      });
-    } else {
-      const shot = await page.screenshot({ scale: "css", fullPage: false, animations: "disabled" });
-      expect(shot.byteLength).toBeGreaterThan(10_000);
-      const state = await readComposerState(page);
-      expect(state.overflowX, "mobile home introduced horizontal overflow").toBe(false);
+      expect(state.overflowX, `${viewport} home introduced horizontal overflow`).toBe(false);
     }
   });
 

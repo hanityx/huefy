@@ -24,6 +24,8 @@ type TokenColor = {
 
 export type Theme = {
   name: string;
+  /** An imported mode describes its own canvas, not a replacement background. */
+  appearanceHint?: { mode: ThemeAppearance; background: string };
   ui: {
     background: string;
     foreground: string;
@@ -44,7 +46,7 @@ export type Theme = {
     createdAt: number;
     updatedAt: number;
     pinId?: string;
-    paletteBase?: Pick<Theme, "name" | "ui" | "tokens">;
+    paletteBase?: Pick<Theme, "name" | "ui" | "tokens" | "appearanceHint">;
     portableSource?: { id: string; edits: PortableSourceEdits };
   };
 };
@@ -101,8 +103,16 @@ export const createThemeMeta = (now = Date.now()) => ({
   updatedAt: now,
 });
 
+export const appearanceHint = (mode: unknown, background: unknown): Theme["appearanceHint"] =>
+  (mode === "dark" || mode === "light") &&
+  typeof background === "string" &&
+  /^#[0-9a-f]{6}$/i.test(background)
+    ? { mode, background: background.toLowerCase() }
+    : undefined;
+
 export const cloneTheme = (theme: Theme): Theme => ({
   name: theme.name,
+  ...(theme.appearanceHint && { appearanceHint: theme.appearanceHint }),
   ui: { ...theme.ui },
   typography: { ...theme.typography },
   tokens: tokenKeys.reduce(
@@ -117,8 +127,8 @@ export const cloneTheme = (theme: Theme): Theme => ({
 
 // Keep comparison colors with the draft, never the imported document or another snapshot.
 export const withPaletteBase = (theme: Theme, original = theme): Theme => {
-  const { name, ui, tokens } = cloneTheme(original);
-  return { ...theme, meta: { ...theme.meta, paletteBase: { name, ui, tokens } } };
+  const { name, ui, tokens, appearanceHint } = cloneTheme(original);
+  return { ...theme, meta: { ...theme.meta, paletteBase: { name, ui, tokens, appearanceHint } } };
 };
 
 // Draft history isn't part of a shared recipe. Keep UI neutrals independent of syntax edits.

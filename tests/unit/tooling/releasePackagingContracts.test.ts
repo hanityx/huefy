@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
   cpSync,
   existsSync,
@@ -209,12 +209,24 @@ describe("release, packaging, and build contracts", () => {
   });
 
   it("computes a deterministic sourceTreeSha256 across tracked and untracked non-ignored files", async () => {
-    const first = await computeSourceTreeSha256();
-    const second = await computeSourceTreeSha256();
+    const cwd = makeTempDir("huefy source tree ");
+    execFileSync("git", ["init", "-q"], { cwd });
+    writeFileSync(path.join(cwd, ".gitignore"), "dist/\n");
+    writeFileSync(path.join(cwd, "tracked.ts"), "original");
+    execFileSync("git", ["add", ".gitignore", "tracked.ts"], { cwd });
+    const untracked = path.join(cwd, "new file.ts");
+    writeFileSync(untracked, "new");
+    const first = await computeSourceTreeSha256(cwd);
     expect(first.sourceTreeSha256).toMatch(/^[0-9a-f]{64}$/);
-    expect(first.sourceTreeSha256).toBe(second.sourceTreeSha256);
-    expect(first.sourceFileCount).toBeGreaterThan(100);
-    expect(first.sourceFileCount).toBe(second.sourceFileCount);
+    expect(first.sourceFileCount).toBe(3);
+    mkdirSync(path.join(cwd, "dist"));
+    writeFileSync(path.join(cwd, "dist", "bundle.js"), "ignored");
+    expect(await computeSourceTreeSha256(cwd)).toEqual(first);
+    writeFileSync(untracked, "edited");
+    const second = await computeSourceTreeSha256(cwd);
+    expect(second.sourceTreeSha256).not.toBe(first.sourceTreeSha256);
+    writeFileSync(path.join(cwd, "tracked.ts"), "changed");
+    expect((await computeSourceTreeSha256(cwd)).sourceTreeSha256).not.toBe(second.sourceTreeSha256);
   });
 
   it("uses portable Node build scripts, keeps check scripts offline-safe, and pins @vscode/vsce locally", () => {

@@ -3,7 +3,14 @@ import {
   stripJsonc as stripJsoncCommentsAndTrailingCommas,
 } from "../../../extensions/vscode/src/protocol/jsonc";
 import { hexToRgb01, normalizeHex, rgb01ToHex } from "@/shared/domain/colorEngine";
-import { cloneTheme, touchTheme, type Theme, type TokenKey } from "@/shared/model/models";
+import { hostColorScheme } from "@/shared/infra/colorMode";
+import {
+  appearanceHint,
+  cloneTheme,
+  touchTheme,
+  type Theme,
+  type TokenKey,
+} from "@/shared/model/models";
 
 type TokenRule = {
   scope?: unknown;
@@ -11,6 +18,8 @@ type TokenRule = {
 };
 
 type ParsedVsCodeTheme = {
+  type?: unknown;
+  uiTheme?: unknown;
   name?: unknown;
   colors?: unknown;
   tokenColors?: unknown;
@@ -323,7 +332,11 @@ export const hasConvertibleVsCodePalette = (value: unknown): boolean =>
 export const countVsCodeThemeRoles = (value: unknown): number =>
   new Set(convertibleRoles(value)).size;
 
-export const parseVsCodeThemeValue = (parsedRaw: unknown, current: Theme): Theme => {
+export const parseVsCodeThemeValue = (
+  parsedRaw: unknown,
+  current: Theme,
+  hostHint?: string,
+): Theme => {
   const parsed: ParsedVsCodeTheme =
     parsedRaw && typeof parsedRaw === "object" ? (parsedRaw as ParsedVsCodeTheme) : {};
   const next = cloneTheme(current);
@@ -333,6 +346,10 @@ export const parseVsCodeThemeValue = (parsedRaw: unknown, current: Theme): Theme
   }
 
   applyUiColors(next, parsed);
+  next.appearanceHint = appearanceHint(
+    hostColorScheme(parsed.uiTheme ?? hostHint) ?? parsed.type,
+    next.ui.background,
+  );
   applyTextMateTokenRules(next, parsed);
   applySemanticTokenRules(next, parsed);
   applyTypography(next, parsed);

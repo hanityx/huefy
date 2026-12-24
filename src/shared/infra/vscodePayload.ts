@@ -1,11 +1,11 @@
 import {
   adjustOklch,
+  detectThemeAppearance,
   findMinimalContrastHex,
   hexToOklch,
   oklchToHex,
 } from "@/shared/domain/colorEngine";
 import { deriveAnsiPalette } from "@/shared/domain/ansiPalette";
-import { inferColorScheme } from "@/shared/infra/colorMode";
 import { normalizeHexStrict } from "@/shared/model/hexUtils";
 import {
   mutedForeground,
@@ -52,7 +52,7 @@ const buildSemanticTokenRules = (theme: Theme) => ({
 });
 
 export const buildWorkbenchColorCustomizations = (theme: Theme) => {
-  const isDark = inferColorScheme(theme.ui.background) === "dark";
+  const isDark = detectThemeAppearance(theme) === "dark";
   const bg = theme.ui.background;
   const fg = theme.ui.foreground;
   const selection = theme.ui.selection;
@@ -427,7 +427,7 @@ export const buildSettingsSnippet = (theme: Theme) =>
 
 export const buildVsCodeThemeJson = (theme: Theme) => ({
   name: theme.name,
-  type: inferColorScheme(theme.ui.background),
+  type: detectThemeAppearance(theme),
   semanticHighlighting: true,
   colors: {
     ...buildWorkbenchColorCustomizations(theme),

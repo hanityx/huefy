@@ -1,4 +1,4 @@
-import { cloneTheme, tokenKeys, type Theme } from "@/shared/model/models";
+import { appearanceHint, cloneTheme, tokenKeys, type Theme } from "@/shared/model/models";
 import { normalizeHexStrict } from "@/shared/model/hexUtils";
 
 const toHex = (input: unknown, fallback: string) => {
@@ -35,6 +35,10 @@ const normalizeThemeName = (input: unknown, fallback: string) => {
 
 const sanitizePalette = (candidate: Partial<Theme>, base: Theme) => ({
   name: normalizeThemeName(candidate.name, base.name),
+  appearanceHint: appearanceHint(
+    candidate.appearanceHint?.mode,
+    candidate.appearanceHint?.background,
+  ),
   ui: {
     background: toHex(candidate.ui?.background, base.ui.background),
     foreground: toHex(candidate.ui?.foreground, base.ui.foreground),

@@ -1,4 +1,3 @@
-import { inferColorScheme } from "@/shared/infra/colorMode";
 import { buildVsCodeThemeJson } from "@/shared/infra/vscodePayload";
 import type { TextMateRule, Theme } from "@/shared/model/models";
 
@@ -131,7 +130,7 @@ export const buildHuefyMonacoThemeData = (theme: Theme): HuefyMonacoThemeData =>
   );
 
   return {
-    base: inferColorScheme(colors["editor.background"]) === "dark" ? "vs-dark" : "vs",
+    base: vscodeTheme.type === "dark" ? "vs-dark" : "vs",
     inherit: true,
     rules: [...baseRules, ...textMateAliasRules],
     colors: {

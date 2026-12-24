@@ -7,6 +7,7 @@ import {
   type PreviewPreset,
 } from "@/shared/model/preview";
 import {
+  appearanceHint,
   defaultTheme,
   withPaletteBase,
   withoutPortableSource,
@@ -85,7 +86,9 @@ export const usePreviewControls = ({ setThemePreview }: UsePreviewControlsParams
         delete clean.meta.pinId;
         for (const token of Object.values(clean.tokens)) delete token.locked;
         clean.name = source.name?.trim() || defaultTheme.name;
-        const original = buildPreviewPaletteThemePatch(clean, recipeToPalette(source));
+        const sourcePalette = recipeToPalette(source);
+        clean.appearanceHint = appearanceHint(source.appearance, sourcePalette.background);
+        const original = buildPreviewPaletteThemePatch(clean, sourcePalette);
         return withPaletteBase(buildPreviewPaletteThemePatch(clean, palette), original);
       });
     },

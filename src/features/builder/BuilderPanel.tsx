@@ -454,6 +454,7 @@ export function BuilderPanel({
                   portableSource?.active ? (portableSource.sourceName ?? theme.name) : undefined
                 }
                 paletteOverride={composerPalette}
+                sourceAppearance={detectThemeAppearance(theme)}
                 originalPalette={comparingOriginal ? basePalette : undefined}
                 discardTarget={
                   canDiscard

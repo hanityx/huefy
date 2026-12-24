@@ -456,7 +456,8 @@ export const JA_MESSAGES: Record<MessageKey, string> = {
   "publish.submit": "公開",
   "publish.submitting": "公開中…",
   "publish.cancel": "キャンセル",
-  "publish.errorInvalidTitle": "半角英数字 2–32 文字で入力してください。",
+  "publish.errorInvalidTitle":
+    "半角で2～32文字。英字を1字以上、英数字を計2字以上含めてください。スペースと . + - も使えます。",
   "publish.errorTitleNotAllowed": "別のテーマ名を入力してください。",
   "publish.errorInvalidHandle":
     "ハンドルは半角小文字英数字と ._- を使って 2–24 文字で入力してください。",
@@ -482,7 +483,8 @@ export const JA_MESSAGES: Record<MessageKey, string> = {
   "publish.sessionOnly":
     "再試行と削除はこのタブでのみ可能です。閉じる前にキーをバックアップしてください。",
   "publish.retry": "再試行 · {{name}}",
-  "publish.expired": "再試行の期限が切れました。新しく公開する前にテーマ一覧を確認してください。",
+  "publish.expired":
+    "前の公開リクエストを確認できません。新しく公開する前にテーマ一覧を確認してください。",
   "publish.startNew": "新規公開",
   "publish.saveKey": "キーを再保存",
   "publish.keySaved": "このブラウザーに削除キーを保存しました。",

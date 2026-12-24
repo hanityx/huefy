@@ -429,7 +429,8 @@ export const EN_MESSAGES = {
   "publish.submit": "Publish",
   "publish.submitting": "Publishing…",
   "publish.cancel": "Cancel",
-  "publish.errorInvalidTitle": "Use 2–32 English letters or numbers.",
+  "publish.errorInvalidTitle":
+    "2–32 characters. Use at least one English letter and one more letter or digit. Spaces, dots, + and - are allowed.",
   "publish.errorTitleNotAllowed": "Choose a different theme name.",
   "publish.errorInvalidHandle": "Use 2–24 lowercase English letters, numbers, or ._-",
   "publish.errorHandleNotAllowed": "Choose a different handle.",
@@ -453,7 +454,7 @@ export const EN_MESSAGES = {
   "publish.sessionOnly": "Only this tab can retry or delete. Back up the key before closing it.",
   "publish.retry": "Retry · {{name}}",
   "publish.expired":
-    "This request is too old to retry safely. Check Themes before publishing a new copy.",
+    "We can’t verify an earlier request. Check Themes before publishing a new copy.",
   "publish.startNew": "Publish as new",
   "publish.saveKey": "Save key again",
   "publish.keySaved": "Delete key saved in this browser.",

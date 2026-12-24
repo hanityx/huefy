@@ -1,5 +1,5 @@
 import { normalizeHex } from "@/shared/domain/colorMath";
-import { inferColorScheme } from "@/shared/infra/colorMode";
+import { detectThemeAppearance } from "@/shared/domain/themePairGenerator";
 import { toFileBaseName } from "@/shared/infra/fileName";
 import { mutedForeground, type Theme } from "@/shared/model/models";
 
@@ -62,7 +62,7 @@ const renderForegroundAttribute = (name: string, colorHex: string): string =>
 export const buildJetBrainsIcls = (theme: Theme): string => {
   const safeName = escapeXml(sanitizeThemeName(theme.name));
   const bgHex = normalizeHex(theme.ui.background, "#0b1221");
-  const parentScheme = inferColorScheme(bgHex) === "dark" ? "Darcula" : "Default";
+  const parentScheme = detectThemeAppearance(theme) === "dark" ? "Darcula" : "Default";
 
   const bg = toIclsHex(bgHex, "#0b1221");
   const fg = toIclsHex(theme.ui.foreground, "#dfe8f5");

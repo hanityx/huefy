@@ -19,6 +19,7 @@ import {
 type PaletteProps = Pick<
   ColorComposerProps,
   | "paletteOverride"
+  | "sourceAppearance"
   | "onPreviewPalette"
   | "onCommitThemePreview"
   | "onLockedRolesChange"
@@ -78,6 +79,7 @@ function buildRawDeck(
 export function useComposerPalette({
   activeRoleKey,
   paletteOverride,
+  sourceAppearance,
   onPreviewPalette,
   onCommitThemePreview,
   onLockedRolesChange,
@@ -96,25 +98,28 @@ export function useComposerPalette({
   const [lockedRoleList, setLockedRoleList] = useState<RecipeRole[]>(() =>
     remix?.locks ? (Object.keys(remix.locks) as RecipeRole[]) : [],
   );
-  const [appearance, setAppearance] = useState<ThemeAppearance>(
-    () => remix?.recipe.appearance ?? inferAppearanceFromPalette(paletteOverride),
+  const [appearance, setAppearance] = useState<ThemeAppearance>(() =>
+    remix
+      ? (remix.recipe.appearance ?? inferAppearanceFromPalette(remix.palette))
+      : (sourceAppearance ?? inferAppearanceFromPalette(paletteOverride)),
   );
   const [rawDeck, setRawDeck] = useState(() =>
     buildRawDeck(paletteOrbit(remix?.palette ?? paletteOverride, activeRoleKey), seed, appearance),
   );
 
-  const [lastInput, setLastInput] = useState(paletteOverride);
+  const [lastInput, setLastInput] = useState({ palette: paletteOverride, sourceAppearance });
   const [lastPreview, setLastPreview] = useState(remix?.palette ?? paletteOverride);
 
   const lockedColors = resolveLockedColors(lockedRoleList, paletteOverride);
   const lockedBackground = lockedRoleList.includes("background")
     ? paletteOverride.background
     : undefined;
-  const changed = !palettesEqual(lastInput, paletteOverride);
-  if (changed) setLastInput(paletteOverride);
+  const changed = !palettesEqual(lastInput.palette, paletteOverride);
+  const modeChanged = sourceAppearance !== lastInput.sourceAppearance;
+  if (changed || modeChanged) setLastInput({ palette: paletteOverride, sourceAppearance });
   const external = changed && !palettesEqual(lastPreview, paletteOverride);
-  if (external || lockedBackground) {
-    const next = inferAppearanceFromPalette(paletteOverride);
+  if (external || lockedBackground || modeChanged) {
+    const next = sourceAppearance ?? inferAppearanceFromPalette(paletteOverride);
     if (external || next !== appearance) {
       setAppearance(next);
       setLastPreview(paletteOverride);
@@ -172,7 +177,7 @@ export function useComposerPalette({
   const previewHarmony = (role: RecipeRole, hex: string, orbit: PolarPoint) => {
     // Follow a hand-edited background when returning to All, without switching
     // the whole Studio between dark and light during a single-role drag.
-    const nextAppearance = inferAppearanceFromPalette(paletteOverride);
+    const nextAppearance = sourceAppearance ?? inferAppearanceFromPalette(paletteOverride);
     if (nextAppearance !== appearance) setAppearance(nextAppearance);
     const colors = generateComposerPalette(
       orbit.angle,
