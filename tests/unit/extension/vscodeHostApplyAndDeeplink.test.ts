@@ -1,6 +1,6 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { createThemeApplyController } from "../../../extensions/vscode/src/controllers/applyController";
 import { ExtensionState } from "../../../extensions/vscode/src/host/extensionState";
@@ -27,9 +27,25 @@ const config = vi.hoisted(() => ({
   update: vi.fn(),
   get: () => undefined,
 }));
+const warningSpy = vi.hoisted(() => vi.fn());
+const atomicState = vi.hoisted(() => ({ failNextWrite: false }));
+vi.mock("../../../extensions/vscode/src/host/atomicFile", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../../../extensions/vscode/src/host/atomicFile")>();
+  return {
+    ...actual,
+    writeFileAtomic: async (...args: Parameters<typeof actual.writeFileAtomic>) => {
+      if (atomicState.failNextWrite) {
+        atomicState.failNextWrite = false;
+        throw new Error("ENOSPC: no space left on device");
+      }
+      return actual.writeFileAtomic(...args);
+    },
+  };
+});
 vi.mock("vscode", () => ({
   workspace: { getConfiguration: () => config },
-  window: { showWarningMessage: vi.fn() },
+  window: { showWarningMessage: warningSpy, showErrorMessage: vi.fn() },
   ConfigurationTarget: { Global: 1 },
   l10n: {
     t: (message: string, ...args: string[]) =>
@@ -172,16 +188,8 @@ describe("VS Code settings recovery across windows", () => {
       '{"version":2,"workbench":{"editor.background":{"existed":true,"appliedValue":"#222222"}}}',
     ],
     [
-      "missing ownership evidence",
-      '{"version":2,"workbench":{"editor.background":{"existed":true,"value":"#999999"}}}',
-    ],
-    [
       "missing nested original",
       '{"version":2,"semanticEntries":[{"path":["rules","keyword"],"existed":true,"pendingAppliedValue":"#222222"}]}',
-    ],
-    [
-      "missing nested ownership evidence",
-      '{"version":2,"semanticEntries":[{"path":["rules","keyword"],"existed":false}]}',
     ],
     ["newer journal", '{"version":3,"workbench":{"editor.background":{"existed":false}}}'],
     ["newer tombstone", '{"version":3,"cleared":true}'],
@@ -203,6 +211,186 @@ describe("VS Code settings recovery across windows", () => {
     expect(background()).toBe("#ff3311");
     await expect(controller.revertTheme(true)).resolves.toBe(true);
     expect(background()).toBe("#222222");
+  });
+
+  it("preserves a damaged file as a renamed backup when discarded and refuses discard on future versions or I/O errors", async () => {
+    const { file, open, background } = createProfile();
+    writeFileSync(file, '{"version":3,"workbench":{"editor.background":{"existed":false}}}');
+    const futureHost = open();
+    await expect(futureHost.controller.discardDamagedJournal()).resolves.toBe(false);
+    expect(readFileSync(file, "utf8")).toContain('"version":3');
+
+    // Non-ENOENT filesystem read error (EISDIR) must fail closed WITHOUT offering discard.
+    rmSync(file, { force: true });
+    mkdirSync(file);
+    warningSpy.mockClear();
+    const ioErrorHost = open();
+    await expect(ioErrorHost.controller.applyLiveThemePayload(colors("#ff3311"))).rejects.toThrow(
+      /recovery/i,
+    );
+    await expect(ioErrorHost.controller.discardDamagedJournal()).resolves.toBe(false);
+    expect(warningSpy).toHaveBeenCalledTimes(1);
+    expect(warningSpy.mock.calls[0]).toHaveLength(1);
+    rmSync(file, { recursive: true, force: true });
+
+    writeFileSync(file, "{truncated");
+    const staleCache = {
+      version: 2,
+      workbench: {
+        "editor.background": { existed: true, value: "#000000", appliedValue: "#222222" },
+      },
+    };
+    const failingHost = open(staleCache);
+    // Simulate ENOSPC after the backup copy succeeds: original mirror stays damaged
+    // (fail-closed) and Revert never falls back to stale globalState (#000000).
+    atomicState.failNextWrite = true;
+    await expect(failingHost.controller.discardDamagedJournal()).rejects.toThrow(/ENOSPC/);
+    expect(readFileSync(file, "utf8")).toBe("{truncated");
+    const backupsAfterFail = readdirSync(dirname(file)).filter((name) =>
+      name.startsWith("applied-state.v1.damaged-"),
+    );
+    expect(backupsAfterFail.length).toBeGreaterThanOrEqual(1);
+    expect(readFileSync(join(dirname(file), backupsAfterFail[0]!), "utf8")).toBe("{truncated");
+    await expect(failingHost.controller.revertTheme(true)).rejects.toThrow(/recovery/i);
+    expect(background()).toBe("#222222");
+
+    const damagedHost = open(staleCache);
+    await expect(damagedHost.controller.discardDamagedJournal()).resolves.toBe(true);
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ version: 2, cleared: true });
+    await damagedHost.controller.applyLiveThemePayload(colors("#ff3311"));
+    expect(background()).toBe("#ff3311");
+  });
+
+  it("replies when a queued live apply is dropped on Live Off so Studio never hits a false timeout", async () => {
+    vi.useFakeTimers();
+    try {
+      const mock = createStoreFixture();
+      let clearCallback: (() => void) | null = null;
+      const store = createStudioDraftStore({
+        transport: {
+          ...mock.transport,
+          postClearLiveApplyQueue: () => {
+            mock.transport.postClearLiveApplyQueue();
+            clearCallback?.();
+            return true;
+          },
+        },
+      });
+      let resolveFirstApply!: () => void;
+      const firstApplyPending = new Promise<void>((resolve) => {
+        resolveFirstApply = resolve;
+      });
+      let applyCalls = 0;
+      const handler = createWebviewMessageHandler({
+        applyLiveThemePayload: async () => {
+          applyCalls += 1;
+          if (applyCalls === 1) await firstApplyPending;
+          return { changed: true };
+        },
+        applyThemePayloadByMode: async () => ({ changed: true }),
+        revertTheme: async () => true,
+        hasAppliedState: () => applyCalls > 0,
+        studioDraftStorage: createStudioDraftStorage({
+          get: () => undefined,
+          update: async () => {},
+        }),
+        postToPanel: async (data) => {
+          const message = parseBridgeResultMessage(data);
+          if (message) mock.emitResult(message);
+          return true;
+        },
+        copyText: async () => {},
+        flushPendingApplyRecipe: async () => {},
+        postCurrentThemeSnapshot: async () => {},
+        postInstalledThemes: async () => {},
+        postInstalledThemeSnapshot: async () => {},
+      });
+      clearCallback = () => {
+        void handler.handleMessage({ type: "clear-live-apply" });
+      };
+
+      store.start();
+      mock.emitDraftState({
+        type: "studio-draft-state",
+        ok: true,
+        draft: null,
+        requestId: mock.postedRestores[0],
+      });
+      store.setLiveEnabled(true);
+
+      // Two rapid non-drag edits: #1 starts running on host, #2 queues behind it.
+      store.setUiColor("background", "#112233");
+      void handler.handleMessage({
+        type: "apply-theme",
+        colorsOnly: true,
+        ...mock.postedApplies[0],
+      });
+      store.setTokenColor("keyword", "#ff6699");
+      void handler.handleMessage({
+        type: "apply-theme",
+        colorsOnly: true,
+        ...mock.postedApplies[1],
+      });
+
+      // Turn Live Off while #1 is still running -> #2 is dropped and immediately settled.
+      store.setLiveEnabled(false);
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(store.getState().hostApply).toMatchObject({
+        liveEnabled: false,
+        status: "unapplied",
+        pendingRequestId: null,
+        pendingKind: null,
+        lastError: null,
+      });
+
+      // Advancing past the 8s timeout must NOT trigger a false unknown/timeout status.
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(store.getState().hostApply.status).toBe("unapplied");
+      expect(store.getState().hostApply.lastError).toBeNull();
+
+      resolveFirstApply();
+      await handler.liveApplyQueue.waitForIdle();
+      store.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("reconciles v2 journals carrying unmarked pre-0.1.0 font and token backups without locking out Apply or Revert", async () => {
+    const { file, open } = createProfile();
+    const settings = new Map<string, unknown>([
+      [root, { "editor.background": "#222222" }],
+      ["editor.tokenColorCustomizations", { comments: "#445566" }],
+      ["editor.fontFamily", "JetBrains Mono"],
+    ]);
+    config.inspect.mockImplementation((key: string) =>
+      settings.has(key) ? { globalValue: settings.get(key) } : undefined,
+    );
+    config.update.mockImplementation(async (key: string, value: unknown) => {
+      if (value === undefined) settings.delete(key);
+      else settings.set(key, value);
+    });
+    writeFileSync(
+      file,
+      JSON.stringify({
+        version: 2,
+        workbench: {},
+        token: { comments: { existed: true, value: "#999999" } },
+        semantic: {},
+        settings: { "editor.fontFamily": { existed: true, value: "Fira Code" } },
+        colorTheme: null,
+      }),
+    );
+
+    const { controller } = open();
+    await controller.applyLiveThemePayload(colors("#ff3311"));
+    expect((settings.get(root) as Record<string, unknown>)["editor.background"]).toBe("#ff3311");
+    await expect(controller.revertTheme(true)).resolves.toBe(true);
+    expect((settings.get(root) as Record<string, unknown>)["editor.background"]).toBe("#222222");
+    expect(settings.get("editor.tokenColorCustomizations")).toEqual({ comments: "#999999" });
+    expect(settings.get("editor.fontFamily")).toBe("Fira Code");
   });
 
   it("requests another decision after a newer window applies, even when its cache update failed", async () => {

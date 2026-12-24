@@ -352,9 +352,7 @@ test.describe("mobile Studio publish", { tag: "@feed-fixture" }, () => {
     await expect(page).toHaveURL(new RegExp("/theme/" + theme.id + "$"));
     expect(requests).toHaveLength(1);
     expect(requests[0] !== legacy.id).toBe(true);
-    expect(await page.evaluate(({ key, id }) => localStorage.getItem(key) === id, legacy)).toBe(
-      true,
-    );
+    expect(await page.evaluate(({ key }) => localStorage.getItem(key), legacy)).toBeNull();
   });
 
   test("requires an explicit new publication after expiry @check-expiry", async ({ page }) => {
@@ -403,8 +401,10 @@ test.describe("mobile Studio publish", { tag: "@feed-fixture" }, () => {
       (key) => JSON.parse(localStorage.getItem(key) ?? "[]"),
       LEGACY_KEY,
     );
-    expect(stored).toHaveLength(500);
+    expect(stored).toHaveLength(501);
+    expect(stored[0].id).toBe("old-0");
     expect(stored[499].id).toBe("old-499");
+    expect(stored[500].id).toBe(theme.id);
     expect(await page.evaluate((key) => localStorage.getItem(key) !== null, TOKENS_KEY)).toBe(true);
   });
 

@@ -1,6 +1,14 @@
 # Changelog
 
-## 0.1.1 · Unreleased
+## 0.1.2
+
+- **Live** now stays smooth while dragging the wheel: dock buttons no longer flash disabled, the status header stays on one line, and live writes pace cleanly with an immediate flush on release.
+- Fixed false timeout banners when turning **Live** off right after quick edits, and paused **Live** cleanly on rejected writes or when switching to **Packs**.
+- Fixed recovery of older settings journals carried over from earlier versions, and added a confirmed **Discard recovery record** option (with automatic backup) if a journal file is corrupted.
+- Exported Studio JSON drafts now include edited palettes and pinned variants; overlapping saves across windows are preserved instead of overwritten.
+- Bundled only Studio and Packs inside the offline webview (`connect-src 'none'`), cutting VSIX size from about 4.2 MB to 0.9 MB.
+
+## 0.1.1
 
 - The wheel now starts in **All** mode and adjusts unlocked colors together. Select a role to change just that color.
 - **Undo**, **Redo**, and **Expand composer** are available in narrow panels too.

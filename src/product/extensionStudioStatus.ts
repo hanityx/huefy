@@ -88,11 +88,15 @@ export function presentExtensionStudioStatus(input: StatusInput, t: Translate) {
     appliedText = t("state.hostUnknown");
   } else if (host.status === "unchanged") {
     appliedText = t("state.unchanged");
-  } else if (host.status === "applied" && host.lastAppliedAt) {
+  } else if (
+    (host.status === "applied" || (host.status === "pending" && host.pendingKind === "live")) &&
+    host.lastAppliedAt
+  ) {
     appliedText = t("state.appliedAt", { time: formatAppliedClock(host.lastAppliedAt) });
   } else if (host.hasHostAppliedState) {
     const edited =
-      host.status === "unapplied" && (host.lastAppliedAt !== null || input.hasSessionEdits);
+      (host.status === "unapplied" || (host.status === "pending" && host.pendingKind === "live")) &&
+      (host.lastAppliedAt !== null || input.hasSessionEdits);
     appliedText = t(edited ? "state.unappliedChanges" : "status.previousApply");
   } else if (!draft.hydrated && !hostFailed) {
     appliedText = t(draft.status === "error" ? "state.hostUnknown" : "state.appliedChecking");
@@ -118,7 +122,7 @@ export function presentExtensionStudioStatus(input: StatusInput, t: Translate) {
       summaryLabel: t(host.liveEnabled ? "state.liveOn" : "state.liveOff"),
       actionLabel: t(host.liveEnabled ? "live.shortOn" : "live.shortOff"),
     },
-    busy: host.status === "pending",
+    busy: host.status === "pending" && host.pendingKind !== "live",
     applyLabel: t(host.pendingKind === "apply" ? "action.applying" : "action.applyShort"),
     revertLabel: t(host.pendingKind === "revert" ? "action.reverting" : "action.revert"),
     recovery,

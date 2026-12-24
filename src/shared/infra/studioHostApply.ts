@@ -20,6 +20,7 @@ type HostApplyPlan =
 
 type DispatchApplyOptions = {
   forceFullPreview?: boolean;
+  coalesce?: boolean;
 };
 
 const resolveHostActiveIdentity = (
@@ -176,6 +177,8 @@ type HostApplyOptions = {
   now: () => number;
 };
 
+const LIVE_PREVIEW_MIN_INTERVAL_MS = 220;
+
 export const createStudioHostApply = ({
   getState,
   isDisposed,
@@ -186,7 +189,11 @@ export const createStudioHostApply = ({
   now,
 }: HostApplyOptions) => {
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let livePaceTimer: ReturnType<typeof setTimeout> | null = null;
   let pendingApplySignature: string | null = null;
+  let queuedLiveApply = false;
+  let flushLiveAfterAck = false;
+  let lastLiveDispatchAt = -Infinity;
   // A Revert with no successful acknowledgement should be retried as a
   // Revert, never as a fresh Apply of the current local palette.
   let unresolvedRevert = false;
@@ -196,9 +203,50 @@ export const createStudioHostApply = ({
     timer = null;
   };
 
+  const cancelLivePaceTimer = () => {
+    if (livePaceTimer !== null) clearTimeout(livePaceTimer);
+    livePaceTimer = null;
+  };
+
+  const clearQueuedLive = () => {
+    cancelLivePaceTimer();
+    queuedLiveApply = false;
+    flushLiveAfterAck = false;
+  };
+
+  const clearStalePacedPending = () => {
+    const current = getState();
+    if (
+      current.hostApply.pendingKind === "live" &&
+      current.hostApply.pendingRequestId === null &&
+      livePaceTimer === null
+    ) {
+      updateHostApply({
+        status: current.editing.hasChangesFromSource ? "unapplied" : "idle",
+        pendingKind: null,
+      });
+    }
+  };
+
+  const scheduleLivePaceFlush = (delayMs: number) => {
+    cancelLivePaceTimer();
+    livePaceTimer = setTimeout(() => {
+      livePaceTimer = null;
+      if (isDisposed() || !queuedLiveApply || !getState().hostApply.liveEnabled) {
+        clearStalePacedPending();
+        return;
+      }
+      queuedLiveApply = false;
+      flushLiveAfterAck = false;
+      const result = dispatchApply(true);
+      if (!result.sent) clearStalePacedPending();
+    }, delayMs);
+  };
+
   const failAction = (lastError: string, status: "error" | "unknown" = "error") => {
     cancelTimeout();
     pendingApplySignature = null;
+    clearQueuedLive();
     if (getState().hostApply.liveEnabled && transport.isAvailable())
       transport.postClearLiveApplyQueue();
     updateHostApply({
@@ -233,18 +281,8 @@ export const createStudioHostApply = ({
     // latest draft after its receipt instead of losing edits in that window.
     if (live && hostApply.pendingKind === "revert") return { sent: false, reason: "reverting" };
     const plan = resolveHostApplyPlan(currentState, options);
-    if (plan.kind === "no-changes") {
-      // The native base is already correct only if no preview is covering it.
-      if (
-        hostApply.hasHostAppliedState ||
-        hostApply.pendingKind === "live" ||
-        hostApply.pendingKind === "apply"
-      ) {
-        return revertHostTheme(live);
-      }
-      return { sent: false, reason: "no-changes" };
-    }
     if (plan.kind === "host-mismatch") {
+      clearQueuedLive();
       if (live) {
         transport.postClearLiveApplyQueue();
       }
@@ -257,6 +295,35 @@ export const createStudioHostApply = ({
         mismatch: plan.mismatch,
       });
       return { sent: false, reason: "host-theme-mismatch" };
+    }
+    // Pace continuous drag previews so VS Code isn't hammered with overlapping
+    // settings.json reloads (which strobe the minimap canvas). Frame 1 goes out
+    // immediately; drag end flushes the latest palette immediately via commit.
+    if (live && options?.coalesce) {
+      if (hostApply.pendingKind === "live" && hostApply.pendingRequestId !== null) {
+        queuedLiveApply = true;
+        return { sent: false, reason: "live-coalesced" };
+      }
+      const remainingMs = LIVE_PREVIEW_MIN_INTERVAL_MS - (now() - lastLiveDispatchAt);
+      if (remainingMs > 0) {
+        queuedLiveApply = true;
+        if (livePaceTimer === null) {
+          updateHostApply({ status: "pending", pendingKind: "live" });
+          scheduleLivePaceFlush(remainingMs);
+        }
+        return { sent: false, reason: "live-coalesced" };
+      }
+    }
+    if (plan.kind === "no-changes") {
+      // The native base is already correct only if no preview is covering it.
+      if (
+        hostApply.hasHostAppliedState ||
+        hostApply.pendingKind === "live" ||
+        hostApply.pendingKind === "apply"
+      ) {
+        return revertHostTheme(live);
+      }
+      return { sent: false, reason: "no-changes" };
     }
 
     const rolesToInclude = plan.kind === "full-preview" ? ALL_FINE_TUNE_ROLES : undefined;
@@ -285,7 +352,13 @@ export const createStudioHostApply = ({
     }
 
     if (!live) {
+      clearQueuedLive();
       transport.postClearLiveApplyQueue();
+    } else {
+      cancelLivePaceTimer();
+      queuedLiveApply = false;
+      flushLiveAfterAck = false;
+      lastLiveDispatchAt = now();
     }
 
     const requestId = nextRequestId(live ? "live-apply" : "apply");
@@ -324,7 +397,21 @@ export const createStudioHostApply = ({
 
     if (message.type === "apply-result") {
       if (!message.ok) {
+        if (message.reason === "live-dropped") {
+          clearQueuedLive();
+          const current = getState();
+          updateHostApply({
+            status: current.editing.hasChangesFromSource ? "unapplied" : "idle",
+            hasHostAppliedState: message.hasAppliedState ?? current.hostApply.hasHostAppliedState,
+            pendingRequestId: null,
+            pendingKind: null,
+            lastError: null,
+            mismatch: null,
+          });
+          return;
+        }
         if (message.reason === "host-theme-mismatch") {
+          clearQueuedLive();
           const current = getState();
           const activeHostThemeId = message.activeHostThemeId ?? current.hostActiveTheme.id;
           const activeHostThemeLabel =
@@ -361,6 +448,32 @@ export const createStudioHostApply = ({
       const changed = message.changed !== false;
       const hasApplied =
         message.hasAppliedState ?? (changed || getState().hostApply.hasHostAppliedState);
+      const replayQueued =
+        queuedLiveApply && !matchesCurrentDraft && getState().hostApply.liveEnabled;
+      const flushNow = flushLiveAfterAck;
+      queuedLiveApply = false;
+      flushLiveAfterAck = false;
+      const appliedAt = changed ? (message.appliedAt ?? now()) : getState().hostApply.lastAppliedAt;
+      const remainingMs =
+        replayQueued && !flushNow ? LIVE_PREVIEW_MIN_INTERVAL_MS - (now() - lastLiveDispatchAt) : 0;
+
+      if (replayQueued && remainingMs > 0) {
+        queuedLiveApply = true;
+        updateHostApply({
+          status: "pending",
+          hasHostAppliedState: hasApplied,
+          pendingRequestId: null,
+          pendingKind: "live",
+          lastAckedRequestId: null,
+          lastAppliedAt: appliedAt,
+          lastAppliedSignature: null,
+          lastError: null,
+          mismatch: null,
+        });
+        scheduleLivePaceFlush(remainingMs);
+        return;
+      }
+
       updateHostApply({
         status: !matchesCurrentDraft ? "unapplied" : changed ? "applied" : "unchanged",
         hasHostAppliedState: hasApplied,
@@ -372,6 +485,9 @@ export const createStudioHostApply = ({
         lastError: null,
         mismatch: null,
       });
+      if (replayQueued) {
+        dispatchApply(true);
+      }
       return;
     }
 
@@ -398,17 +514,44 @@ export const createStudioHostApply = ({
   const setLiveEnabled = (enabled: boolean) => {
     if (getState().hostApply.liveEnabled === enabled) return;
     if (!enabled) {
+      clearQueuedLive();
       transport.postClearLiveApplyQueue();
+      const wasPacedLive =
+        getState().hostApply.pendingKind === "live" &&
+        getState().hostApply.pendingRequestId === null;
+      updateHostApply({
+        liveEnabled: false,
+        mismatch: null,
+        ...(wasPacedLive
+          ? {
+              status: getState().editing.hasChangesFromSource ? "unapplied" : "idle",
+              pendingKind: null,
+            }
+          : {}),
+      });
+      return;
     }
-    updateHostApply({ liveEnabled: enabled, ...(enabled ? {} : { mismatch: null }) });
-    if (enabled && getState().draftPersistence.hydrated) {
+    updateHostApply({ liveEnabled: true });
+    if (getState().draftPersistence.hydrated) {
       dispatchApply(true);
     }
+  };
+
+  const flushQueuedLivePreview = () => {
+    if (isDisposed() || !getState().hostApply.liveEnabled || !queuedLiveApply) return;
+    if (getState().hostApply.pendingRequestId !== null) {
+      flushLiveAfterAck = true;
+      return;
+    }
+    clearQueuedLive();
+    const result = dispatchApply(true);
+    if (!result.sent) clearStalePacedPending();
   };
 
   const revertHostTheme = (keepLive = false): { sent: boolean; requestId?: string } => {
     if (isDisposed()) return { sent: false };
     unresolvedRevert = true;
+    clearQueuedLive();
     transport.postClearLiveApplyQueue();
     cancelTimeout();
     pendingApplySignature = null;
@@ -440,6 +583,7 @@ export const createStudioHostApply = ({
 
   const handleHostReverted = () => {
     if (isDisposed()) return;
+    clearQueuedLive();
     transport.postClearLiveApplyQueue();
     cancelTimeout();
     pendingApplySignature = null;
@@ -459,6 +603,7 @@ export const createStudioHostApply = ({
   };
 
   const pauseForViewSwitch = () => {
+    clearQueuedLive();
     transport.postClearLiveApplyQueue();
     if (getState().hostApply.pendingKind === "live") {
       cancelTimeout();
@@ -485,6 +630,7 @@ export const createStudioHostApply = ({
 
   return {
     dispatchApply,
+    flushQueuedLivePreview,
     setLiveEnabled,
     revertHostTheme,
     retryHostAction: () => (unresolvedRevert ? revertHostTheme() : dispatchApply(false)),
@@ -494,6 +640,7 @@ export const createStudioHostApply = ({
     cancelTimeout,
     dispose() {
       cancelTimeout();
+      clearQueuedLive();
       unresolvedRevert = false;
     },
   };

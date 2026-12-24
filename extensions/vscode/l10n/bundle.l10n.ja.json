@@ -1,5 +1,10 @@
 {
   "Huefy cannot read the settings recovery record. Apply and Revert are disabled until it is restored.": "設定の復元記録を読み取れません。記録を復元するまで適用や取り消しはできません。",
+  "Discard recovery record": "復元記録を破棄",
+  "Discard the unreadable Huefy recovery record?": "読み取れない Huefy の復元記録を破棄しますか？",
+  "Your current VS Code settings will stay as they are, and Huefy will not revert earlier changes.": "現在の VS Code の設定はそのままで、以前の Huefy の変更は元に戻されません。",
+  "Huefy: recovery record discarded.": "Huefy：復元記録を破棄しました。",
+  "Huefy could not discard the recovery record: {0}": "復元記録を破棄できませんでした: {0}",
   "The settings recovery record requires a newer Huefy version. Update Huefy before applying or reverting.": "設定の復元記録には新しいバージョンの Huefy が必要です。適用や取り消しの前に Huefy を更新してください。",
   "Another window changed Huefy colors. Revert again to remove the latest changes for this profile.": "別のウィンドウで Huefy の色が変更されました。このプロファイルの最新の変更も取り消すには、もう一度取り消しを実行してください。",
   "Huefy Live Apply": "Huefy ライブ適用",

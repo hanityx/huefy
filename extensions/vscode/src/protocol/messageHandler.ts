@@ -260,6 +260,19 @@ export const createWebviewMessageHandler = ({
 
   const liveApplyQueue = createLatestOnlyLiveApplyQueue<QueuedLiveApplyItem>({
     apply: (item) => applyAndReply(item, true),
+    onDrop: (item, reason) => {
+      if (!item.requestId) return;
+      void postToPanel({
+        type: "apply-result",
+        requestId: item.requestId,
+        ok: false,
+        reason: "live-dropped",
+        colorsOnly: item.colorsOnly,
+        live: true,
+        hasAppliedState: hasAppliedState(),
+        error: `Live apply dropped (${reason})`,
+      });
+    },
     onError: (error) => {
       onWarning?.(localize("Huefy live apply skipped ({0})", String(error)));
     },

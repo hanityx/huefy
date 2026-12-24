@@ -174,6 +174,21 @@ describe("Extension Studio status presentation", () => {
       revertLabel: "Reverting...",
       live: { summaryLabel: "Off" },
     });
+    expect(
+      present(slowDraft, {
+        status: "pending",
+        pendingKind: "live",
+        liveEnabled: true,
+        hasHostAppliedState: true,
+        lastAppliedAt: new Date(2026, 11, 14, 9, 7).getTime(),
+      }),
+    ).toMatchObject({
+      busy: false,
+      applyLabel: "Apply",
+      revertLabel: "Revert",
+      applied: { text: "09:07", danger: false },
+      live: { summaryLabel: "On", actionLabel: "Live" },
+    });
     const ack = present(
       { status: "error", failedAction: "save" },
       {

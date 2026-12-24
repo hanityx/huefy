@@ -624,6 +624,21 @@ test("Live Studio keeps the full composer available when a split editor changes 
   await returnBtn.click();
   await expect(studio).toHaveAttribute("data-composer-layout", "dock");
   await expect(expandBtn).toBeVisible();
+  const applyPadding = await page
+    .getByRole("button", { name: "Apply", exact: true })
+    .evaluate((el) => {
+      const style = getComputedStyle(el);
+      const btnRect = el.getBoundingClientRect();
+      const labelRect = el.firstElementChild?.getBoundingClientRect() ?? btnRect;
+      return {
+        left: style.paddingLeft,
+        right: style.paddingRight,
+        leftGap: Math.round(labelRect.left - btnRect.left),
+        rightGap: Math.round(btnRect.right - labelRect.right),
+      };
+    });
+  expect(applyPadding.left).toBe(applyPadding.right);
+  expect(Math.abs(applyPadding.leftGap - applyPadding.rightGap)).toBeLessThanOrEqual(1);
 });
 
 test("right vertical composer panel stays localized and overflow-free across all 6 locales", async ({

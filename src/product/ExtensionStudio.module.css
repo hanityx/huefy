@@ -1852,10 +1852,11 @@
 .primaryAction {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: var(--cb-space-2);
   height: 32px;
   min-height: 32px;
-  padding: 0 var(--cb-space-2) 0 var(--cb-space-3-5);
+  padding: var(--cb-pad-btn-sm);
   border-radius: var(--cb-radius-btn);
   border: 0;
   background: var(--huefy-webview-primary-bg);
@@ -2312,9 +2313,6 @@
     min-width: 88px;
   }
 
-  .primaryAction {
-    padding: var(--cb-pad-btn-sm);
-  }
   .pickerPanel {
     top: 56px;
     width: calc(100vw - 24px);

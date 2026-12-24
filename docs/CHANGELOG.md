@@ -1,6 +1,15 @@
 # Changelog
 
-## 0.1.1 · Unreleased
+## 0.1.2
+
+- Two Studio tabs editing the same draft now merge safely instead of overwriting each other; conflicting edits are kept as a pin.
+- Retrying an unconfirmed publish reuses the same request across tabs (including Safari via IndexedDB), clears legacy v1 locks once a fresh publish is confirmed, and lets you back up a theme's delete key.
+- Exported workbench colors are now checked against the surface they actually render on, so some derived UI colors may shift for better legibility.
+- Added smoother VS Code Live wheel dragging, recovery of legacy settings journals, and an offline-only extension webview.
+
+[VS Code extension changes](../extensions/vscode/CHANGELOG.md)
+
+## 0.1.1
 
 - The color wheel starts in **All** mode. Select a role to change one color, or lock colors you want to keep. You can undo a whole drag in one step.
 - The lightness and chroma sliders now show the selected color’s values. Code, line numbers, and the minimap update together as you drag.

@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { copyFile } from "node:fs/promises";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import {
@@ -25,6 +26,8 @@ import { hasAppliedEntries, HUEFY_THEME_LABEL } from "../themeArtifacts/themeApp
 
 // Host lifecycle boundary: all settings writes share one single serial transaction chain.
 const APPLIED_STATE_KEY = "huefy.appliedState.v1";
+
+class DamagedJournalError extends Error {}
 
 // Don't apply half a palette when VS Code will keep a higher-priority surface color.
 const checkColorOverrides = (payload: ThemePayload) => {
@@ -89,21 +92,32 @@ export const createThemeApplyController = (state: ExtensionState) => {
     return dir ? path.join(dir, "applied-state.lock") : null;
   };
 
-  const unreadableJournal = () =>
-    new Error(
-      vscode.l10n.t(
-        "Huefy cannot read the settings recovery record. Apply and Revert are disabled until it is restored.",
-      ),
+  const unreadableJournalMessage = () =>
+    vscode.l10n.t(
+      "Huefy cannot read the settings recovery record. Apply and Revert are disabled until it is restored.",
     );
+
+  const unreadableJournal = () => new DamagedJournalError(unreadableJournalMessage());
+  const unreadableJournalAccess = () => new Error(unreadableJournalMessage());
 
   const readJournalRecord = (context: vscode.ExtensionContext): unknown => {
     const file = getJournalMirrorPath(context);
     if (file) {
+      let raw: string;
       try {
-        return JSON.parse(readFileSync(file, "utf8"));
+        raw = readFileSync(file, "utf8");
       } catch (error) {
         // Only absence permits a fallback to this window's potentially stale cache.
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw unreadableJournal();
+        // Transient permission/I/O failures stay fail-closed without offering discard.
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+          return context.globalState.get(APPLIED_STATE_KEY);
+        }
+        throw unreadableJournalAccess();
+      }
+      try {
+        return JSON.parse(raw);
+      } catch {
+        throw unreadableJournal();
       }
     }
     return context.globalState.get(APPLIED_STATE_KEY);
@@ -182,9 +196,84 @@ export const createThemeApplyController = (state: ExtensionState) => {
     withLock: withProfileLock,
   });
 
+  const isJournalDamaged = (): boolean => {
+    if (!state.context) return false;
+    try {
+      return parseAppliedJournal(readJournalRecord(state.context)) === "damaged";
+    } catch (error) {
+      return error instanceof DamagedJournalError;
+    }
+  };
+
+  const discardDamagedJournal = async (): Promise<boolean> =>
+    transactions.runExclusive(async () => {
+      if (!isJournalDamaged()) return false;
+      const mirrorPath = getJournalMirrorPath(state.context);
+      if (mirrorPath) {
+        const backupPath = path.join(
+          path.dirname(mirrorPath),
+          `applied-state.v1.damaged-${Date.now()}.json`,
+        );
+        try {
+          // Copy instead of rename so a subsequent write failure never turns the
+          // damaged mirror into ENOENT and re-enables a stale globalState cache.
+          await copyFile(mirrorPath, backupPath);
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+        }
+      }
+      await writeJournal(null);
+      transactions.reloadJournal();
+      return true;
+    });
+
+  let discardPromptActive = false;
+  const promptDiscardDamagedJournal = (message: string) => {
+    if (discardPromptActive) return;
+    discardPromptActive = true;
+    const discardAction = vscode.l10n.t("Discard recovery record");
+    void Promise.resolve(vscode.window.showWarningMessage(message, discardAction))
+      .then(async (action) => {
+        if (action !== discardAction) return;
+        const confirm = await Promise.resolve(
+          vscode.window.showWarningMessage(
+            vscode.l10n.t("Discard the unreadable Huefy recovery record?"),
+            {
+              modal: true,
+              detail: vscode.l10n.t(
+                "Your current VS Code settings will stay as they are, and Huefy will not revert earlier changes.",
+              ),
+            },
+            discardAction,
+          ),
+        );
+        if (confirm !== discardAction) return;
+        const discarded = await discardDamagedJournal();
+        if (discarded) {
+          void vscode.window.showInformationMessage?.(
+            vscode.l10n.t("Huefy: recovery record discarded."),
+          );
+        }
+      })
+      .catch((error) => {
+        const detail = error instanceof Error ? error.message : String(error);
+        void vscode.window.showErrorMessage?.(
+          vscode.l10n.t("Huefy could not discard the recovery record: {0}", detail),
+        );
+      })
+      .finally(() => {
+        discardPromptActive = false;
+      });
+  };
+
   const applyThemePayload = async (payload: ThemePayload, options?: ApplyModeOptions) => {
     checkColorOverrides(payload);
-    return transactions.applyOverlay(payload, options);
+    try {
+      return await transactions.applyOverlay(payload, options);
+    } catch (error) {
+      if (error instanceof DamagedJournalError) promptDiscardDamagedJournal(error.message);
+      throw error;
+    }
   };
 
   const applyLiveThemePayload = async (payload: ThemePayload, options?: ApplyModeOptions) => {
@@ -211,11 +300,17 @@ export const createThemeApplyController = (state: ExtensionState) => {
   };
 
   const revertTheme = async (silent = false): Promise<boolean> => {
-    const { reverted } = await transactions.revert(
-      vscode.l10n.t(
-        "Another window changed Huefy colors. Revert again to remove the latest changes for this profile.",
-      ),
-    );
+    let reverted: boolean;
+    try {
+      ({ reverted } = await transactions.revert(
+        vscode.l10n.t(
+          "Another window changed Huefy colors. Revert again to remove the latest changes for this profile.",
+        ),
+      ));
+    } catch (error) {
+      if (error instanceof DamagedJournalError) promptDiscardDamagedJournal(error.message);
+      throw error;
+    }
     if (!offerBaseTheme() && !silent) {
       const message = reverted
         ? vscode.l10n.t("Huefy: reverted.")
@@ -247,7 +342,12 @@ export const createThemeApplyController = (state: ExtensionState) => {
       if (!journal?.colorTheme) offerBaseTheme();
     } catch (error) {
       // Studio remains usable. Every write rechecks the record under the profile lock.
-      void vscode.window.showWarningMessage(error instanceof Error ? error.message : String(error));
+      const message = error instanceof Error ? error.message : String(error);
+      if (error instanceof DamagedJournalError) {
+        promptDiscardDamagedJournal(message);
+      } else {
+        void vscode.window.showWarningMessage(message);
+      }
     }
   };
 
@@ -256,6 +356,7 @@ export const createThemeApplyController = (state: ExtensionState) => {
     applyThemePayloadByMode,
     applyLiveThemePayload,
     revertTheme,
+    discardDamagedJournal,
     restoreAppliedState,
     hasAppliedState: () => transactions.hasAppliedState(),
     getAppliedState: () => transactions.getAppliedState(),

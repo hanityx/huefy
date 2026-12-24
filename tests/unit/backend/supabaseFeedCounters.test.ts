@@ -437,10 +437,13 @@ describe("supabase feed counters", () => {
     stubFetch(publishedPine);
     await publishThemeAnon({ ...pine, startNew: true });
     expect(calls[1].body).not.toEqual(calls[0].body);
-    expect(localStorage.getItem(legacyKey)).toBe(record.requestId);
+    expect(localStorage.getItem(legacyKey)).toBeNull();
+    // Subsequent publishes of other themes are no longer blocked by the retired v1 key.
+    await publishThemeAnon({ ...pine, name: "Cedar" });
+    expect(calls).toHaveLength(3);
   });
 
-  it("asks before publishing when a different v1 ID cannot be linked to its original body", async () => {
+  it("asks before publishing when a different v1 ID cannot be linked to its original body, then retires it", async () => {
     const sessionStorage = makeLocalStorage();
     vi.stubGlobal("window", { localStorage, sessionStorage });
     const key = "huefy:publish:v1:opaque";
@@ -450,8 +453,10 @@ describe("supabase feed counters", () => {
     await expect(publishThemeAnon(pine)).rejects.toMatchObject({ code: "expired" });
     expect(calls).toHaveLength(0);
     await publishThemeAnon({ ...pine, startNew: true });
-    expect(sessionStorage.getItem(key)).toBe(id);
+    expect(sessionStorage.getItem(key)).toBeNull();
     expect(calls).toHaveLength(1);
+    await publishThemeAnon({ ...pine, name: "Birch" });
+    expect(calls).toHaveLength(2);
   });
 
   it("blocks expired retries from both an old form and a new tab", async () => {

@@ -20,10 +20,7 @@ npm run test:feed
 npm run test:visual
 ```
 
-Use `npm run test:smoke` for the short Studio and extension journeys on both engines. Run
-`node scripts/qa/run-playwright-gated.mjs` for the complete offline CI check. Engine and feed
-tags select the applicable cases before launch; unexpected skips, retries that only pass on
-replay, or a missing required journey fail the check.
+Run `npm run test:smoke` for a quick Studio and extension check on both browsers, or `node scripts/qa/run-playwright-gated.mjs` for the full offline CI run (skips, retries, and missing checks fail the run).
 
 `npm run test:feed` uses a preview on port 4175 and mocks gallery requests, including publishing, likes, and deletion. It doesn’t need a backend.
 

@@ -76,6 +76,18 @@ describe("anonDeleteTokens localStorage store", () => {
     for (let i = 1; i <= 501; i++) expect(getAnonDeleteToken(`theme-${i}`)).toBe(validToken(i));
   });
 
+  it("mirrors saved tokens into v1 arrays for rollback compatibility and removes both copies", () => {
+    const token = validToken(9);
+    expect(saveAnonDeleteToken("theme-rollback", token)).toBe("local");
+    // Simulate a rolled-back 0.1.1 client that only reads huefy:delete-tokens:v1.
+    storage.removeItem("huefy:delete-token:v2:theme-rollback");
+    resetAnonDeleteTokenSessionForTests();
+    expect(JSON.parse(storage.raw(STORAGE_KEY) ?? "[]")).toEqual([{ id: "theme-rollback", token }]);
+    expect(getAnonDeleteToken("theme-rollback")).toBe(token);
+    removeAnonDeleteToken("theme-rollback");
+    expect(storage.raw(STORAGE_KEY)).toBeNull();
+  });
+
   it("never overwrites corrupt v1 data or unrelated entries from old tabs", () => {
     storage.setItem(STORAGE_KEY, "[corrupt");
     saveAnonDeleteToken("theme-a", validToken(1));

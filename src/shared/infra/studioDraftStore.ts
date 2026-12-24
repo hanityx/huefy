@@ -273,6 +273,7 @@ export const createStudioDraftStore = (options: CreateStudioDraftStoreOptions = 
   const commitPalettePreview = () => {
     const before = previewOrigin;
     previewOrigin = null;
+    hostApply.flushQueuedLivePreview();
     if (!before || isSameThemePalette(before, state.editing.theme)) return;
     rememberEdit(before);
     setState(state);
@@ -412,7 +413,7 @@ export const createStudioDraftStore = (options: CreateStudioDraftStoreOptions = 
     if (state.draftPersistence.hydrated) {
       persistence.save();
       if (state.hostApply.liveEnabled) {
-        hostApply.dispatchApply(true);
+        hostApply.dispatchApply(true, { coalesce: mode === "preview" });
       }
     } else {
       persistence.cacheCurrentDraft(true);

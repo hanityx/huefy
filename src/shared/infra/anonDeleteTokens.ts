@@ -68,14 +68,36 @@ function write(area: Area, id: string, entry: Entry) {
   }
 }
 
+// Best-effort rollback bridge: mirror into v1 arrays for one release so a web
+// rollback still sees delete buttons, without ever overwriting corrupt v1 data.
+function mirrorLegacyV1(area: Area, id: string, token: string) {
+  try {
+    const storage = window[area];
+    const key = legacyKey[area];
+    const raw = storage.getItem(key);
+    let entries: unknown[] = [];
+    if (raw !== null) {
+      const parsed: unknown = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return;
+      entries = parsed;
+    }
+    const next = [...entries.filter((item) => !matches(item, id)), { id, token }];
+    storage.setItem(key, JSON.stringify(next));
+  } catch {
+    // Keep corrupt or full v1 storage untouched; v2 remains authoritative.
+  }
+}
+
 export function saveAnonDeleteToken(themeId: string, token: string, pending?: PublicationRef) {
   const id = normalize(themeId);
   if (!id || !TOKEN.test(token)) return null;
   const persisted = write("localStorage", id, { token });
+  if (persisted) mirrorLegacyV1("localStorage", id, token);
   const entry: Entry = { token };
   if (!persisted && pending) entry.pending = { key: pending.key, requestId: pending.requestId };
   memory.set(id, entry);
   const mirrored = write("sessionStorage", id, entry);
+  if (mirrored) mirrorLegacyV1("sessionStorage", id, token);
   return persisted ? "local" : mirrored ? "session" : "memory";
 }
 

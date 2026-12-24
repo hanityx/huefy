@@ -103,12 +103,28 @@ export function pendingPublications(): PendingPublication[] {
 }
 
 // v1 only stored an opaque ID: neither its age nor the original palette can
-// be verified. Keep the ID intact and ask before creating a new publication.
+// be verified. Ask before creating a new publication, then retire v1 keys once
+// the user explicitly starts a fresh one so later publishes are not blocked.
 function hasUndatedRequest(area: Storage) {
   for (let i = 0; i < area.length; i++) {
     if (area.key(i)?.startsWith("huefy:publish:v1:")) return true;
   }
   return false;
+}
+
+function retireUndatedRequests(areas: Storage[]) {
+  for (const area of areas) {
+    try {
+      const keys: string[] = [];
+      for (let i = 0; i < area.length; i++) {
+        const key = area.key(i);
+        if (key?.startsWith("huefy:publish:v1:")) keys.push(key);
+      }
+      for (const key of keys) area.removeItem(key);
+    } catch {
+      // Best-effort cleanup after an explicit new publication is already reserved.
+    }
+  }
 }
 
 // A full snapshot already determines every color. Selection and deck state
@@ -185,6 +201,7 @@ export async function beginPublication(
 
     const record = input.sessionOnly ? reserve(null) : await changePublication(key, reserve);
     if (superseded || !record || !canRetry(record)) return null;
+    if (input.startNew) retireUndatedRequests(areas);
     input.intent?.set(key, JSON.stringify(record));
     return record;
   });

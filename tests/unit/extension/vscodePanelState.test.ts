@@ -359,6 +359,73 @@ describe("Studio palette history", () => {
     });
     store.dispose();
   });
+
+  it("paces continuous previewPalette frames during live drag and flushes immediately on commit", () => {
+    vi.useFakeTimers();
+    let nowMs = 1_000;
+    const mock = createMockTransport();
+    const store = createStudioDraftStore({ transport: mock.transport, now: () => nowMs });
+    store.start();
+    mock.emitDraftState({
+      type: "studio-draft-state",
+      ok: true,
+      draft: null,
+      requestId: mock.postedRestores[0],
+    });
+    store.setLiveEnabled(true);
+    expect(mock.postedApplies).toHaveLength(0);
+
+    // First drag frame dispatches immediately; subsequent frames while in-flight coalesce.
+    store.previewPalette({ background: "#111122" });
+    store.previewPalette({ background: "#222233" });
+    store.previewPalette({ background: "#333344" });
+    expect(mock.postedApplies).toHaveLength(1);
+    const firstReq = mock.postedApplies[0]!;
+    expect(firstReq.payload).toMatchObject({
+      "workbench.colorCustomizations": { "editor.background": "#111122" },
+    });
+
+    // Fast ACK within the pace window holds the next preview until the cooldown expires.
+    nowMs += 60;
+    mock.emitResult({ type: "apply-result", requestId: firstReq.requestId, ok: true, live: true });
+    expect(mock.postedApplies).toHaveLength(1);
+    expect(store.getState().hostApply.pendingKind).toBe("live");
+
+    // Advancing past the pace interval flushes the latest coalesced palette.
+    nowMs += 200;
+    vi.advanceTimersByTime(200);
+    expect(mock.postedApplies).toHaveLength(2);
+    const secondReq = mock.postedApplies[1]!;
+    expect(secondReq.payload).toMatchObject({
+      "workbench.colorCustomizations": { "editor.background": "#333344" },
+    });
+
+    // Dragging again and releasing flushes the final palette immediately without waiting.
+    nowMs += 40;
+    mock.emitResult({
+      type: "apply-result",
+      requestId: secondReq.requestId,
+      ok: true,
+      live: true,
+    });
+    store.previewPalette({ background: "#445566" });
+    expect(mock.postedApplies).toHaveLength(2);
+    store.commitPalettePreview();
+    expect(mock.postedApplies).toHaveLength(3);
+    const finalReq = mock.postedApplies[2]!;
+    expect(finalReq.payload).toMatchObject({
+      "workbench.colorCustomizations": { "editor.background": "#445566" },
+    });
+
+    mock.emitResult({
+      type: "apply-result",
+      requestId: finalReq.requestId,
+      ok: true,
+      live: true,
+    });
+    expect(store.getState().hostApply.status).toBe("applied");
+    store.dispose();
+  });
 });
 
 describe("studioDraftStore 4-state lifecycle, timeout, Retry, and request-ID guards", () => {

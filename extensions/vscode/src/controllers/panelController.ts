@@ -214,6 +214,21 @@ export const createPanelController = ({
     };
     panel.onDidChangeViewState?.(signalReady);
 
+    let activeColorWrites = 0;
+    let suppressThemeEchoUntil = 0;
+    let lastObservedColorTheme = vscode.workspace
+      .getConfiguration("workbench")
+      .get<string>("colorTheme");
+    const withSelfColorWriteGuard = async <T>(operation: () => Promise<T>): Promise<T> => {
+      activeColorWrites += 1;
+      try {
+        return await operation();
+      } finally {
+        activeColorWrites -= 1;
+        suppressThemeEchoUntil = Date.now() + 400;
+      }
+    };
+
     const controller = registerWebviewMessageController({
       state,
       panel,
@@ -221,12 +236,21 @@ export const createPanelController = ({
       postToPanel,
       // Studio sends the complete set of currently edited roles, not an incremental delta.
       applyLiveThemePayload: (payload) =>
-        themeApplyController.applyLiveThemePayload(payload, { replaceColors: true }),
+        withSelfColorWriteGuard(() =>
+          themeApplyController.applyLiveThemePayload(payload, { replaceColors: true }),
+        ),
       applyThemePayloadByMode: (payload, options) =>
-        themeApplyController.applyThemePayloadByMode(payload, {
-          ...options,
-          replaceColors: options?.colorsOnly,
-        }),
+        options?.colorsOnly
+          ? withSelfColorWriteGuard(() =>
+              themeApplyController.applyThemePayloadByMode(payload, {
+                ...options,
+                replaceColors: true,
+              }),
+            )
+          : themeApplyController.applyThemePayloadByMode(payload, {
+              ...options,
+              replaceColors: options?.colorsOnly,
+            }),
       revertTheme: () => themeApplyController.revertTheme(true),
       postCurrentThemeSnapshot: (requestId) =>
         postCurrentThemeSnapshot(postToPanel, requestId, {
@@ -282,10 +306,26 @@ export const createPanelController = ({
     });
     const themeSyncDisposables: vscode.Disposable[] = [
       vscode.window.onDidChangeActiveColorTheme(() => {
+        const currentTheme = vscode.workspace
+          .getConfiguration("workbench")
+          .get<string>("colorTheme");
+        const themeChanged = currentTheme !== lastObservedColorTheme;
+        lastObservedColorTheme = currentTheme;
+        // Ignore self-triggered color-customization echoes during Huefy live writes
+        // when workbench.colorTheme did not change.
+        if (!themeChanged && (activeColorWrites > 0 || Date.now() < suppressThemeEchoUntil)) {
+          return;
+        }
         themeSync.notifyActiveThemeChanged();
       }),
       vscode.workspace.onDidChangeConfiguration((event) => {
-        themeSync.notifyConfigurationChanged(event.affectsConfiguration("workbench.colorTheme"));
+        const affectsColorTheme = event.affectsConfiguration("workbench.colorTheme");
+        if (affectsColorTheme) {
+          lastObservedColorTheme = vscode.workspace
+            .getConfiguration("workbench")
+            .get<string>("colorTheme");
+        }
+        themeSync.notifyConfigurationChanged(affectsColorTheme);
         if (event.affectsConfiguration("editor.fontFamily")) {
           void editorFontController.postInstalledFonts(postToPanel);
         }

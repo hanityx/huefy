@@ -252,19 +252,6 @@ export const sanitizeAppliedState = (input: unknown): AppliedState | null => {
   const rootExisted = sanitizeRootExisted(raw.rootExisted);
   const version = raw.version;
 
-  // V2 writes an owner for each overlay entry. Without it, Revert would treat
-  // a damaged record as an unconditional legacy restore. The retired theme
-  // slot has its own legacy matching rule and is intentionally excluded.
-  if (version === JOURNAL_VERSION) {
-    const overlays = [workbench, token, semantic, settings].flatMap((map) => Object.values(map));
-    if (
-      [...overlays, ...(semanticEntries ?? [])].some(
-        (entry) => entry.appliedValue === undefined && entry.pendingAppliedValue === undefined,
-      )
-    )
-      return null;
-  }
-
   // Reject partial decoding: writing the sanitized subset would discard backups.
   for (const [key, entries] of Object.entries({ workbench, token, semantic, settings })) {
     const original = raw[key];

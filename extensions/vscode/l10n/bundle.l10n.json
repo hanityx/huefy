@@ -1,5 +1,10 @@
 {
   "Huefy cannot read the settings recovery record. Apply and Revert are disabled until it is restored.": "Huefy cannot read the settings recovery record. Apply and Revert are disabled until it is restored.",
+  "Discard recovery record": "Discard recovery record",
+  "Discard the unreadable Huefy recovery record?": "Discard the unreadable Huefy recovery record?",
+  "Your current VS Code settings will stay as they are, and Huefy will not revert earlier changes.": "Your current VS Code settings will stay as they are, and Huefy will not revert earlier changes.",
+  "Huefy: recovery record discarded.": "Huefy: recovery record discarded.",
+  "Huefy could not discard the recovery record: {0}": "Huefy could not discard the recovery record: {0}",
   "The settings recovery record requires a newer Huefy version. Update Huefy before applying or reverting.": "The settings recovery record requires a newer Huefy version. Update Huefy before applying or reverting.",
   "Another window changed Huefy colors. Revert again to remove the latest changes for this profile.": "Another window changed Huefy colors. Revert again to remove the latest changes for this profile.",
   "Huefy Live Apply": "Huefy Live Apply",
