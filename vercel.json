@@ -1,4 +1,5 @@
 {
+  "installCommand": "npm ci",
   "buildCommand": "npm run build && npm run seo:build -- --site-url https://huefy.tech && npm run og:static:build -- --limit 60 --site-url https://huefy.tech",
   "functions": {
     "api/theme-page.ts": {
