@@ -1,4 +1,9 @@
-import { adjustOklch, enforceContrast, hexToOklch, oklchToHex } from "@/shared/domain/colorEngine";
+import {
+  adjustOklch,
+  findMinimalContrastHex,
+  hexToOklch,
+  oklchToHex,
+} from "@/shared/domain/colorEngine";
 import { deriveAnsiPalette } from "@/shared/domain/ansiPalette";
 import { inferColorScheme } from "@/shared/infra/colorMode";
 import { normalizeHexStrict } from "@/shared/model/hexUtils";
@@ -84,30 +89,40 @@ export const buildWorkbenchColorCustomizations = (theme: Theme) => {
   const surfaceRaised = deriveWorkbenchSurface(isDark ? 0.06 : -0.06, 0.01);
   const surfaceStrong = deriveWorkbenchSurface(isDark ? 0.1 : -0.1, 0.015);
   const border = deriveWorkbenchSurface(isDark ? 0.14 : -0.14, -0.01);
-  const subtleForeground = enforceContrast(mutedForeground(theme), surfaceRaised, 4.5, true);
-  const inactiveForeground = enforceContrast(
-    adjustOklch(fg, { dl: isDark ? -0.18 : 0.18, dc: -0.03 }),
-    surfaceRaised,
-    3.2,
-    true,
-  );
+  const onBackground = (background: string) => findMinimalContrastHex(fg, background, 4.5);
+  const onAccent = onBackground(accent);
+  const onSelection = onBackground(selection);
+  const debuggingBackground = adjustOklch(accent, { dl: isDark ? -0.08 : 0.08, dc: 0.02 });
+  // VS Code shares one button foreground across both states. Fit the derived
+  // hover fill to that text, never the user's accent to the hover fill.
+  const hoverShift = isDark ? 0.06 : -0.06;
+  const buttonHover = (dl: number) =>
+    findMinimalContrastHex(adjustOklch(accent, { dl, dc: 0.01 }), onAccent, 4.5);
+  const hoverBackground = buttonHover(hoverShift);
+  const subtleRaised = findMinimalContrastHex(mutedForeground(theme), surfaceRaised, 4.5);
+  const subtleMuted = findMinimalContrastHex(subtleRaised, surfaceMuted, 4.5);
+  const subtleEditor = findMinimalContrastHex(subtleRaised, bg, 4.5);
+  const inactive = adjustOklch(fg, { dl: isDark ? -0.18 : 0.18, dc: -0.03 });
+  const inactiveForeground = findMinimalContrastHex(inactive, surfaceRaised, 3.2);
+  const inactiveMuted = findMinimalContrastHex(inactiveForeground, surfaceMuted, 3.2);
 
   return {
     focusBorder: accent,
     foreground: fg,
-    descriptionForeground: subtleForeground,
+    descriptionForeground: subtleRaised,
     errorForeground: error,
     "textLink.foreground": accentSecondary,
     "textLink.activeForeground": accent,
     "button.background": accent,
-    "button.foreground": enforceContrast(fg, accent, 4.5),
-    "button.hoverBackground": adjustOklch(accent, { dl: isDark ? 0.06 : -0.06, dc: 0.01 }),
+    "button.foreground": onAccent,
+    "button.hoverBackground":
+      hoverBackground === accent ? buttonHover(-hoverShift) : hoverBackground,
     "badge.background": accent,
-    "badge.foreground": enforceContrast(fg, accent, 4.5),
+    "badge.foreground": onAccent,
     "input.background": surfaceMuted,
     "input.foreground": fg,
     "input.border": border,
-    "input.placeholderForeground": subtleForeground,
+    "input.placeholderForeground": subtleMuted,
     "dropdown.background": surfaceMuted,
     "dropdown.foreground": fg,
     "dropdown.border": border,
@@ -127,7 +142,7 @@ export const buildWorkbenchColorCustomizations = (theme: Theme) => {
     "peekViewResult.background": surfaceRaised,
     "peekViewResult.selectionBackground": selection,
     "peekView.border": border,
-    "editorLineNumber.foreground": subtleForeground,
+    "editorLineNumber.foreground": subtleEditor,
     "editorLineNumber.activeForeground": fg,
     "editorIndentGuide.background1": border,
     "editorIndentGuide.activeBackground1": accentSecondary,
@@ -137,7 +152,7 @@ export const buildWorkbenchColorCustomizations = (theme: Theme) => {
     "tab.activeBackground": bg,
     "tab.activeForeground": fg,
     "tab.inactiveBackground": surfaceMuted,
-    "tab.inactiveForeground": inactiveForeground,
+    "tab.inactiveForeground": inactiveMuted,
     "tab.border": border,
     "tab.activeBorderTop": accent,
     "tab.unfocusedActiveBorderTop": accentSecondary,
@@ -151,13 +166,13 @@ export const buildWorkbenchColorCustomizations = (theme: Theme) => {
     "activityBar.inactiveForeground": inactiveForeground,
     "activityBar.border": border,
     "activityBarBadge.background": accent,
-    "activityBarBadge.foreground": enforceContrast(fg, accent, 4.5),
+    "activityBarBadge.foreground": onAccent,
     "titleBar.activeBackground": surfaceRaised,
     "titleBar.activeForeground": fg,
     "titleBar.inactiveBackground": surfaceMuted,
-    "titleBar.inactiveForeground": inactiveForeground,
+    "titleBar.inactiveForeground": inactiveMuted,
     "statusBar.background": surfaceStrong,
-    "statusBar.foreground": fg,
+    "statusBar.foreground": onBackground(surfaceStrong),
     "statusBar.border": border,
     "panel.background": surfaceRaised,
     "panel.border": border,
@@ -168,21 +183,21 @@ export const buildWorkbenchColorCustomizations = (theme: Theme) => {
     "panelSectionHeader.background": surfaceMuted,
     "panelSectionHeader.foreground": fg,
     "list.activeSelectionBackground": selection,
-    "list.activeSelectionForeground": fg,
+    "list.activeSelectionForeground": onSelection,
     "list.inactiveSelectionBackground": activeLine,
-    "list.inactiveSelectionForeground": fg,
+    "list.inactiveSelectionForeground": onBackground(activeLine),
     "list.hoverBackground": listHover,
-    "list.hoverForeground": fg,
+    "list.hoverForeground": onBackground(listHover),
     "list.focusOutline": accent,
     "quickInput.background": surfaceRaised,
     "quickInput.foreground": fg,
     "quickInputList.focusBackground": selection,
-    "quickInputList.focusForeground": fg,
+    "quickInputList.focusForeground": onSelection,
     "quickInputTitle.background": surfaceMuted,
     "menu.background": surfaceRaised,
     "menu.foreground": fg,
     "menu.selectionBackground": selection,
-    "menu.selectionForeground": fg,
+    "menu.selectionForeground": onSelection,
     "commandCenter.background": surfaceRaised,
     "commandCenter.foreground": fg,
     "commandCenter.border": border,
@@ -207,7 +222,7 @@ export const buildWorkbenchColorCustomizations = (theme: Theme) => {
     "editorError.foreground": error,
     "editorWarning.foreground": tokNumber,
     "editorInfo.foreground": accentSecondary,
-    "editorHint.foreground": subtleForeground,
+    "editorHint.foreground": subtleEditor,
     "editorGutter.modifiedBackground": accentSecondary,
     "editorGutter.addedBackground": tokString,
     "editorGutter.deletedBackground": error,
@@ -248,11 +263,11 @@ export const buildWorkbenchColorCustomizations = (theme: Theme) => {
     "editorSuggestWidget.foreground": fg,
     "editorSuggestWidget.border": border,
     "editorSuggestWidget.selectedBackground": selection,
-    "editorSuggestWidget.selectedForeground": fg,
+    "editorSuggestWidget.selectedForeground": onSelection,
     "editorSuggestWidget.highlightForeground": accent,
     "editorSuggestWidget.focusHighlightForeground": accent,
     // Breadcrumbs.
-    "breadcrumb.foreground": subtleForeground,
+    "breadcrumb.foreground": subtleEditor,
     "breadcrumb.focusForeground": fg,
     "breadcrumb.activeSelectionForeground": accent,
     "breadcrumb.background": bg,
@@ -286,9 +301,9 @@ export const buildWorkbenchColorCustomizations = (theme: Theme) => {
     "sash.hoverBorder": accent,
     "selection.background": `${selection}cc`,
     "editorLink.activeForeground": accent,
-    "editorCodeLens.foreground": subtleForeground,
+    "editorCodeLens.foreground": subtleEditor,
     "editorInlayHint.background": surfaceMuted,
-    "editorInlayHint.foreground": subtleForeground,
+    "editorInlayHint.foreground": subtleMuted,
     "keybindingLabel.background": surfaceMuted,
     "keybindingLabel.foreground": fg,
     "keybindingLabel.border": border,
@@ -296,9 +311,9 @@ export const buildWorkbenchColorCustomizations = (theme: Theme) => {
     "tab.unfocusedActiveBackground": surfaceMuted,
     "statusBarItem.hoverBackground": `${fg}1a`,
     "statusBarItem.remoteBackground": accent,
-    "statusBarItem.remoteForeground": enforceContrast(fg, accent, 4.5),
-    "statusBar.debuggingBackground": adjustOklch(accent, { dl: isDark ? -0.08 : 0.08, dc: 0.02 }),
-    "statusBar.debuggingForeground": enforceContrast(fg, accent, 4.5),
+    "statusBarItem.remoteForeground": onAccent,
+    "statusBar.debuggingBackground": debuggingBackground,
+    "statusBar.debuggingForeground": onBackground(debuggingBackground),
     "panelInput.border": border,
     "terminal.background": bg,
     "terminal.foreground": fg,

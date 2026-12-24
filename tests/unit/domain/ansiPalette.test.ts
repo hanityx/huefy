@@ -54,6 +54,19 @@ const famousToThemes = (): Theme[] =>
   famousThemes.map((entry) => parseVsCodeTheme(entry.json, defaultTheme));
 
 describe("deriveAnsiPalette", () => {
+  it("keeps red and yellow distinct on a mid-gray terminal background", () => {
+    const theme = cloneTheme(defaultTheme);
+    theme.ui.background = "#8c8c8c";
+    theme.ui.foreground = "#000000";
+    for (const token of Object.values(theme.tokens)) token.color = "#000080";
+    theme.tokens.error.color = "#471600";
+
+    const ansi = deriveAnsiPalette(theme);
+    expect(ansi.red).toBe("#471600");
+    expect(ansi.yellow).toBe("#382100");
+    expect(ansi.brightYellow).not.toBe(ansi.brightRed);
+  });
+
   it("preserves terminal chrome and produces valid 6-digit hex values across all 16 slots", () => {
     const ansi = deriveAnsiPalette(defaultTheme);
     allSlotsValidHex(ansi);

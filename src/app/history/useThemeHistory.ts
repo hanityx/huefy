@@ -69,7 +69,7 @@ export const useThemeHistory = ({
     (nextInput: ThemeMutationInput) => {
       const current = themeRef.current;
       const next = resolveThemeMutation(current, nextInput);
-      if (isThemeSnapshotEqual(current, next)) {
+      if (current.meta.pinId === next.meta.pinId && isThemeSnapshotEqual(current, next)) {
         previewOriginRef.current = null;
         setIsPreviewActive(false);
         return;

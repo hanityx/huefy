@@ -112,9 +112,22 @@ const safeParse = <T>(input: string | null, fallback: T): T => {
   }
 };
 
-const normalizeTheme = (raw: string | null, fallback: Theme): Theme => {
-  const parsed = safeParse<unknown>(raw, null);
-  return sanitizeTheme(parsed, fallback);
+// Keep the v1 theme shape readable by older clients. The source generation
+// changes only on replacement; the revision also changes on ordinary edits.
+export type StoredTheme = Theme & { revision?: number; sourceRevision?: number };
+
+const normalizeTheme = (raw: string, fallback: Theme): StoredTheme => {
+  const parsed = safeParse<StoredTheme | null>(raw, null);
+  const theme: StoredTheme = sanitizeTheme(parsed, fallback);
+  if (
+    parsed &&
+    Number.isSafeInteger(parsed.revision) &&
+    Number.isSafeInteger(parsed.sourceRevision)
+  ) {
+    theme.revision = parsed.revision;
+    theme.sourceRevision = parsed.sourceRevision;
+  }
+  return theme;
 };
 
 const normalizePins = (raw: string | null): Theme[] => {
@@ -154,15 +167,20 @@ const ensureStorageMigrated = () => {
   if (!hasPendingStorageMigration()) migrateStorage();
 };
 
-export const loadTheme = (fallback: Theme): Theme => {
+export const readStoredTheme = (fallback = defaultTheme): StoredTheme | null => {
   ensureStorageMigrated();
-  if (!isBrowser()) return sanitizeTheme(fallback, fallback);
-  return normalizeTheme(safeStorageGetItem(THEME_STORAGE_KEY), fallback);
+  const raw = isBrowser() ? safeStorageGetItem(THEME_STORAGE_KEY) : null;
+  return raw === null ? null : normalizeTheme(raw, fallback);
 };
 
-export const saveTheme = (theme: Theme): boolean => {
+export const loadTheme = (fallback: Theme): StoredTheme =>
+  readStoredTheme(fallback) ?? sanitizeTheme(fallback, fallback);
+
+export const saveTheme = (theme: StoredTheme): boolean => {
   if (!isBrowser()) return false;
-  return safeStorageSetItem(THEME_STORAGE_KEY, JSON.stringify(sanitizeTheme(theme, defaultTheme)));
+  const { revision, sourceRevision } = theme;
+  const snapshot = { ...sanitizeTheme(theme, defaultTheme), revision, sourceRevision };
+  return safeStorageSetItem(THEME_STORAGE_KEY, JSON.stringify(snapshot));
 };
 
 // Keep a small projected comparison snapshot, never the imported source text.
@@ -466,6 +484,22 @@ export const appendStoredPin = (
     pins: nextPins,
     pinId,
   };
+};
+
+// A tab that lost its shared slot keeps updating its own recovery pin.
+// Never overwrite a manual pin or resurrect a pin removed in another tab.
+export const saveRecoveryPin = (theme: Theme, previousId?: string) => {
+  if (previousId && !isBlocked(PINS_STORAGE_KEY)) {
+    const key = PIN_ITEM_KEY_PREFIX + previousId;
+    if (safeStorageGetItem(key) && !safeStorageGetItem(PIN_DELETE_TOMBSTONE_PREFIX + previousId)) {
+      const snapshot = sanitizeTheme(theme, defaultTheme);
+      snapshot.meta.pinId = previousId;
+      if (!safeStorageSetItem(key, JSON.stringify(snapshot))) return undefined;
+      safeStorageSetItem(PINS_STORAGE_KEY, JSON.stringify(loadPins()));
+      return previousId;
+    }
+  }
+  return appendStoredPin(theme).pinId;
 };
 
 /**

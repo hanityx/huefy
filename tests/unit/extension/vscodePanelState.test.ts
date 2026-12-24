@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { getWcagContrastRatio } from "../../../scripts/qa/validators/colors.mjs";
 import {
   MAX_STUDIO_SAVED_VARIANTS,
   STUDIO_DRAFT_CACHE_NAMESPACE,
@@ -361,6 +362,62 @@ describe("Studio palette history", () => {
 });
 
 describe("studioDraftStore 4-state lifecycle, timeout, Retry, and request-ID guards", () => {
+  it("does not treat a rejected host draft as empty or save over it", () => {
+    const mock = createMockTransport();
+    const store = createStudioDraftStore({ transport: mock.transport });
+    store.start();
+    const draft = {
+      version: 1 as const,
+      sourceTheme: defaultTheme,
+      editingTheme: defaultTheme,
+      updatedAt: 10,
+    };
+    mock.emitDraftState({
+      type: "studio-draft-state",
+      requestId: mock.postedRestores[0],
+      ok: true,
+      draft: { ...draft, baseRevision: -1 },
+    });
+    store.setUiColor("background", "#234567");
+    expect(store.getState().draftPersistence).toMatchObject({
+      hydrated: false,
+      status: "error",
+      failedAction: "restore",
+      canRetry: true,
+    });
+    expect(mock.postedSaves).toHaveLength(0);
+    store.retryPersistence();
+    mock.emitDraftState({
+      type: "studio-draft-state",
+      requestId: mock.postedRestores[1],
+      ok: true,
+      draft: { ...draft, revision: 25 },
+    });
+    expect(mock.postedSaves[0]?.draft).toMatchObject({
+      baseRevision: 25,
+      editingTheme: { ui: { background: "#234567" } },
+    });
+    store.dispose();
+  });
+
+  it("opens legacy webview cache colors without missing typography overwriting host settings", () => {
+    const mock = createMockTransport();
+    const sparse = {
+      name: "Legacy",
+      ui: { ...defaultTheme.ui, background: "#123abc" },
+      tokens: defaultTheme.tokens,
+    };
+    mock.setCachedDraft({ version: 1, sourceTheme: sparse, editingTheme: sparse });
+    const store = createStudioDraftStore({ transport: mock.transport });
+    store.start();
+    expect(store.getState().editing.theme).toMatchObject({
+      ui: sparse.ui,
+      typography: defaultTheme.typography,
+    });
+    expect(mock.postedSaves).toHaveLength(0);
+    store.dispose();
+  });
+
   it("completes host restore before saving/applying and honors latest-ID ACK only", () => {
     const mock = createMockTransport();
     const store = createStudioDraftStore({ transport: mock.transport });
@@ -791,6 +848,16 @@ describe("studioDraftStore 4-state lifecycle, timeout, Retry, and request-ID gua
     expect(second.ui.background).toBe("#ffffff");
     expect(second.ui).toEqual(first.ui);
     expect(second.tokens).toEqual(first.tokens);
+    const gray = { "editor.background": "#777777" };
+    const light = load("vs", gray).ui;
+    expect(light.selection).toBe(first.ui.selection);
+    expect(getWcagContrastRatio(light.foreground, light.background)).toBeGreaterThanOrEqual(4.5);
+    expect(load("vs-dark", gray).ui.selection).not.toBe(first.ui.selection);
+    const dark = { "editor.background": "#14171c" };
+    load("vs", dark);
+    const exported = JSON.parse(store.exportDraftJson()) as StudioDraftPayload;
+    expect(exported.editingTheme.ui.foreground).toBe("#dde1e7");
+    expect(load("vs", { ...dark, "editor.foreground": "#14171c" }).ui.foreground).toBe("#14171c");
     store.dispose();
   });
 

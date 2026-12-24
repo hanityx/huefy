@@ -1,3 +1,4 @@
+import { formatContrastRatio } from "@/shared/domain/wcagAutoFix";
 import { memo, useMemo, useState } from "react";
 import { deriveAnsiPalette, type AnsiPalette } from "@/shared/domain/ansiPalette";
 import { getContrastRatio } from "@/shared/domain/colorMath";
@@ -41,7 +42,7 @@ const SWATCH_CLASS_BY_INDEX = [
 const NORMAL_SWATCHES = ANSI_SWATCH_ITEMS.filter((item) => item.group === "normal");
 const BRIGHT_SWATCHES = ANSI_SWATCH_ITEMS.filter((item) => item.group === "bright");
 
-const formatContrast = (ratio: number) => `${ratio.toFixed(1)}:1`;
+const formatContrast = (ratio: number) => `${formatContrastRatio(ratio)}:1`;
 
 export const TerminalPreviewCanvas = memo(function TerminalPreviewCanvas({
   theme,

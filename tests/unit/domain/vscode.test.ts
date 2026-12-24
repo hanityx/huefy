@@ -1,11 +1,56 @@
 import { describe, expect, it } from "vitest";
+import { getWcagContrastRatio } from "../../../scripts/qa/validators/colors.mjs";
 import {
+  buildSettingsPayload,
   buildSettingsSnippet,
   buildVsCodeThemeJson,
   parseVsCodeTheme,
   parseVsCodeThemeValue,
 } from "../../../src/shared/infra/vscode";
 import { cloneTheme, defaultTheme } from "../../../src/shared/model/models";
+
+describe("derived workbench contrast", () => {
+  it.each([
+    ["#ffffff", "#202020", "#007554"],
+    ["#101820", "#eeeeee", "#777777"],
+    ["#ffffff", "#777777", "#000000"],
+    ["#101820", "#777777", "#ffffff"],
+    ["#777777", "#777777", "#777777"],
+    ["#8c8c8c", "#000000", "#000080"],
+  ])(
+    "preserves manual colors on %s with %s text and %s accent",
+    (background, foreground, accent) => {
+      const theme = cloneTheme(defaultTheme);
+      theme.tokens.keyword = { color: accent, locked: true };
+      theme.ui = { background, foreground, selection: foreground, activeLine: foreground };
+      const colors = buildSettingsPayload(theme)["workbench.colorCustomizations"];
+      expect(buildVsCodeThemeJson(theme).colors).toEqual(colors);
+      expect(colors["editor.foreground"]).toBe(foreground);
+      expect(colors["editor.selectionBackground"]).toBe(foreground);
+      expect(colors["button.background"]).toBe(accent);
+      expect(theme.tokens.keyword).toEqual({ color: accent, locked: true });
+      expect(colors["button.hoverBackground"]).not.toBe(accent);
+      for (const [text, fill, min] of [
+        ["button.foreground", "button.background", 4.5],
+        ["button.foreground", "button.hoverBackground", 4.5],
+        ["badge.foreground", "badge.background", 4.5],
+        ["activityBarBadge.foreground", "activityBarBadge.background", 4.5],
+        ["statusBarItem.remoteForeground", "statusBarItem.remoteBackground", 4.5],
+        ["statusBar.debuggingForeground", "statusBar.debuggingBackground", 4.5],
+        ["list.activeSelectionForeground", "list.activeSelectionBackground", 4.5],
+        ["list.inactiveSelectionForeground", "list.inactiveSelectionBackground", 4.5],
+        ["list.hoverForeground", "list.hoverBackground", 4.5],
+        ["editorCodeLens.foreground", "editor.background", 4.5],
+        ["input.placeholderForeground", "input.background", 4.5],
+        ["editorInlayHint.foreground", "editorInlayHint.background", 4.5],
+        ["tab.inactiveForeground", "tab.inactiveBackground", 3.2],
+        ["activityBar.inactiveForeground", "activityBar.background", 3.2],
+      ] as const) {
+        expect(getWcagContrastRatio(colors[text], colors[fill]), fill).toBeGreaterThanOrEqual(min);
+      }
+    },
+  );
+});
 
 describe("parseVsCodeTheme", () => {
   it("parses VS Code UI colors and token scopes", () => {

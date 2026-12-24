@@ -1,5 +1,9 @@
 import type { SettingsPayload } from "@/shared/infra/vscode";
-import type { Theme } from "@/shared/model/models";
+import type {
+  StoredStudioDraftPayload,
+  StoredStudioDraftVariant,
+  StoredSourceKind,
+} from "../../../extensions/vscode/src/protocol/studioDraft";
 
 export type FineTuneSettingsPayload = Partial<
   Pick<
@@ -19,30 +23,9 @@ export type ApplyThemeMessageOptions = {
   expectedHostThemeId?: string;
 };
 
-export type StudioDraftSourceKind = "active" | "installed" | "sample" | "default";
-
-export type StudioDraftVariant = {
-  id: string;
-  name: string;
-  theme: Theme;
-  sourceTheme?: Theme;
-  sourceLabel?: string;
-  sourceId?: string;
-  sourceKind?: StudioDraftSourceKind;
-  updatedAt: number;
-};
-
-export type StudioDraftPayload = {
-  version: 1;
-  sourceTheme: Theme;
-  editingTheme: Theme;
-  sourceLabel?: string;
-  sourceId?: string;
-  sourceKind?: StudioDraftSourceKind;
-  savedVariants?: StudioDraftVariant[];
-  updatedAt: number;
-  revision?: number;
-  baseRevision?: number;
+export type StudioDraftSourceKind = StoredSourceKind;
+export type StudioDraftVariant = StoredStudioDraftVariant;
+export type StudioDraftPayload = StoredStudioDraftPayload & {
   afterRequestId?: string;
   editId?: string;
   deletedVariantIds?: string[];
@@ -522,7 +505,7 @@ export const parseStudioDraftStateMessage = (data: unknown): StudioDraftStateMes
 
   return {
     type: "studio-draft-state",
-    ok: data.ok,
+    ok: data.ok && (data.draft == null || draft !== null),
     draft,
     ...(typeof data.awaitingDecision === "boolean"
       ? { awaitingDecision: data.awaitingDecision }

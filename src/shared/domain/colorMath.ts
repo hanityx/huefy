@@ -104,9 +104,6 @@ export const hexToOklch = (input: string, fallback: OklchColor = { l: 0.7, c: 0.
   };
 };
 
-export const isDarkColor = (input: string): boolean =>
-  hexToOklch(input, { l: 0.12, c: 0.03, h: 0 }).l < 0.5;
-
 export const oklchDistance = (colorA: string, colorB: string): number => {
   const a = hexToOklch(colorA, { l: 0.5, c: 0, h: 0 });
   const b = hexToOklch(colorB, { l: 0.5, c: 0, h: 0 });
@@ -136,7 +133,7 @@ export const getRelativeLuminance = (input: string) => {
   if (!rgb) return 0;
 
   const linearize = (channel: number) => {
-    if (channel <= 0.03928) return channel / 12.92;
+    if (channel <= 0.04045) return channel / 12.92;
     return Math.pow((channel + 0.055) / 1.055, 2.4);
   };
 
@@ -146,6 +143,9 @@ export const getRelativeLuminance = (input: string) => {
 
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
+
+// Keep the established export threshold for appearance, not for text contrast.
+export const isDarkColor = (input: string): boolean => getRelativeLuminance(input) <= 0.4;
 
 export const getContrastRatio = (foreground: string, background: string) => {
   const fg = getRelativeLuminance(foreground);

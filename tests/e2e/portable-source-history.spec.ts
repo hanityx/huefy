@@ -80,6 +80,192 @@ async function currentPalette(page: Page): Promise<Record<string, string>> {
   return JSON.parse(Buffer.from(payload, "base64").toString("utf8")).overrides;
 }
 
+const savedDraft = (page: Page) =>
+  page.evaluate(() => JSON.parse(localStorage.getItem("huefy:theme:v1") ?? "null"));
+
+const pin = (page: Page, name: string) =>
+  page.getByRole("group", { name: "Pins", exact: true }).getByRole("button", { name, exact: true });
+
+async function setColor(page: Page, role: "Keyword" | "Comment", color: string) {
+  const field = page.getByRole("textbox", { name: "HEX · " + role, exact: true });
+  if (!(await field.isVisible()))
+    await page
+      .getByRole("button", { name: new RegExp("^" + role + " color ") })
+      .first()
+      .click();
+  await field.fill(color);
+  await field.press("Enter");
+  await expect
+    .poll(() => savedDraft(page))
+    .toMatchObject({ tokens: { [role.toLowerCase()]: { color } } });
+}
+
+test("keeps consecutive wheel edits after the first autosave and reload @check-autosave", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/studio");
+  const wheel = page.getByRole("slider", { name: "Color composer" });
+  await wheel.press("ArrowRight");
+  const first = await currentPalette(page);
+  await expect
+    .poll(() => savedDraft(page))
+    .toMatchObject({ tokens: { keyword: { color: first.keyword } } });
+  await wheel.press("ArrowRight");
+  const second = await currentPalette(page);
+  expect(second.keyword).not.toBe(first.keyword);
+  await page.reload();
+  expect(await currentPalette(page)).toEqual(second);
+});
+
+test("preserves the other tab's edited original after creating a recovery pin and importing again @check-recovery-pin", async ({
+  page,
+  context,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/studio");
+  await upload(page, a);
+  await openOriginal(page);
+  await expect.poll(() => savedDraft(page)).toMatchObject({ name: a.name });
+  const other = await context.newPage();
+  await other.setViewportSize({ width: 1440, height: 900 });
+  await other.goto("/studio");
+  await upload(other, b);
+  await expect(choose(other)).toContainText(b.name);
+  await other.keyboard.press("Escape");
+  await expect.poll(() => savedDraft(page)).toMatchObject({ name: b.name });
+  await setColor(other, "Keyword", "#abcdef");
+  const editedB = await currentPalette(other);
+  const selection = original(page).getByRole("textbox", { name: "Selection source RGB" });
+  await selection.fill("#7489a2");
+  await selection.press("Enter");
+  await page.keyboard.press("Escape");
+  await expect(pin(page, a.name)).toBeVisible();
+  const c = {
+    name: "History Amber C",
+    colors: { "editor.background": "#493810", "editor.foreground": "#ffffc8" },
+  };
+  await upload(page, c);
+  await expect.poll(() => savedDraft(page)).toMatchObject({ name: c.name });
+  await page.reload();
+  await expect(choose(page)).toContainText(c.name);
+  await expect(pin(page, a.name)).toBeVisible();
+  await expect(pin(page, b.name)).toBeVisible();
+  await pin(page, b.name).click();
+  expect(await currentPalette(page)).toEqual(editedB);
+});
+
+for (const localEdit of ["before", "after", "none"]) {
+  test(`reapplying the same pin replaces a sibling edit (local edit: ${localEdit}) @check-pin-restore-${localEdit}`, async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/studio");
+    await upload(page, b);
+    await expect(choose(page)).toContainText(b.name);
+    await page.keyboard.press("Escape");
+    const pinned = await currentPalette(page);
+    await page.getByRole("button", { name: "Pin this theme", exact: true }).first().click();
+    await upload(page, a);
+    await expect(choose(page)).toContainText(a.name);
+    await page.keyboard.press("Escape");
+    await pin(page, b.name).click();
+    await expect
+      .poll(() => savedDraft(page))
+      .toMatchObject({ name: b.name, meta: { pinId: expect.any(String) } });
+    const other = await context.newPage();
+    await other.setViewportSize({ width: 1440, height: 900 });
+    await other.goto("/studio");
+    await expect(choose(other)).toContainText(b.name);
+    if (localEdit === "before") await setColor(page, "Comment", "#bb8899");
+    await setColor(other, "Keyword", "#abcdef");
+    if (localEdit === "after") await setColor(page, "Comment", "#bb8899");
+    await pin(page, b.name).click();
+    expect(await currentPalette(page)).toEqual(pinned);
+    await page.reload();
+    expect(await currentPalette(page)).toEqual(pinned);
+    await expect(pin(page, b.name)).toHaveCount(2);
+    await pin(page, b.name).last().click();
+    expect((await currentPalette(page)).keyword).toBe("#abcdef");
+  });
+}
+
+test("two Studio tabs keep a late original edit separate from a replacement source @check-source-change", async ({
+  page,
+  context,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/studio");
+  await upload(page, a);
+  await openOriginal(page);
+  await expect.poll(() => savedDraft(page)).toMatchObject({ name: a.name });
+  const next = await context.newPage();
+  await next.setViewportSize({ width: 1440, height: 900 });
+  await next.goto("/studio");
+  await expect(choose(next)).toContainText(a.name);
+  await upload(next, b);
+  await expect.poll(() => savedDraft(page)).toMatchObject({ name: b.name });
+  const replacement = await currentPalette(next);
+
+  const selection = original(page).getByRole("textbox", { name: "Selection source RGB" });
+  await selection.fill("#7489a2");
+  await selection.press("Enter");
+  const edited = await currentPalette(page);
+  await page.close({ runBeforeUnload: true });
+
+  await next.reload();
+  await expect(choose(next)).toContainText(b.name);
+  await expect.poll(() => currentPalette(next)).toEqual(replacement);
+  await next
+    .getByRole("group", { name: "Pins", exact: true })
+    .getByRole("button", { name: a.name, exact: true })
+    .click();
+  await expect.poll(() => currentPalette(next)).toEqual(edited);
+  await upload(next, a);
+  await openOriginal(next);
+  expect(await downloadOriginal(next)).toEqual(aEdited);
+});
+
+test("concurrent edits of two original roles survive both Studio save timers @check-merge", async ({
+  page,
+  context,
+}) => {
+  const source = { ...a, tokenColors: [{ ...a.tokenColors[0], scope: "comment" }] };
+  const attach = async (tab: Page) => {
+    await tab.setViewportSize({ width: 1440, height: 900 });
+    await tab.goto("/studio");
+    await upload(tab, source);
+    await openOriginal(tab);
+    await expect(originalDownload(tab)).toBeEnabled();
+  };
+  await attach(page);
+  await expect.poll(() => savedDraft(page)).toMatchObject({ name: a.name });
+  const other = await context.newPage();
+  await attach(other);
+
+  const edit = async (tab: Page, role: string, hex: string) => {
+    const field = original(tab).getByRole("textbox", { name: role + " source RGB" });
+    await field.fill(hex);
+    await field.press("Enter");
+  };
+  await Promise.all([edit(page, "Selection", "#7489a2"), edit(other, "Comment", "#fdfdfd")]);
+  await expect
+    .poll(() => savedDraft(page))
+    .toMatchObject({
+      meta: { portableSource: { edits: { selection: "#7489a2", comment: "#fdfdfd" } } },
+      tokens: { comment: { color: "#fdfdfd" } },
+    });
+  await other.close({ runBeforeUnload: true });
+  await page.reload();
+  await upload(page, source);
+  await openOriginal(page);
+  const expected = structuredClone(source);
+  expected.colors["editor.selectionBackground"] = "#7489a240";
+  expected.tokenColors[0].settings.foreground = "#fdfdfd";
+  expect(await downloadOriginal(page)).toEqual(expected);
+});
+
 test("original-preserving export survives same-document Feed history but a reload still needs the original", async ({
   page,
 }) => {

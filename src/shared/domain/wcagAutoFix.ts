@@ -59,7 +59,9 @@ export const getMaxContrastRatio = (background: string): number => {
  */
 export const formatContrastRatio = (ratio: number, ceiling?: number): string => {
   const rounded = ratio.toFixed(1);
-  if (ceiling !== undefined && ratio < ceiling && Number(rounded) >= ceiling) {
+  const threshold =
+    ceiling ?? [3, WCAG_TARGET_RATIOS.AA, WCAG_TARGET_RATIOS.AAA].find((value) => ratio < value);
+  if (threshold !== undefined && ratio < threshold && Number(rounded) >= threshold) {
     return (Math.floor(ratio * 100) / 100).toFixed(2);
   }
   return rounded;
@@ -264,102 +266,42 @@ export const autoFixThemeContrast = (
   const maxAchievableRatio = getMaxContrastRatio(bg);
   const targetAchievable = maxAchievableRatio >= targetRatio;
   const fixes: WcagRoleFix[] = [];
-  let fixedCount = 0;
-  let unfixableCount = 0;
-  let lockedFailingCount = 0;
-  let allPass = true;
 
-  // 1. Editor foreground
-  const fgBefore = normalizeHex(next.ui.foreground, "#dfe8f5");
-  const fgBeforeRatio = getContrastRatio(fgBefore, bg);
-  const fgLocked = respectLocks && lockedRoles.has("foreground");
-  const fgAfter = fgLocked ? fgBefore : findMinimalContrastHex(fgBefore, bg, targetRatio);
-  const fgAfterRatio = fgLocked ? fgBeforeRatio : getContrastRatio(fgAfter, bg);
-  const fgChanged = !fgLocked && fgAfter !== fgBefore;
-  const fgPasses = fgAfterRatio >= targetRatio;
-
-  if (fgChanged) {
-    next.ui.foreground = fgAfter;
-    fixedCount += 1;
-  }
-  if (!fgPasses) {
-    allPass = false;
-    unfixableCount += 1;
-    if (fgLocked) {
-      lockedFailingCount += 1;
-    }
-  }
-  fixes.push({
-    role: "foreground",
-    targetRatio,
-    beforeHex: fgBefore,
-    afterHex: fgAfter,
-    beforeRatio: fgBeforeRatio,
-    afterRatio: fgAfterRatio,
-    changed: fgChanged,
-    locked: fgLocked,
-    passes: fgPasses,
-    unfixable: !fgPasses,
-  });
-
-  // 2. All 10 syntax tokens
-  for (const key of tokenKeys) {
-    const token = next.tokens[key];
-    const roleTarget = key === "comment" ? commentMinRatio : targetRatio;
-    const beforeHex = normalizeHex(token.color, fgAfter);
+  // Foreground comes first: its corrected value is the fallback for invalid token colors.
+  let fallback = "#dfe8f5";
+  for (const role of ["foreground" as const, ...tokenKeys]) {
+    const token = role === "foreground" ? undefined : next.tokens[role];
+    const minimum = role === "comment" ? commentMinRatio : targetRatio;
+    const locked = respectLocks && (Boolean(token?.locked) || lockedRoles.has(role));
+    const beforeHex = normalizeHex(token ? token.color : next.ui.foreground, fallback);
+    const afterHex = locked ? beforeHex : findMinimalContrastHex(beforeHex, bg, minimum);
+    const changed = beforeHex !== afterHex;
     const beforeRatio = getContrastRatio(beforeHex, bg);
-    const tokenLocked = respectLocks && (Boolean(token.locked) || lockedRoles.has(key));
+    const afterRatio = changed ? getContrastRatio(afterHex, bg) : beforeRatio;
+    const passes = afterRatio >= minimum;
 
-    if (tokenLocked) {
-      const passes = beforeRatio >= roleTarget;
-      if (!passes) {
-        allPass = false;
-        unfixableCount += 1;
-        lockedFailingCount += 1;
-      }
-      fixes.push({
-        role: key,
-        targetRatio: roleTarget,
-        beforeHex,
-        afterHex: beforeHex,
-        beforeRatio,
-        afterRatio: beforeRatio,
-        changed: false,
-        locked: true,
-        passes,
-        unfixable: !passes,
-      });
-      continue;
+    if (!token) {
+      fallback = afterHex;
+      if (changed) next.ui.foreground = afterHex;
+    } else if (changed) {
+      token.color = afterHex;
     }
-
-    const afterHex = findMinimalContrastHex(beforeHex, bg, roleTarget);
-    const afterRatio = getContrastRatio(afterHex, bg);
-    const changed = afterHex !== beforeHex;
-    const passes = afterRatio >= roleTarget;
-
-    if (changed) {
-      next.tokens[key] = { ...token, color: afterHex };
-      fixedCount += 1;
-    }
-    if (!passes) {
-      allPass = false;
-      unfixableCount += 1;
-    }
-
     fixes.push({
-      role: key,
-      targetRatio: roleTarget,
+      role,
+      targetRatio: minimum,
       beforeHex,
       afterHex,
       beforeRatio,
       afterRatio,
       changed,
-      locked: false,
+      locked,
       passes,
       unfixable: !passes,
     });
   }
 
+  const fixedCount = fixes.filter((fix) => fix.changed).length;
+  const unfixable = fixes.filter((fix) => !fix.passes);
   if (fixedCount > 0) {
     next.meta = { ...next.meta, updatedAt: Date.now() };
   }
@@ -372,8 +314,8 @@ export const autoFixThemeContrast = (
     targetAchievable,
     fixes,
     fixedCount,
-    unfixableCount,
-    lockedFailingCount,
-    allPass,
+    unfixableCount: unfixable.length,
+    lockedFailingCount: unfixable.filter((fix) => fix.locked).length,
+    allPass: unfixable.length === 0,
   };
 };

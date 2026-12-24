@@ -1,3 +1,5 @@
+import { buildVsCodeThemeJson } from "@/shared/infra/vscodePayload";
+import { validateStudioDraftPayload } from "@/shared/infra/studioDraftPayload";
 import { hasConvertibleVsCodePalette, parseVsCodeJsonc } from "@/shared/infra/vscodeParser";
 import type { PortableSourceEditor } from "@/shared/ui/panelContracts";
 
@@ -84,12 +86,13 @@ export const computePortableSourceId = async (
 };
 
 export type ParsedPortableCandidate =
-  | { ok: true; document: Record<string, unknown>; label: string }
+  | { ok: true; document: Record<string, unknown>; label: string; converted?: boolean }
   | { ok: false; error: BuilderThemeImportError };
 
-export const parsePortableThemeCandidate = (
+const parseImport = (
   raw: string,
   fallbackName: string,
+  requireColors: boolean,
 ): ParsedPortableCandidate => {
   const text = raw.trim();
   if (!text) return { ok: false, error: "studio.importEmptyError" };
@@ -99,7 +102,13 @@ export const parsePortableThemeCandidate = (
     if (hasCompanionPath(document.include) || hasCompanionPath(document.tokenColors)) {
       return { ok: false, error: "studio.importCompanionError" };
     }
-    if (!hasConvertibleVsCodePalette(document)) {
+    if ("editingTheme" in document && "sourceTheme" in document) {
+      const draft = validateStudioDraftPayload(document);
+      if (!draft) return { ok: false, error: "studio.importJsonError" };
+      const palette = buildVsCodeThemeJson(draft.editingTheme);
+      return { ok: true, document: palette, label: palette.name, converted: true };
+    }
+    if (requireColors && !hasConvertibleVsCodePalette(document)) {
       return { ok: false, error: "studio.importJsonError" };
     }
     const label = (typeof document.name === "string" && document.name.trim()) || fallbackName;
@@ -108,6 +117,9 @@ export const parsePortableThemeCandidate = (
     return { ok: false, error: "studio.importJsonError" };
   }
 };
+
+export const parsePortableThemeCandidate = (raw: string, fallbackName: string) =>
+  parseImport(raw, fallbackName, true);
 
 // Exactly one read can apply. Even an invalid later selection or an edit to the
 // paste field supersedes a file read/hash still running in the background.
@@ -129,32 +141,16 @@ export const createBuilderThemeImportFlow = (
     const finish = (error: BuilderThemeImportError | null) => {
       if (isCurrent()) target.onResult(error);
     };
-    const text = raw.trim();
-    if (!text) {
-      finish("studio.importEmptyError");
-      return;
-    }
-
     try {
-      const document = objectDocument(parseVsCodeJsonc(text));
-      if (!document) {
-        finish("studio.importJsonError");
-        return;
-      }
-      if (hasCompanionPath(document.include) || hasCompanionPath(document.tokenColors)) {
-        // One file cannot resolve an extension's include or tokenColors file.
-        finish("studio.importCompanionError");
-        return;
-      }
-
-      const label = (typeof document.name === "string" && document.name.trim()) || fallbackName;
       const { portableSource } = target;
       const digest = portableSource ? getDigest() : undefined;
+      const parsed = parseImport(raw, fallbackName, Boolean(portableSource && digest));
+      if (!parsed.ok) {
+        finish(parsed.error);
+        return;
+      }
+      const { document, label } = parsed;
       if (portableSource && digest) {
-        if (!hasConvertibleVsCodePalette(document)) {
-          finish("studio.importJsonError");
-          return;
-        }
         // Hash the canonical semantic document + label so whitespace/formatting
         // changes in the same original file reconnect cleanly without wiping edits.
         const id = await computePortableSourceId(document, label, digest);
@@ -164,6 +160,7 @@ export const createBuilderThemeImportFlow = (
           return;
         }
       } else {
+        const text = parsed.converted ? JSON.stringify(document) : raw.trim();
         target.onApplyPopularTheme(text, label);
         target.onLoadReferenceJson?.(text);
       }

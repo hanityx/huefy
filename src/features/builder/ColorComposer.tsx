@@ -1,3 +1,4 @@
+import { formatContrastRatio } from "@/shared/domain/wcagAutoFix";
 import { Button, SelectField, SliderField, TextField } from "@/shared/ui";
 import { normalizePortableRgb } from "@/shared/infra/portableVsCodeTheme";
 import { PublishDialog } from "./PublishDialog";
@@ -436,6 +437,7 @@ export function ColorComposer({
       : activePalette.background;
   const contrastRatio = wcagContrast(activeRoleHex, contrastTarget);
   const wcagLevel = getWcagMilestone(contrastRatio);
+  const contrastLabel = formatContrastRatio(contrastRatio);
   const [pulse, setPulse] = useState({ level: wcagLevel, active: false });
   if (pulse.level !== wcagLevel) setPulse({ level: wcagLevel, active: true });
   const wcagPulse = pulse.active;
@@ -966,9 +968,9 @@ export function ColorComposer({
         <span
           className={composerClass("composer-meta-wcag")}
           data-wcag={wcagLevel.toLowerCase()}
-          data-wcag-ratio={contrastRatio.toFixed(1)}
+          data-wcag-ratio={contrastLabel}
         >
-          <var data-wcag={wcagLevel.toLowerCase()}>{contrastRatio.toFixed(1)}:1</var>
+          <var data-wcag={wcagLevel.toLowerCase()}>{contrastLabel}:1</var>
           <b
             className={composerClasses(
               "composer-wcag-badge",

@@ -16,7 +16,6 @@ import {
   adjustOklch,
   clampHue,
   hexToOklch,
-  isDarkColor,
   normalizeHex,
   oklchToGamutHex,
   type OklchColor,
@@ -353,7 +352,8 @@ export const deriveAnsiPalette = (theme: Theme): AnsiPalette => {
   const { ui } = theme;
   const bg = normalizeHex(ui.background, "#121418");
   const fg = normalizeHex(ui.foreground, "#dde1e7");
-  const isDark = isDarkColor(bg);
+  // Keep the original OKLCH split for palette synthesis, independent of host appearance.
+  const isDark = hexToOklch(bg).l < 0.5;
 
   const samples = extractTokenSamples(theme);
   const vibe = computeThemeVibe(samples, isDark);

@@ -27,8 +27,8 @@ export const useThemeBuilder = (t: Translator): UseThemeBuilderState => {
     const raw = new URLSearchParams(window.location.search).get("recipe");
     return raw !== null && !parseEncodedRecipe(raw.trim());
   });
+  const [saved] = useState(() => loadTheme(defaultTheme));
   const [theme, setTheme] = useState<Theme>(() => {
-    const saved = loadTheme(defaultTheme);
     if (saved.meta.paletteBase) return saved;
     const id = saved.meta.portableSource?.id;
     return withPaletteBase(saved, (id && loadPortableSourceBaseline(id)) || saved);
@@ -114,7 +114,7 @@ export const useThemeBuilder = (t: Translator): UseThemeBuilderState => {
     showToast,
     t,
   });
-  const { pinCurrent, applyPin, removePin } = usePins({
+  const { pinApplication, pinCurrent, applyPin, removePin } = usePins({
     theme,
     pins,
     setPins,
@@ -133,8 +133,10 @@ export const useThemeBuilder = (t: Translator): UseThemeBuilderState => {
     });
 
   const persistence = useThemePersistence({
+    initial: saved,
     theme,
-    pins,
+    setPins,
+    pinApplication,
     pauseThemePersistence: isPreviewActive,
   });
 

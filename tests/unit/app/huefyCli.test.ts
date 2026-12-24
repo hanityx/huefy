@@ -2,6 +2,8 @@ import { mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from "node:f
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { defaultTheme } from "../../../src/shared/model/models";
+import { serializeStudioDraftExport } from "../../../src/shared/infra/studioDraftPayload";
 import {
   CLI_VERSION,
   buildFormatFiles,
@@ -14,6 +16,11 @@ import {
   resolveThemeRow,
   themeFromRecipe,
 } from "../../../cli/huefy";
+
+import {
+  buildTerminalBundleArchive,
+  type TerminalBundleArchivePayload,
+} from "../../../src/shared/targets";
 
 const row = {
   id: "theme-1",
@@ -129,6 +136,17 @@ describe("huefy install CLI", () => {
       "coral-pulse-cmux.conf",
     ]);
     expect(files[3].content).toContain("foreground #");
+    const archive = JSON.parse(
+      buildTerminalBundleArchive(theme).content,
+    ) as TerminalBundleArchivePayload;
+    expect(
+      archive.files.map(({ filename, content, mimeType }) => ({
+        filename,
+        content,
+        type: mimeType,
+      })),
+    ).toEqual(files);
+    expect(archive.targets.flatMap((id) => buildFormatFiles(theme, id))).toEqual(files);
   });
 
   it("emits raw parseable content for single-target stdout and named headers for multi-file bundles", () => {
@@ -478,6 +496,31 @@ describe("huefy local export workspace", () => {
 });
 
 describe("huefy standalone VS Code theme conversion", () => {
+  it("exports the edited palette from a Studio draft, never the unedited original", async () => {
+    const folder = await mkdtemp(path.join(tmpdir(), "huefy-draft-"));
+    try {
+      const file = path.join(folder, "studio.json");
+      const editingTheme = structuredClone(defaultTheme);
+      editingTheme.name = "Edited";
+      editingTheme.ui.background = "#214365";
+      await writeFile(
+        file,
+        serializeStudioDraftExport({
+          version: 1,
+          sourceTheme: defaultTheme,
+          editingTheme,
+          updatedAt: 10,
+        }),
+      );
+      await runCli(["export", file, "--format", "ghostty", "--out", folder]);
+      expect(await readFile(path.join(folder, "edited-ghostty.conf"), "utf8")).toContain(
+        "background = #214365",
+      );
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  });
+
   it("exports a portable VS Code JSONC palette with semantic precedence into ordinary target files", async () => {
     const fixture = await mkdtemp(path.join(tmpdir(), "huefy-cli-jsonc-"));
     try {
@@ -517,6 +560,8 @@ describe("huefy standalone VS Code theme conversion", () => {
   });
 
   it.each([
+    ['{"name":"Partial","ui":{},"tokens":{}}', /Invalid Huefy theme/],
+    ['{"version":2,"sourceTheme":{},"editingTheme":{}}', /Unsupported studio draft/],
     ['{"name":"No palette","colors":{}}', /Unsupported theme/],
     ['{"colors":{"sideBar.titleForeground":"#aabbcc"}}', /Unsupported theme/],
     ['{"colors":{"editor.background":"not a color"}}', /Unsupported theme/],

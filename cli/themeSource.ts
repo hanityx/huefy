@@ -1,3 +1,4 @@
+import { validateTheme, validateStudioDraft } from "../extensions/vscode/src/protocol/studioDraft";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { recipeToSlice, type ThemeRecipe } from "../src/shared/domain/themeRecipe";
@@ -206,9 +207,6 @@ export const themeFromRecipe = (row: Pick<ThemeRow, "id" | "name" | "recipe">): 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-const isThemeObject = (value: unknown): value is Theme =>
-  isRecord(value) && typeof value.name === "string" && isRecord(value.ui) && isRecord(value.tokens);
-
 const isRecipeObject = (value: unknown): value is ThemeRecipe =>
   isRecord(value) &&
   value.schema === 1 &&
@@ -227,13 +225,19 @@ export const loadLocalTheme = async (source: string): Promise<Theme> => {
     throw new Error("Invalid theme JSON or JSONC in " + source);
   }
 
-  if (isThemeObject(parsed)) {
-    return {
-      ...defaultTheme,
+  if (isRecord(parsed) && "sourceTheme" in parsed && "editingTheme" in parsed) {
+    const result = validateStudioDraft(parsed);
+    if (!result.ok) throw new Error(result.error);
+    return result.draft.editingTheme;
+  }
+  if (isRecord(parsed) && isRecord(parsed.ui) && isRecord(parsed.tokens)) {
+    const theme = validateTheme({
       ...parsed,
-      typography: parsed.typography ?? { ...defaultTheme.typography },
+      typography: parsed.typography ?? defaultTheme.typography,
       meta: parsed.meta ?? defaultTheme.meta,
-    };
+    });
+    if (!theme) throw new Error("Invalid Huefy theme in " + source);
+    return theme;
   }
   if (isRecipeObject(parsed)) {
     return themeFromRecipe({

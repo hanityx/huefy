@@ -1,3 +1,4 @@
+import { buildVsCodeThemeJson } from "@/shared/infra/vscodePayload";
 import { toFileBaseName } from "@/shared/infra/fileName";
 import { buildAlacrittyToml } from "@/shared/infra/terminal/alacritty";
 import { buildItermcolors } from "@/shared/infra/terminal/iterm2";
@@ -17,26 +18,12 @@ export {
   getJetBrainsFilename,
 };
 
-export type ExportTargetId =
-  "iterm2" | "windowsterminal" | "alacritty" | "kitty" | "ghostty" | "cmux" | "jetbrains";
-
-type ExportTargetCategory = "editor" | "terminal";
-
 type TargetExportFile = {
   filename: string;
   content: string;
   mimeType: string;
   /** Compatibility alias matching TerminalBundleFile. */
   type: string;
-};
-
-type ExportTargetDescriptor = {
-  id: ExportTargetId;
-  label: string;
-  category: ExportTargetCategory;
-  extension: string;
-  mimeType: string;
-  build: (theme: Theme) => TargetExportFile;
 };
 
 const makeTargetFile = (filename: string, content: string, mimeType: string): TargetExportFile => ({
@@ -46,19 +33,23 @@ const makeTargetFile = (filename: string, content: string, mimeType: string): Ta
   type: mimeType,
 });
 
-const TARGET_REGISTRY: readonly ExportTargetDescriptor[] = Object.freeze([
+export const buildVsCodeTargetFile = (theme: Theme) =>
+  makeTargetFile(
+    `${toFileBaseName(theme.name)}-color-theme.json`,
+    JSON.stringify(buildVsCodeThemeJson(theme), null, 2),
+    "application/json",
+  );
+
+const withSuffix = (suffix: string) => (theme: Theme) => toFileBaseName(theme.name) + suffix;
+const targets = [
   {
     id: "jetbrains",
     label: "JetBrains .icls",
     category: "editor",
     extension: ".icls",
     mimeType: "application/xml;charset=utf-8",
-    build: (theme) =>
-      makeTargetFile(
-        getJetBrainsFilename(theme),
-        buildJetBrainsIcls(theme),
-        "application/xml;charset=utf-8",
-      ),
+    filename: getJetBrainsFilename,
+    render: buildJetBrainsIcls,
   },
   {
     id: "iterm2",
@@ -66,12 +57,8 @@ const TARGET_REGISTRY: readonly ExportTargetDescriptor[] = Object.freeze([
     category: "terminal",
     extension: ".itermcolors",
     mimeType: "application/xml",
-    build: (theme) =>
-      makeTargetFile(
-        `${toFileBaseName(theme.name)}.itermcolors`,
-        buildItermcolors(theme),
-        "application/xml",
-      ),
+    filename: withSuffix(".itermcolors"),
+    render: buildItermcolors,
   },
   {
     id: "windowsterminal",
@@ -79,12 +66,8 @@ const TARGET_REGISTRY: readonly ExportTargetDescriptor[] = Object.freeze([
     category: "terminal",
     extension: ".json",
     mimeType: "application/json",
-    build: (theme) =>
-      makeTargetFile(
-        `${toFileBaseName(theme.name)}-windows-terminal.json`,
-        buildWindowsTerminalJson(theme),
-        "application/json",
-      ),
+    filename: withSuffix("-windows-terminal.json"),
+    render: buildWindowsTerminalJson,
   },
   {
     id: "alacritty",
@@ -92,12 +75,8 @@ const TARGET_REGISTRY: readonly ExportTargetDescriptor[] = Object.freeze([
     category: "terminal",
     extension: ".toml",
     mimeType: "text/plain;charset=utf-8",
-    build: (theme) =>
-      makeTargetFile(
-        `${toFileBaseName(theme.name)}-alacritty.toml`,
-        buildAlacrittyToml(theme),
-        "text/plain;charset=utf-8",
-      ),
+    filename: withSuffix("-alacritty.toml"),
+    render: buildAlacrittyToml,
   },
   {
     id: "kitty",
@@ -105,12 +84,8 @@ const TARGET_REGISTRY: readonly ExportTargetDescriptor[] = Object.freeze([
     category: "terminal",
     extension: ".conf",
     mimeType: "text/plain;charset=utf-8",
-    build: (theme) =>
-      makeTargetFile(
-        `${toFileBaseName(theme.name)}-kitty.conf`,
-        buildKittyConf(theme),
-        "text/plain;charset=utf-8",
-      ),
+    filename: withSuffix("-kitty.conf"),
+    render: buildKittyConf,
   },
   {
     id: "ghostty",
@@ -118,12 +93,8 @@ const TARGET_REGISTRY: readonly ExportTargetDescriptor[] = Object.freeze([
     category: "terminal",
     extension: ".conf",
     mimeType: "text/plain;charset=utf-8",
-    build: (theme) =>
-      makeTargetFile(
-        getGhosttyFilename(theme),
-        buildGhosttyConfig(theme),
-        "text/plain;charset=utf-8",
-      ),
+    filename: getGhosttyFilename,
+    render: buildGhosttyConfig,
   },
   {
     id: "cmux",
@@ -131,64 +102,50 @@ const TARGET_REGISTRY: readonly ExportTargetDescriptor[] = Object.freeze([
     category: "terminal",
     extension: ".conf",
     mimeType: "text/plain;charset=utf-8",
-    build: (theme) =>
-      makeTargetFile(getCmuxFilename(theme), buildCmuxConfig(theme), "text/plain;charset=utf-8"),
+    filename: getCmuxFilename,
+    render: buildCmuxConfig,
   },
-]);
+] as const;
 
-const TARGET_MAP = new Map<ExportTargetId, ExportTargetDescriptor>(
-  TARGET_REGISTRY.map((descriptor) => [descriptor.id, descriptor]),
+export type ExportTargetId = (typeof targets)[number]["id"];
+type ExportTargetCategory = (typeof targets)[number]["category"];
+
+const TARGET_REGISTRY = Object.freeze(
+  targets.map(({ filename, render, ...metadata }) => ({
+    ...metadata,
+    build: (theme: Theme) => makeTargetFile(filename(theme), render(theme), metadata.mimeType),
+  })),
 );
 
-export const listExportTargets = (
-  category?: ExportTargetCategory,
-): readonly ExportTargetDescriptor[] =>
+export const listExportTargets = (category?: ExportTargetCategory) =>
   category ? TARGET_REGISTRY.filter((target) => target.category === category) : TARGET_REGISTRY;
 
-const getExportTarget = (id: ExportTargetId): ExportTargetDescriptor => {
-  const target = TARGET_MAP.get(id);
-  if (!target) {
-    throw new Error(`Unsupported export target: ${String(id)}`);
-  }
-  return target;
+export const exportThemeTarget = (theme: Theme, id: ExportTargetId) => {
+  const target = TARGET_REGISTRY.find((item) => item.id === id);
+  if (!target) throw new Error(`Unsupported export target: ${String(id)}`);
+  return target.build(theme);
 };
-
-export const exportThemeTarget = (theme: Theme, id: ExportTargetId): TargetExportFile =>
-  getExportTarget(id).build(theme);
 
 export type TerminalBundleArchivePayload = {
   schema: 1;
   themeName: string;
   targets: ExportTargetId[];
-  files: Array<{
-    target: ExportTargetId;
-    filename: string;
-    mimeType: string;
-    content: string;
-  }>;
+  files: ReturnType<typeof buildTerminalFiles>;
 };
 
-/**
- * Emits a single combined JSON bundle containing all terminal target configs
- * (iTerm2, Windows Terminal, Alacritty, kitty, Ghostty, cmux) so browser
- * exports fire 1 download instead of multiple simultaneous synthetic downloads.
- */
-export const buildTerminalBundleArchive = (theme: Theme): TargetExportFile => {
-  const terminalTargets = listExportTargets("terminal");
-  const files = terminalTargets.map((descriptor) => {
-    const built = descriptor.build(theme);
-    return {
-      target: descriptor.id,
-      filename: built.filename,
-      mimeType: built.mimeType,
-      content: built.content,
-    };
+// Same ordered files for both transports. Only the browser wraps them in a JSON archive.
+export const buildTerminalFiles = (theme: Theme) =>
+  listExportTargets("terminal").map(({ id, build }) => {
+    const { filename, mimeType, content } = build(theme);
+    return { target: id, filename, mimeType, content };
   });
 
+export const buildTerminalBundleArchive = (theme: Theme): TargetExportFile => {
+  const files = buildTerminalFiles(theme);
   const payload: TerminalBundleArchivePayload = {
     schema: 1,
     themeName: theme.name || "Huefy",
-    targets: terminalTargets.map((descriptor) => descriptor.id),
+    targets: files.map((file) => file.target),
     files,
   };
 

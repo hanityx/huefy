@@ -1,3 +1,4 @@
+import { formatContrastRatio } from "@/shared/domain/wcagAutoFix";
 import { getWcagMilestone } from "@/features/builder/colorComposerLogic";
 import { getContrastRatio } from "@/shared/domain/colorEngine";
 import type { RecipeRole } from "@/shared/domain/themeRecipe";
@@ -93,7 +94,7 @@ export function BuilderFineTunePanel({
           }
         />
         <span className={`${styles["role-cr"]} ${fails ? styles["role-cr-fail"] : ""}`}>
-          <span>{ratio.toFixed(1)}:1</span>
+          <span>{formatContrastRatio(ratio)}:1</span>
           <span className={`${styles["role-grade"]} ${gradeClass}`}>{grade}</span>
         </span>
         {isModified ? (

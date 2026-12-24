@@ -1,14 +1,8 @@
+import { useCallback, useMemo, type Dispatch, type SetStateAction } from "react";
 import { downloadContent } from "@/shared/infra/downloadContent";
-import { useCallback, type Dispatch, type SetStateAction } from "react";
-import { toFileBaseName } from "@/shared/infra/fileName";
+import { buildSettingsSnippet } from "@/shared/infra/vscode";
 import {
-  buildAlacrittyToml,
-  buildItermcolors,
-  buildKittyConf,
-  buildWindowsTerminalJson,
-} from "@/shared/infra/terminal";
-import { buildSettingsSnippet, buildVsCodeThemeJson } from "@/shared/infra/vscode";
-import {
+  buildVsCodeTargetFile,
   buildTerminalBundleArchive,
   exportThemeTarget,
   type ExportTargetId,
@@ -71,45 +65,9 @@ export const useThemeExports = ({
   }, [setStatus, showToast, t, theme]);
 
   const exportThemeJson = useCallback(() => {
-    const payload = JSON.stringify(buildVsCodeThemeJson(theme), null, 2);
-    downloadContent(`${toFileBaseName(theme.name)}-color-theme.json`, payload, "application/json");
+    const file = buildVsCodeTargetFile(theme);
+    downloadContent(file.filename, file.content, file.mimeType);
     showToast(t("toast.themeDownloaded"));
-  }, [showToast, t, theme]);
-
-  const exportIterm2 = useCallback(() => {
-    downloadContent(
-      `${toFileBaseName(theme.name)}.itermcolors`,
-      buildItermcolors(theme),
-      "application/xml",
-    );
-    showToast(t("toast.iterm2Downloaded"));
-  }, [showToast, t, theme]);
-
-  const exportWindowsTerminal = useCallback(() => {
-    downloadContent(
-      `${toFileBaseName(theme.name)}-windows-terminal.json`,
-      buildWindowsTerminalJson(theme),
-      "application/json",
-    );
-    showToast(t("toast.windowsTerminalDownloaded"));
-  }, [showToast, t, theme]);
-
-  const exportAlacritty = useCallback(() => {
-    downloadContent(
-      `${toFileBaseName(theme.name)}-alacritty.toml`,
-      buildAlacrittyToml(theme),
-      "text/plain;charset=utf-8",
-    );
-    showToast(t("toast.alacrittyDownloaded"));
-  }, [showToast, t, theme]);
-
-  const exportKitty = useCallback(() => {
-    downloadContent(
-      `${toFileBaseName(theme.name)}-kitty.conf`,
-      buildKittyConf(theme),
-      "text/plain;charset=utf-8",
-    );
-    showToast(t("toast.kittyDownloaded"));
   }, [showToast, t, theme]);
 
   const exportTarget = useCallback(
@@ -121,19 +79,6 @@ export const useThemeExports = ({
     [showToast, t, theme],
   );
 
-  const exportGhostty = useCallback(() => {
-    exportTarget("ghostty");
-  }, [exportTarget]);
-
-  const exportCmux = useCallback(() => {
-    exportTarget("cmux");
-  }, [exportTarget]);
-
-  const exportJetBrains = useCallback(() => {
-    exportTarget("jetbrains");
-  }, [exportTarget]);
-
-  // Single combined JSON bundle archive avoids triggering 4+ simultaneous browser downloads.
   const exportTerminalBundle = useCallback(() => {
     const archive = buildTerminalBundleArchive(theme);
     downloadContent(archive.filename, archive.content, archive.mimeType);
@@ -141,17 +86,20 @@ export const useThemeExports = ({
     showToast(t("toast.terminalBundleDownloaded"));
   }, [setStatus, showToast, t, theme]);
 
-  return {
-    copyConfig,
-    exportThemeJson,
-    exportIterm2,
-    exportWindowsTerminal,
-    exportAlacritty,
-    exportKitty,
-    exportTerminalBundle,
-    exportGhostty,
-    exportCmux,
-    exportJetBrains,
-    exportTarget,
-  };
+  return useMemo(
+    () => ({
+      copyConfig,
+      exportThemeJson,
+      exportIterm2: () => exportTarget("iterm2"),
+      exportWindowsTerminal: () => exportTarget("windowsterminal"),
+      exportAlacritty: () => exportTarget("alacritty"),
+      exportKitty: () => exportTarget("kitty"),
+      exportTerminalBundle,
+      exportGhostty: () => exportTarget("ghostty"),
+      exportCmux: () => exportTarget("cmux"),
+      exportJetBrains: () => exportTarget("jetbrains"),
+      exportTarget,
+    }),
+    [copyConfig, exportThemeJson, exportTerminalBundle, exportTarget],
+  );
 };

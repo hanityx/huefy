@@ -1,14 +1,11 @@
 import type { Theme, TokenKey } from "@/shared/model/models";
 import { cloneTheme, tokenKeys } from "@/shared/model/models";
-import { adjustOklch, enforceContrast, hexToOklch, normalizeHex } from "@/shared/domain/colorMath";
+import { adjustOklch, enforceContrast, isDarkColor, normalizeHex } from "@/shared/domain/colorMath";
 
 export type ReferenceSuggestionId = "refined" | "cooler" | "warmer";
 
 // Reference suggestions are deterministic theme variants used by the compare
 // workflow, separate from the random palette generator.
-const isDarkBackground = (background: string) =>
-  hexToOklch(background, { l: 0.12, c: 0.03, h: 0 }).l < 0.5;
-
 const shiftUiSurface = (
   theme: Theme,
   nextBackground: string,
@@ -56,7 +53,7 @@ export const buildReferenceSuggestionTheme = (
   suggestionId: ReferenceSuggestionId,
 ): Theme => {
   const next = cloneTheme(theme);
-  const darkBg = isDarkBackground(theme.ui.background);
+  const darkBg = isDarkColor(theme.ui.background);
 
   if (suggestionId === "refined") {
     const nextBackground = adjustOklch(theme.ui.background, {

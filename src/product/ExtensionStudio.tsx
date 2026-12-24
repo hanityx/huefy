@@ -840,7 +840,7 @@ export function ExtensionStudio({
           {ratio !== null ? (
             <>
               <span className={`${styles.roleCr} ${fails ? styles.roleCrFail : ""}`}>
-                {ratio.toFixed(1)}
+                {formatContrastRatio(ratio)}
               </span>
               <span
                 className={`${styles.roleGrade} ${fails ? styles.roleGradeFail : styles.roleGradePass}`}

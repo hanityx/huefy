@@ -5,6 +5,8 @@ import {
   createBuilderThemeImportFlow,
 } from "../../../src/features/builder/builderThemeImport";
 import { buildPreservedVsCodeDocument } from "../../../src/shared/infra/portableVsCodeTheme";
+import { defaultTheme } from "../../../src/shared/model/models";
+import { serializeStudioDraftExport } from "../../../src/shared/infra/studioDraftPayload";
 
 type ImportTarget = Parameters<
   ReturnType<typeof createBuilderThemeImportFlow>["importThemeText"]
@@ -35,6 +37,29 @@ const goodTheme = '{"colors":{"editor.background":"#223344"}}';
 const fakeHash = new Uint8Array([0x12, 0x34]).buffer;
 
 describe("Builder theme import flow", () => {
+  it("uses the edited palette in a Studio backup without treating pins as VS Code fields", async () => {
+    const target = makeTarget();
+    const editingTheme = structuredClone(defaultTheme);
+    editingTheme.name = "Edited";
+    editingTheme.tokens.comment.color = "#aad4ef";
+    const raw = serializeStudioDraftExport({
+      version: 1,
+      sourceTheme: defaultTheme,
+      editingTheme,
+      updatedAt: 10,
+      savedVariants: [{ id: "mine", name: "Pin", updatedAt: 8, theme: defaultTheme }],
+    });
+    await createBuilderThemeImportFlow().importThemeText(raw, "Backup", target);
+    expect(target.onResult).toHaveBeenCalledWith(null);
+    const [original] = target.portableSource.importOriginal.mock.calls[0]!;
+    expect(original).toMatchObject({
+      name: "Edited",
+      semanticTokenColors: { comment: { foreground: "#aad4ef" } },
+    });
+    expect(original).not.toHaveProperty("sourceTheme");
+    expect(original).not.toHaveProperty("savedVariants");
+  });
+
   it("hands off the exact JSONC source identity and leaves raw portable document fields intact", async () => {
     const flow = createBuilderThemeImportFlow();
     const target = makeTarget();

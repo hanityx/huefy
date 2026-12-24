@@ -6,6 +6,7 @@ import {
   PIN_ITEM_KEY_PREFIX,
   PINS_STORAGE_EVENT_KEY,
   removeStoredPin,
+  saveRecoveryPin,
 } from "../../../src/shared/infra/storage";
 import { cloneTheme, defaultTheme, MAX_PIN_COUNT } from "../../../src/shared/model/models";
 
@@ -28,6 +29,23 @@ afterEach(() => {
 });
 
 describe("Multi-tab web pin persistence, migration, and capacity races", () => {
+  it("updates a tab's recovery copy at capacity without replacing manual pins", () => {
+    const { storageMock } = createMockStorage();
+    vi.stubGlobal("window", { localStorage: storageMock });
+    for (let i = 0; i < MAX_PIN_COUNT - 1; i++) {
+      appendStoredPin({ ...defaultTheme, name: "Manual" });
+    }
+    const draft = cloneTheme(defaultTheme);
+    const id = saveRecoveryPin(draft);
+    expect(id).toBeTruthy();
+    expect(saveRecoveryPin({ ...draft, name: "Overflow" })).toBeUndefined();
+    draft.tokens.comment.color = "#eeeeee";
+    expect(saveRecoveryPin(draft, id)).toBe(id);
+    const pins = loadPins();
+    expect(pins.filter((pin) => pin.name === "Manual")).toHaveLength(MAX_PIN_COUNT - 1);
+    expect(pins.find((pin) => pin.meta.pinId === id)?.tokens.comment.color).toBe("#eeeeee");
+  });
+
   it("preserves pins saved from two concurrent Studio tabs without overwriting", () => {
     const backing = new Map<string, string>();
     vi.stubGlobal("window", {

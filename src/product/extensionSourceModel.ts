@@ -1,3 +1,4 @@
+import { hostColorScheme } from "@/shared/infra/colorMode";
 import { detectThemeAppearance } from "@/shared/domain/colorEngine";
 import {
   countVsCodeThemeRoles,
@@ -41,12 +42,6 @@ const themeToPreviewPalette = (theme: Theme, rolesFound: number): InstalledTheme
   error: theme.tokens.error.color,
   rolesFound,
 });
-
-const isLightUiTheme = (uiTheme?: string, label?: string): boolean => {
-  if (uiTheme === "vs" || uiTheme === "hc-light") return true;
-  if (uiTheme === "vs-dark" || uiTheme === "hc-black") return false;
-  return Boolean(label && /\blight\b/i.test(label));
-};
 
 // The built-in JSON strings are immutable. Parse each once, only if Samples
 // is opened. Keep the raw document so selection can use the current draft
@@ -100,7 +95,9 @@ export function pickerItems(
         isHostActive: Boolean(entry.isActive),
         isEditingSource: sourceId !== undefined && entry.id === sourceId,
         kind:
-          entry.preview?.kind ?? (isLightUiTheme(entry.uiTheme, entry.label) ? "light" : "dark"),
+          hostColorScheme(entry.uiTheme) ??
+          entry.preview?.kind ??
+          (/\blight\b/i.test(entry.label) ? "light" : "dark"),
         // A previous draft contains inferred colors. It cannot prove 14/14
         // coverage if the host has supplied no measured preview for this file.
         palette: entry.preview,

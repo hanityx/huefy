@@ -76,15 +76,19 @@ export const usePortableThemeSource = ({
   const pointerId = pointer?.id;
   const savedComparison = useMemo(() => {
     if (!pointerId) return null;
-    return remembered?.id === pointerId ? remembered.theme : loadPortableSourceBaseline(pointerId);
-  }, [pointerId, remembered]);
+    if (remembered?.id === pointerId) return remembered.theme;
+    // A recovery pin carries its own comparison palette. The single active
+    // baseline may already belong to a different file in another tab.
+    if (theme.meta.pinId && theme.meta.paletteBase) return { ...theme, ...theme.meta.paletteBase };
+    return loadPortableSourceBaseline(pointerId);
+  }, [pointerId, remembered, theme]);
   const sourceName = current?.base.theme.name ?? savedComparison?.name ?? null;
 
   const importOriginal = useCallback(
     (document: Record<string, unknown>, label: string, id: string) => {
       // Reattaching the exact or reformatted semantic file must not reset edits.
       if (theme.meta.portableSource?.id === id) {
-        const saved = remembered?.id === id ? remembered.theme : loadPortableSourceBaseline(id);
+        const saved = savedComparison;
         if (!saved) return false;
         const base = { id, theme: saved };
         setSession({ base, document, baselineSaved: true });
@@ -101,7 +105,7 @@ export const usePortableThemeSource = ({
       pushTheme({ ...original, meta: { ...original.meta, portableSource: { id, edits: {} } } });
       return true;
     },
-    [theme, remembered, pushTheme, showOriginal],
+    [theme, savedComparison, pushTheme, showOriginal],
   );
 
   const editable = useMemo(() => current && inspectPortableSource(current.document), [current]);

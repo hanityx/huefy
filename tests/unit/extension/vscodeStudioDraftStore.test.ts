@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { parseStudioDraftStateMessage } from "../../../src/shared/infra/vscodeBridgeMessages";
+import { validateStudioDraftPayload } from "../../../src/shared/infra/studioDraftPayload";
 import {
   MAX_STUDIO_DRAFT_BYTES,
   MAX_STUDIO_SAVED_VARIANTS,
@@ -54,6 +56,37 @@ const makeDraft = (bg = "#101420", updatedAt = 1700000001000): StoredStudioDraft
 });
 
 describe("host studioDraftStorage (serial cross-panel globalState)", () => {
+  it("distinguishes an absent draft from a corrupt one before the restore listener runs", () => {
+    const message = { type: "studio-draft-state", ok: true };
+    expect(parseStudioDraftStateMessage({ ...message, draft: null })?.ok).toBe(true);
+    expect(parseStudioDraftStateMessage({ ...message, draft: [] })?.ok).toBe(false);
+  });
+
+  it.each([
+    { sourceLabel: "s".repeat(201) },
+    { sourceId: "s".repeat(241) },
+    { baseRevision: -1 },
+    { updatedAt: null },
+    { version: 2 },
+  ])("does not silently turn an invalid draft into a different valid edit: %j", (override) => {
+    const raw = { ...makeDraft(), ...override };
+    expect(validateStudioDraft(raw).ok).toBe(false);
+    expect(validateStudioDraftPayload(raw)).toBeNull();
+  });
+
+  it("round-trips a v1 draft without leaking webview state into storage", () => {
+    const raw = {
+      ...makeDraft("#F0A"),
+      sourceLabel: "s".repeat(200),
+      baseRevision: 0,
+      editId: "v:1",
+    };
+    const decoded = validateStudioDraftPayload(raw);
+    expect(decoded).not.toHaveProperty("editId");
+    expect(decoded?.editingTheme.ui.background).toBe("#ff00aa");
+    expect(validateStudioDraft(decoded)).toEqual({ ok: true, draft: decoded });
+  });
+
   it("serializes cross-panel writes so an older slow save never overwrites a newer save", async () => {
     const backing = new Map<string, unknown>();
     const writeOrder: string[] = [];

@@ -1,10 +1,15 @@
-import { getRelativeLuminance as luminance } from "@/shared/domain/colorMath";
+import { getRelativeLuminance as luminance, isDarkColor } from "@/shared/domain/colorMath";
+import { normalizeHexStrict } from "@/shared/model/hexUtils";
 
 // Preserve the export contract: accept RGB and RRGGBB, not CSS names or alpha.
-export const getRelativeLuminance = (input: string) => {
-  const hex = input.trim();
-  return /^#?(?:[a-f\d]{3}|[a-f\d]{6})$/i.test(hex) ? luminance(hex) : 0;
-};
+export const getRelativeLuminance = (input: string) =>
+  luminance(normalizeHexStrict(input) ?? "#000000");
 
 export const inferColorScheme = (background: string): "dark" | "light" =>
-  getRelativeLuminance(background) > 0.4 ? "light" : "dark";
+  isDarkColor(normalizeHexStrict(background) ?? "#000000") ? "dark" : "light";
+
+export const hostColorScheme = (uiTheme: unknown) => {
+  if (uiTheme === "vs" || uiTheme === "hc-light") return "light";
+  if (uiTheme === "vs-dark" || uiTheme === "hc-black") return "dark";
+  return undefined;
+};

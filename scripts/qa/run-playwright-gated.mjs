@@ -5,10 +5,17 @@ import { pathToFileURL } from "node:url";
 
 const FEED_MIN_BY_PROJECT = { "chromium-desktop": 24, "webkit-mobile": 24 };
 
-const DEFAULT_MIN_BY_PROJECT = { "chromium-desktop": 191, "webkit-mobile": 182 };
+const DEFAULT_MIN_BY_PROJECT = { "chromium-desktop": 198, "webkit-mobile": 189 };
 
 // Floors catch a truncated run. A different passing test cannot replace a required journey.
 const WEB_JOURNEYS = [
+  "check-autosave",
+  "check-recovery-pin",
+  "check-pin-restore-before",
+  "check-pin-restore-after",
+  "check-pin-restore-none",
+  "check-source-change",
+  "check-merge",
   "check-conflict",
   "check-packs",
   "check-reload",
@@ -173,7 +180,7 @@ const main = () => {
   const rawReport = JSON.parse(fs.readFileSync(args.jsonReportPath, "utf8"));
   // The live feed replaces the local smoke and excludes one offline-only remix.
   const minimum = process.env.HUEFY_FEED_LIVE
-    ? { "chromium-desktop": 190, "webkit-mobile": 181 }
+    ? { "chromium-desktop": 197, "webkit-mobile": 188 }
     : DEFAULT_MIN_BY_PROJECT;
   const summary = summarizePlaywrightJsonReport(
     rawReport,

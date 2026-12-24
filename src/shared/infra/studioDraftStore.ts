@@ -1,4 +1,4 @@
-import { inferColorScheme } from "@/shared/infra/colorMode";
+import { hostColorScheme, inferColorScheme } from "@/shared/infra/colorMode";
 import { getSurfaceDefaults } from "@/shared/model/surfaceDefaults";
 import { findMinimalContrastHex } from "@/shared/domain/wcagAutoFix";
 import { isSameHexColor, normalizeHexStrict } from "@/shared/model/hexUtils";
@@ -468,13 +468,14 @@ export const createStudioDraftStore = (options: CreateStudioDraftStoreOptions = 
     const hint = (isPlainObject(payload) && payload.uiTheme) || entry?.uiTheme;
     const colors = isPlainObject(payload) && payload.colors;
     const background = isPlainObject(colors) && colors["editor.background"];
-    const light =
-      typeof background === "string"
-        ? inferColorScheme(background) === "light"
-        : hint === "vs" || hint === "hc-light" || entry?.preview?.kind === "light";
+    const appearance =
+      hostColorScheme(hint) ??
+      (typeof background === "string"
+        ? inferColorScheme(background)
+        : (entry?.preview?.kind ?? "dark"));
     const base = cloneTheme(defaultTheme);
     base.typography = { ...state.source.theme.typography };
-    base.ui = getSurfaceDefaults(light ? "light" : "dark");
+    base.ui = getSurfaceDefaults(appearance);
     if (hint === "hc-black") base.ui.background = "#000000";
     if (hint === "hc-light") base.ui.foreground = "#292929";
     for (const key of tokenKeys) {
@@ -482,7 +483,15 @@ export const createStudioDraftStore = (options: CreateStudioDraftStoreOptions = 
         entry?.preview?.[key] ??
         findMinimalContrastHex(base.tokens[key].color, base.ui.background, 4.5);
     }
-    return parseVsCodeThemeValue(payload, base);
+    const theme = parseVsCodeThemeValue(payload, base);
+    if (isPlainObject(colors) && typeof colors["editor.foreground"] !== "string") {
+      // The host hint sets the chrome, but missing text must suit the imported background.
+      const scheme = inferColorScheme(theme.ui.background);
+      const fallback =
+        scheme === appearance ? base.ui.foreground : getSurfaceDefaults(scheme).foreground;
+      theme.ui.foreground = findMinimalContrastHex(fallback, theme.ui.background, 4.5);
+    }
+    return theme;
   };
 
   const applyLiveSyncSnapshotIfClean = (message: CurrentThemeSnapshotMessage) => {

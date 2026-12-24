@@ -12,6 +12,7 @@ import {
   isShortcutEditableTarget,
   resolveStudioShortcut,
 } from "../../../src/features/builder/colorComposerShortcuts";
+import { inferColorScheme } from "../../../src/shared/infra/colorMode";
 import type { ComposerPalette } from "../../../src/shared/domain/composerPalette";
 
 const palette = (background: string): ComposerPalette => ({
@@ -47,6 +48,15 @@ describe("color composer logic", () => {
     expect(hueToComposerPoint(0)).toEqual({ x: 50, y: 15 });
     expect(hueToComposerPoint(90, 2)).toEqual({ x: 100, y: 50 });
     expect(hueToComposerPoint(270, -1)).toEqual({ x: 50, y: 50 });
+  });
+
+  it("agrees with exported themes across the grayscale ramp", () => {
+    for (let channel = 0; channel < 256; channel++) {
+      const background = "#" + channel.toString(16).padStart(2, "0").repeat(3);
+      expect(inferAppearanceFromPalette(palette(background)), background).toBe(
+        inferColorScheme(background),
+      );
+    }
   });
 
   it("infers light and dark appearance from palette background", () => {

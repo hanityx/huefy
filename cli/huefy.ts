@@ -2,14 +2,13 @@ import { realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildTerminalBundleFiles } from "../src/shared/infra/terminal/bundle";
-import { buildAlacrittyToml } from "../src/shared/infra/terminal/alacritty";
-import { buildItermcolors } from "../src/shared/infra/terminal/iterm2";
-import { buildKittyConf } from "../src/shared/infra/terminal/kitty";
-import { buildWindowsTerminalJson } from "../src/shared/infra/terminal/windowsTerminal";
-import { buildVsCodeThemeJson } from "../src/shared/infra/vscode";
-import { toFileBaseName } from "../src/shared/infra/fileName";
 import type { Theme } from "../src/shared/model/models";
-import { exportThemeTarget, listExportTargets } from "../src/shared/targets/index";
+import {
+  buildVsCodeTargetFile,
+  exportThemeTarget,
+  listExportTargets,
+  type ExportTargetId,
+} from "../src/shared/targets/index";
 import { writeExportFiles, type EmitOptions } from "./atomicEmit";
 import {
   loadLocalTheme,
@@ -20,18 +19,7 @@ import {
 
 export { resolveThemeRow, themeFromRecipe };
 
-type TerminalFormat =
-  | "bundle"
-  | "all"
-  | "vscode"
-  | "iterm2"
-  | "windows"
-  | "windowsterminal"
-  | "alacritty"
-  | "kitty"
-  | "ghostty"
-  | "cmux"
-  | "jetbrains";
+type TerminalFormat = ExportTargetId | "bundle" | "all" | "vscode" | "windows";
 
 export const CLI_VERSION = "0.1.0";
 
@@ -43,23 +31,13 @@ type ExportOptions = {
 
 type InstallOptions = ExportOptions & SupabaseConfig;
 
-const FORMATS = new Set<TerminalFormat>([
-  "bundle",
-  "all",
-  "vscode",
-  "iterm2",
-  "windows",
-  "windowsterminal",
-  "alacritty",
-  "kitty",
-  "ghostty",
-  "cmux",
-  "jetbrains",
-]);
+const targetIds = listExportTargets().map((target) => target.id);
+const FORMATS = new Set<TerminalFormat>(["bundle", "all", "vscode", "windows", ...targetIds]);
+const formatHelp = Array.from(FORMATS).join("|");
 
 const usage = `Usage:
-  huefy install <theme-id|@handle[/theme-name]> [--format bundle|all|vscode|jetbrains|iterm2|windows|windowsterminal|alacritty|kitty|ghostty|cmux] [--out <dir>] [--overwrite]
-  huefy export <theme-or-recipe.json|--default> [--format all|bundle|vscode|jetbrains|iterm2|windows|windowsterminal|alacritty|kitty|ghostty|cmux] [--out <dir>] [--overwrite]
+  huefy install <theme-id|@handle[/theme-name]> [--format ${formatHelp}] [--out <dir>] [--overwrite]
+  huefy export <theme-or-recipe.json|--default> [--format ${formatHelp}] [--out <dir>] [--overwrite]
   huefy --version | -v
 
 Export input: Huefy theme or recipe JSON, or a self-contained VS Code theme JSON/JSONC.
@@ -136,65 +114,18 @@ export const parseExportArgs = (argv: string[]): { source: string; options: Expo
   return { source: argv[1], options };
 };
 
-const buildVsCodeTargetFile = (theme: Theme) => ({
-  filename: `${toFileBaseName(theme.name)}-color-theme.json`,
-  content: `${JSON.stringify(buildVsCodeThemeJson(theme), null, 2)}\n`,
-  type: "application/json",
-});
-
 export const buildFormatFiles = (theme: Theme, format: TerminalFormat) => {
-  const baseName = toFileBaseName(theme.name);
   if (format === "bundle") return buildTerminalBundleFiles(theme);
-  if (format === "all") {
-    return [
-      buildVsCodeTargetFile(theme),
-      ...listExportTargets().map((descriptor) => {
-        const built = descriptor.build(theme);
-        return { filename: built.filename, content: built.content, type: built.mimeType };
-      }),
-    ];
-  }
-  if (format === "vscode") {
-    return [buildVsCodeTargetFile(theme)];
-  }
-  if (format === "iterm2") {
-    return [
-      {
-        filename: `${baseName}.itermcolors`,
-        content: buildItermcolors(theme),
-        type: "application/xml",
-      },
-    ];
-  }
-  if (format === "windows" || format === "windowsterminal") {
-    return [
-      {
-        filename: `${baseName}-windows-terminal.json`,
-        content: buildWindowsTerminalJson(theme),
-        type: "application/json",
-      },
-    ];
-  }
-  if (format === "alacritty") {
-    return [
-      {
-        filename: `${baseName}-alacritty.toml`,
-        content: buildAlacrittyToml(theme),
-        type: "text/plain;charset=utf-8",
-      },
-    ];
-  }
-  if (format === "ghostty" || format === "cmux" || format === "jetbrains") {
-    const built = exportThemeTarget(theme, format);
-    return [{ filename: built.filename, content: built.content, type: built.mimeType }];
-  }
-  return [
-    {
-      filename: `${baseName}-kitty.conf`,
-      content: buildKittyConf(theme),
-      type: "text/plain;charset=utf-8",
-    },
-  ];
+  const target = format === "windows" ? "windowsterminal" : format;
+  const targets = target === "all" ? ["vscode" as const, ...targetIds] : [target];
+  return targets.map((id) => {
+    if (id === "vscode") {
+      const { filename, content, type } = buildVsCodeTargetFile(theme);
+      return { filename, content: `${content}\n`, type };
+    }
+    const { filename, content, type } = exportThemeTarget(theme, id);
+    return { filename, content, type };
+  });
 };
 
 export const renderFilesForStdout = (files: { filename: string; content: string }[]) => {

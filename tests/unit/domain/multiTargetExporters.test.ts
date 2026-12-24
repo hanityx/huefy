@@ -236,6 +236,11 @@ describe("multi-target exporters (Ghostty, cmux, JetBrains .icls)", () => {
     try {
       const exportsApi = captured as ThemeExports | null;
       exportsApi?.exportTerminalBundle();
+      exportsApi?.exportThemeJson();
+      exportsApi?.exportIterm2();
+      exportsApi?.exportWindowsTerminal();
+      exportsApi?.exportAlacritty();
+      exportsApi?.exportKitty();
       exportsApi?.exportGhostty?.();
       exportsApi?.exportCmux?.();
       exportsApi?.exportJetBrains?.();
@@ -244,10 +249,15 @@ describe("multi-target exporters (Ghostty, cmux, JetBrains .icls)", () => {
       globalObj.window = prevWindow;
     }
 
-    expect(createObjectURLSpy).toHaveBeenCalledTimes(4);
-    expect(revokeObjectURLSpy).toHaveBeenCalledTimes(4);
+    expect(createObjectURLSpy).toHaveBeenCalledTimes(9);
+    expect(revokeObjectURLSpy).toHaveBeenCalledTimes(9);
     expect(clickedDownloads).toEqual([
       "huefy-terminal-bundle.json",
+      "huefy-color-theme.json",
+      "huefy.itermcolors",
+      "huefy-windows-terminal.json",
+      "huefy-alacritty.toml",
+      "huefy-kitty.conf",
       "huefy-ghostty.conf",
       "huefy-cmux.conf",
       "huefy.icls",

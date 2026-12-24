@@ -4,6 +4,7 @@ import {
   MAX_STUDIO_SAVED_VARIANTS,
   cloneVariants,
   isPlainObject,
+  readCachedDraft,
   serializeStudioDraftExport,
   validateStudioDraftPayload,
 } from "@/shared/infra/studioDraftPayload";
@@ -337,7 +338,8 @@ export const createStudioDraftPersistence = ({
           }
         : {};
 
-    if (!message.ok) {
+    const validatedHostDraft = message.draft ? validateStudioDraftPayload(message.draft) : null;
+    if (!message.ok || (message.draft != null && !validatedHostDraft)) {
       takeBufferedLiveSync("discard");
       updatePersistence(
         {
@@ -357,8 +359,6 @@ export const createStudioDraftPersistence = ({
       notifyRestoreFailure("restore-error");
       return;
     }
-
-    const validatedHostDraft = message.draft ? validateStudioDraftPayload(message.draft) : null;
 
     let resolvedThrough = 0;
     for (const id of message.resolvedEditIds ?? []) {
@@ -728,7 +728,7 @@ export const createStudioDraftPersistence = ({
 
   const readCachedState = (): StudioDraftState | null => {
     const cachedRaw = transport.readCachedDraft();
-    const cachedDraft = validateStudioDraftPayload(cachedRaw);
+    const cachedDraft = readCachedDraft(cachedRaw);
     if (!cachedDraft) return null;
 
     let nextEditGen = getState().editGeneration;

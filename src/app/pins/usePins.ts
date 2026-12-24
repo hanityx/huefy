@@ -1,5 +1,12 @@
 import { withPaletteBase, withoutPortableSource } from "@/shared/model/models";
-import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useReducer,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
 import type { MessageKey } from "@/shared/model/i18n";
 import type { Theme } from "@/shared/model/models";
 import type { ThemeMutationInput } from "@/app/history/history";
@@ -35,6 +42,8 @@ export const usePins = ({
   t,
 }: UsePinsParams) => {
   const pinsRef = useRef(pins);
+  // Selecting the same pin again still replaces the whole shared draft.
+  const [pinApplication, markPinApplied] = useReducer((count: number) => count + 1, 0);
 
   useEffect(() => {
     pinsRef.current = pins;
@@ -89,6 +98,7 @@ export const usePins = ({
       const plan = planPinApply(pinsRef.current, index);
       if (!plan) return;
       const pin = plan.nextTheme;
+      markPinApplied();
       pushHistory(pin.meta.paletteBase ? pin : withPaletteBase(pin));
       setStatus(t("status.appliedPin", plan.labelParams));
       showToast(t("status.appliedPin", plan.labelParams));
@@ -115,6 +125,7 @@ export const usePins = ({
   );
 
   return {
+    pinApplication,
     pinCurrent,
     applyPin,
     removePin,

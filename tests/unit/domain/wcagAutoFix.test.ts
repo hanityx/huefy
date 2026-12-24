@@ -20,6 +20,13 @@ const angularHueDelta = (h1: number, h2: number) => {
 };
 
 describe("wcagAutoFix (D1)", () => {
+  it("never rounds a failed contrast milestone up to its passing label", () => {
+    expect(formatContrastRatio(2.999)).toBe("2.99");
+    expect(formatContrastRatio(getContrastRatio("#777777", "#ffffff"))).toBe("4.47");
+    expect(formatContrastRatio(6.999)).toBe("6.99");
+    expect(formatContrastRatio(4.5)).toBe("4.5");
+  });
+
   it("fixes low-contrast dark-theme tokens and foreground to WCAG AA (4.5:1) without mutating input", () => {
     const broken = cloneTheme(defaultTheme);
     broken.ui.background = "#0f141e";
