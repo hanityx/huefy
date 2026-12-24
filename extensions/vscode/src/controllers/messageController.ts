@@ -1,12 +1,8 @@
 import * as vscode from "vscode";
 import type { ExtensionState } from "../host/extensionState";
 import type { StudioDraftStorage } from "../host/studioDraftStorage";
-import {
-  createWebviewMessageHandler,
-  type ApplyModeOptions,
-  type QueuedLiveApplyItem,
-} from "../protocol/messageHandler";
-import type { ThemePayload } from "../protocol/stateGuards";
+import { createWebviewMessageHandler, type QueuedLiveApplyItem } from "../protocol/messageHandler";
+import type { ApplyPayload } from "../protocol/stateGuards";
 
 export type { QueuedLiveApplyItem };
 
@@ -15,8 +11,8 @@ type RegisterWebviewMessageControllerOptions = {
   panel: vscode.WebviewPanel;
   panelId: number;
   postToPanel: (message: unknown) => Promise<boolean>;
-  applyLiveThemePayload: (payload: ThemePayload) => Promise<void>;
-  applyThemePayloadByMode: (payload: ThemePayload, options?: ApplyModeOptions) => Promise<void>;
+  applyLiveThemePayload: ApplyPayload;
+  applyThemePayloadByMode: ApplyPayload;
   revertTheme: () => Promise<boolean | void>;
   postCurrentThemeSnapshot: (requestId?: string) => Promise<void>;
   postInstalledThemes: (requestId?: string) => Promise<void>;

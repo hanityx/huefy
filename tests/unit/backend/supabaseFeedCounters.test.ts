@@ -27,6 +27,7 @@ const calls: Call[] = [];
 const makeLocalStorage = () => {
   const store = new Map<string, string>();
   return {
+    keys: () => [...store.keys()],
     getItem: (k: string) => store.get(k) ?? null,
     setItem: (k: string, v: string) => void store.set(k, v),
     removeItem: (k: string) => void store.delete(k),
@@ -244,6 +245,122 @@ describe("supabase feed counters", () => {
     expect(calls).toHaveLength(0);
   });
 
+  const pine = { name: "Pine", recipe: { schema: 1, hue: 162, mood: "safe", seed: 42 } } as const;
+  const publishedPine = {
+    theme: { id: "4f7f15d4-52d8-4e62-8f38-fb6f16d38a21", recipe: pine.recipe },
+    deleteToken: "A".repeat(43),
+  };
+
+  it("requires verified durable storage of the complete intent before sending", async () => {
+    vi.stubGlobal("window", {
+      localStorage: {
+        ...localStorage,
+        setItem(key: string, value: string) {
+          if (!value.includes("Pine")) localStorage.setItem(key, value);
+        },
+      },
+      sessionStorage: makeLocalStorage(),
+    });
+    stubFetch(publishedPine);
+    await expect(publishThemeAnon(pine)).rejects.toMatchObject({ code: "storage_unavailable" });
+    expect(calls).toHaveLength(0);
+  });
+
+  it("keeps the original request after a 201 if storage drops the delete key", async () => {
+    vi.stubGlobal("window", {
+      localStorage: {
+        ...localStorage,
+        setItem(key: string, value: string) {
+          if (!value.includes(publishedPine.deleteToken)) localStorage.setItem(key, value);
+        },
+      },
+    });
+    stubFetch(publishedPine);
+    await publishThemeAnon(pine);
+    vi.stubGlobal("window", { localStorage });
+    await publishThemeAnon(pine);
+    expect(calls[1].body).toEqual(calls[0].body);
+    await publishThemeAnon(pine);
+    expect(calls[2].body).not.toEqual(calls[0].body);
+  });
+
+  it("requires the tab-only warning before starting a session journal and reuses it on retry", async () => {
+    const sessionStorage = makeLocalStorage();
+    vi.stubGlobal("window", { sessionStorage });
+    stubFetch({});
+    await expect(publishThemeAnon(pine)).rejects.toMatchObject({ code: "storage_unavailable" });
+    expect(calls).toHaveLength(0);
+    await expect(publishThemeAnon({ ...pine, sessionOnly: true })).rejects.toMatchObject({
+      code: "unconfirmed",
+    });
+    vi.stubGlobal("window", { localStorage, sessionStorage });
+    stubFetch(publishedPine);
+    await publishThemeAnon(pine);
+    expect(calls[1].body).toEqual(calls[0].body);
+    await publishThemeAnon(pine);
+    expect(calls[2].body).not.toEqual(calls[0].body);
+  });
+
+  it("does not silently fall back to a tab when only the probe fits on disk", async () => {
+    vi.stubGlobal("window", {
+      localStorage: {
+        ...localStorage,
+        setItem(key: string, value: string) {
+          if (value.length > 80) throw new DOMException("Full", "QuotaExceededError");
+          localStorage.setItem(key, value);
+        },
+      },
+      sessionStorage: makeLocalStorage(),
+    });
+    stubFetch(publishedPine);
+    await expect(publishThemeAnon(pine)).rejects.toMatchObject({ code: "storage_unavailable" });
+    expect(calls).toHaveLength(0);
+  });
+
+  it("preserves invalid records and requires explicit new publication for undated IDs", async () => {
+    stubFetch({});
+    await expect(publishThemeAnon(pine)).rejects.toMatchObject({ code: "unconfirmed" });
+    const key = localStorage.keys().find((key) => key.startsWith("huefy:publish:v2:"))!;
+    const record = JSON.parse(localStorage.getItem(key)!);
+    const malformed = JSON.stringify({ ...record, requestId: [record.requestId] });
+    localStorage.setItem(key, malformed);
+    await expect(publishThemeAnon(pine)).rejects.toMatchObject({ code: "storage_unavailable" });
+    expect(localStorage.getItem(key)).toBe(malformed);
+    localStorage.removeItem(key);
+    const legacyKey = key.replace(":v2:", ":v1:");
+    localStorage.setItem(legacyKey, record.requestId);
+    await expect(publishThemeAnon(pine)).rejects.toMatchObject({ code: "expired" });
+    expect(calls).toHaveLength(1);
+    stubFetch(publishedPine);
+    await publishThemeAnon({ ...pine, startNew: true });
+    expect(calls[1].body).not.toEqual(calls[0].body);
+    expect(localStorage.getItem(legacyKey)).toBe(record.requestId);
+  });
+
+  it("blocks expired retries from both an old form and a new tab", async () => {
+    const now = vi.spyOn(Date, "now");
+    const start = now();
+    const intent = new Map<string, string>();
+    stubFetch({});
+    try {
+      await expect(publishThemeAnon({ ...pine, intent })).rejects.toMatchObject({
+        code: "unconfirmed",
+      });
+      now.mockReturnValue(start + (48 * 60 - 1) * 60000);
+      await expect(publishThemeAnon(pine)).rejects.toMatchObject({ code: "unconfirmed" });
+      expect(calls[1].body).toEqual(calls[0].body);
+      now.mockReturnValue(start + 49 * 3600000);
+      for (const form of [intent, undefined]) {
+        await expect(publishThemeAnon({ ...pine, intent: form })).rejects.toMatchObject({
+          code: "expired",
+        });
+      }
+      expect(calls).toHaveLength(2);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
   it("keeps a pending publish across ambiguous replies, then starts a fresh intent", async () => {
     const input = {
       name: "Pine",
@@ -365,7 +482,7 @@ describe("supabase feed counters", () => {
     expect(published.theme.id).toBe(createdTheme.id);
     expect(published.theme.handle).toBe("community");
     expect(getAnonDeleteToken(createdTheme.id)).toBe(token);
-    expect(published.deleteTokenStorage).toEqual({ persisted: true, evictedCount: 0 });
+    expect(published.deleteTokenStorage).toBe("local");
     expect(calls[0].url).toBe("/api/publish");
 
     calls.length = 0;

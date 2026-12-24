@@ -1,250 +1,136 @@
-const ANON_DELETE_TOKENS_KEY = "huefy:delete-tokens:v1";
-const ANON_DELETE_TOKENS_SESSION_KEY = "huefy:delete-tokens:session:v1";
-export const MAX_STORED_DELETE_TOKENS = 500;
-const DELETE_TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { UUID, pendingPublications, type PublicationRef } from "./pendingPublications";
 
-type StoredTokenEntry = {
-  id: string;
-  token: string;
-  savedAt: number;
+const PREFIX = "huefy:delete-token:v2:";
+const TOKEN = /^[A-Za-z0-9_-]{43}$/;
+const legacyKey = {
+  localStorage: "huefy:delete-tokens:v1",
+  sessionStorage: "huefy:delete-tokens:session:v1",
 };
+type Area = keyof typeof legacyKey;
+type Entry = { token: string; pending?: PublicationRef };
+const memory = new Map<string, Entry>();
 
-type StorageArea = "localStorage" | "sessionStorage";
+function normalize(id = "") {
+  const trimmed = id.trim();
+  return UUID.test(trimmed) ? trimmed.toLowerCase() : trimmed;
+}
 
-export type SaveAnonDeleteTokenResult = {
-  /** True only when the token was written to localStorage. */
-  persisted: boolean;
-  /** Older stored tokens dropped from localStorage (cap or quota trimming). */
-  evictedCount: number;
-};
+function legacyEntries(area: Area): unknown[] {
+  const items: unknown = JSON.parse(window[area].getItem(legacyKey[area]) ?? "[]");
+  return Array.isArray(items) ? items : [];
+}
 
-/**
- * Tab-lifetime copy of every token saved in this page load. Together with the
- * sessionStorage mirror, delete keeps working (also across reloads of the same
- * tab) when localStorage is full, blocked, or in private mode; callers learn
- * about it from `persisted: false`.
- */
-const sessionEntries = new Map<string, StoredTokenEntry>();
+function matches(item: unknown, id: string): item is Entry {
+  return (
+    !!item &&
+    typeof item === "object" &&
+    "id" in item &&
+    typeof item.id === "string" &&
+    normalize(item.id) === id &&
+    "token" in item &&
+    typeof item.token === "string" &&
+    TOKEN.test(item.token.trim())
+  );
+}
 
-/** Theme ids are UUIDs; compare them case-insensitively so a reload never misses. */
-const normalizeThemeId = (raw?: string | null): string => {
-  const id = typeof raw === "string" ? raw.trim() : "";
-  return UUID_RE.test(id) ? id.toLowerCase() : id;
-};
-
-const getStorage = (area: StorageArea): Storage | null => {
-  if (typeof window === "undefined") return null;
+function read(area: Area, id: string): Entry | null {
   try {
-    return window[area] ?? null;
-  } catch {
-    return null;
-  }
-};
-
-const storageKey = (area: StorageArea) =>
-  area === "localStorage" ? ANON_DELETE_TOKENS_KEY : ANON_DELETE_TOKENS_SESSION_KEY;
-
-const parseEntries = (raw: string | null): StoredTokenEntry[] => {
-  if (!raw) return [];
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    const valid: StoredTokenEntry[] = [];
-    const seen = new Set<string>();
-    for (const item of parsed) {
-      if (!item || typeof item !== "object") continue;
-      const rec = item as Record<string, unknown>;
-      const id = normalizeThemeId(typeof rec.id === "string" ? rec.id : "");
-      const token = typeof rec.token === "string" ? rec.token.trim() : "";
-      const savedAt =
-        typeof rec.savedAt === "number" && Number.isFinite(rec.savedAt) ? rec.savedAt : 0;
-      if (!id || !DELETE_TOKEN_RE.test(token) || seen.has(id)) continue;
-      seen.add(id);
-      valid.push({ id, token, savedAt });
+    const raw = window[area].getItem(PREFIX + id);
+    if (raw) {
+      const entry: Entry = JSON.parse(raw);
+      if (typeof entry?.token === "string" && TOKEN.test(entry.token)) return entry;
     }
-    return valid.slice(0, MAX_STORED_DELETE_TOKENS);
   } catch {
-    return [];
+    // Still check for a valid legacy entry.
   }
-};
-
-/** `null` means the storage area could not be read at all (blocked/unavailable). */
-const readEntries = (area: StorageArea): StoredTokenEntry[] | null => {
-  const storage = getStorage(area);
-  if (!storage) return null;
   try {
-    return parseEntries(storage.getItem(storageKey(area)));
+    const entry = legacyEntries(area).find((item): item is Entry => matches(item, id));
+    if (entry) return { token: entry.token.trim() };
   } catch {
-    return null;
+    // Blocked or malformed. Do not rewrite the array.
   }
-};
+  return null;
+}
 
-const tryWriteEntries = (area: StorageArea, entries: StoredTokenEntry[]): boolean => {
-  const storage = getStorage(area);
-  if (!storage) return false;
+// Each new right has its own key: two tabs never rewrite each other's array.
+// An accepted setItem is not enough (e.g. a silent quota failure).
+function write(area: Area, id: string, entry: Entry) {
   try {
-    if (entries.length === 0) {
-      storage.removeItem(storageKey(area));
-    } else {
-      storage.setItem(storageKey(area), JSON.stringify(entries));
-    }
-    return true;
+    const storage = window[area];
+    const key = PREFIX + id;
+    const existing = storage.getItem(key);
+    if (existing !== null && !TOKEN.test(JSON.parse(existing)?.token)) return false;
+    const value = JSON.stringify(entry);
+    storage.setItem(key, value);
+    return storage.getItem(key) === value;
   } catch {
     return false;
   }
-};
+}
 
-/**
- * Writes the newest-first `entries`. When the full write throws (e.g.
- * QuotaExceededError), it keeps the longest newest-first prefix that still
- * fits, so near-full storage drops only as many of the oldest tokens as it
- * must: first `length - 1` (the common one-token-over case), then a binary
- * search over `[1, length - 2]`. A failed `setItem` leaves the previous value
- * in place, and successful probes only grow, so the last successful write is
- * the longest prefix that fits.
- * Returns how many entries were stored, or -1 when nothing could be written.
- */
-const writeEntriesWithTrim = (area: StorageArea, entries: StoredTokenEntry[]): number => {
-  const total = entries.length;
-  if (total === 0) return tryWriteEntries(area, entries) ? 0 : -1;
-  if (tryWriteEntries(area, entries)) return total;
-  if (total === 1) return -1;
-  if (tryWriteEntries(area, entries.slice(0, total - 1))) return total - 1;
+export function saveAnonDeleteToken(themeId: string, token: string, pending?: PublicationRef) {
+  const id = normalize(themeId);
+  if (!id || !TOKEN.test(token)) return null;
+  const persisted = write("localStorage", id, { token });
+  const entry: Entry = { token };
+  if (!persisted && pending) entry.pending = { key: pending.key, requestId: pending.requestId };
+  memory.set(id, entry);
+  const mirrored = write("sessionStorage", id, entry);
+  return persisted ? "local" : mirrored ? "session" : "memory";
+}
 
-  let lo = 1;
-  let hi = total - 2;
-  let best = -1;
-  while (lo <= hi) {
-    const mid = Math.floor((lo + hi) / 2);
-    if (tryWriteEntries(area, entries.slice(0, mid))) {
-      best = mid;
-      lo = mid + 1;
-    } else {
-      hi = mid - 1;
-    }
-  }
-  return best;
-};
-
-const removeFromArea = (area: StorageArea, id: string) => {
-  const current = readEntries(area);
-  if (!current) return;
-  const filtered = current.filter((entry) => entry.id !== id);
-  if (filtered.length !== current.length) {
-    tryWriteEntries(area, filtered);
-  }
-};
-
-const findEntry = (id: string): StoredTokenEntry | undefined =>
-  sessionEntries.get(id) ??
-  readEntries("sessionStorage")?.find((entry) => entry.id === id) ??
-  readEntries("localStorage")?.find((entry) => entry.id === id);
-
-export const saveAnonDeleteToken = (
-  themeId: string,
-  deleteToken: string,
-): SaveAnonDeleteTokenResult => {
-  const id = normalizeThemeId(themeId);
-  const token = typeof deleteToken === "string" ? deleteToken.trim() : "";
-  if (!id || !DELETE_TOKEN_RE.test(token)) return { persisted: false, evictedCount: 0 };
-  const entry = { id, token, savedAt: Date.now() };
-  sessionEntries.set(id, entry);
-
-  // Tab mirror first: it is what survives a reload when localStorage fails.
-  const sessionCurrent = readEntries("sessionStorage");
-  if (sessionCurrent) {
-    const sessionNext = [entry, ...sessionCurrent.filter((stored) => stored.id !== id)];
-    writeEntriesWithTrim("sessionStorage", sessionNext.slice(0, MAX_STORED_DELETE_TOKENS));
-  }
-
-  const current = readEntries("localStorage");
-  // Unreadable localStorage: never overwrite what may still be there.
-  if (!current) return { persisted: false, evictedCount: 0 };
-  const next = [entry, ...current.filter((stored) => stored.id !== id)];
-  const kept = next.slice(0, MAX_STORED_DELETE_TOKENS);
-  const storedCount = writeEntriesWithTrim("localStorage", kept);
-  if (storedCount < 1) return { persisted: false, evictedCount: 0 };
-  return { persisted: true, evictedCount: next.length - storedCount };
-};
-
-export const getAnonDeleteToken = (themeId?: string | null): string | null => {
-  const id = normalizeThemeId(themeId);
+export function getAnonDeleteAccess(themeId?: string | null) {
+  const id = normalize(themeId ?? "");
   if (!id) return null;
-  return findEntry(id)?.token ?? null;
-};
+  const local = read("localStorage", id);
+  if (local) return { ...local, storage: "local" };
+  const session = read("sessionStorage", id);
+  if (session) return { ...session, storage: "session" };
+  const entry = memory.get(id);
+  return entry ? { ...entry, storage: "memory" } : null;
+}
 
-export const hasAnonDeleteToken = (themeId?: string | null): boolean =>
-  getAnonDeleteToken(themeId) !== null;
+export const getAnonDeleteToken = (id?: string | null) => getAnonDeleteAccess(id)?.token ?? null;
+export const hasAnonDeleteToken = (id?: string | null) => getAnonDeleteToken(id) !== null;
 
-/** False when the token for this theme is not in localStorage (tab-only). */
-export const isAnonDeleteTokenPersisted = (themeId?: string | null): boolean => {
-  const id = normalizeThemeId(themeId);
-  if (!id) return false;
-  return readEntries("localStorage")?.some((entry) => entry.id === id) ?? false;
-};
-
-export const removeAnonDeleteToken = (themeId?: string | null): void => {
-  const id = normalizeThemeId(themeId);
-  if (!id) return;
-  sessionEntries.delete(id);
-  removeFromArea("sessionStorage", id);
-  removeFromArea("localStorage", id);
-};
-
-export const listAnonDeleteTokenIds = (): string[] => {
-  const ids = [...sessionEntries.values()]
-    .sort((a, b) => b.savedAt - a.savedAt)
-    .map((entry) => entry.id);
-  const seen = new Set(ids);
+export function removeAnonDeleteToken(themeId: string) {
+  const id = normalize(themeId);
+  memory.delete(id);
   for (const area of ["sessionStorage", "localStorage"] as const) {
-    for (const entry of readEntries(area) ?? []) {
-      if (!seen.has(entry.id)) {
-        seen.add(entry.id);
-        ids.push(entry.id);
-      }
-    }
-  }
-  return ids;
-};
-
-export type AnonDeleteTokenStorage = "local" | "session" | "none";
-
-const PROBE_KEY = "huefy:delete-tokens:probe";
-// About one stored entry: {"id":"<uuid>","token":"<43 chars>","savedAt":<ms>}.
-const PROBE_VALUE = JSON.stringify([
-  { id: "00000000-0000-4000-8000-000000000000", token: "x".repeat(43), savedAt: 1_800_000_000_000 },
-]);
-
-const canStoreToken = (area: StorageArea): boolean => {
-  const storage = getStorage(area);
-  if (!storage) return false;
-  try {
-    storage.setItem(PROBE_KEY, PROBE_VALUE);
-    return storage.getItem(PROBE_KEY) === PROBE_VALUE;
-  } catch {
-    return false;
-  } finally {
     try {
-      storage.removeItem(PROBE_KEY);
+      const storage = window[area];
+      storage.removeItem(PREFIX + id);
+      const entries = legacyEntries(area);
+      const remaining = entries.filter((item) => !matches(item, id));
+      if (remaining.length !== entries.length) {
+        if (remaining.length) storage.setItem(legacyKey[area], JSON.stringify(remaining));
+        else storage.removeItem(legacyKey[area]);
+      }
     } catch {
-      /* the write failed too; nothing to clean up */
+      // The server already confirmed deletion.
     }
   }
-};
+}
 
-/**
- * Where a newly published theme's delete token can live. "session" still
- * survives reloads of this tab; "none" means the delete right would be lost on
- * the next reload, so anonymous publishing must not start.
- */
-export const probeAnonDeleteTokenStorage = (): AnonDeleteTokenStorage => {
-  if (canStoreToken("localStorage")) return "local";
-  if (canStoreToken("sessionStorage")) return "session";
-  return "none";
-};
+export function parseDeleteBackup(text: string, id: string, origin: string): Entry | null {
+  try {
+    const data = JSON.parse(text);
+    if (
+      data.version === 1 &&
+      data.origin === origin &&
+      UUID.test(id) &&
+      data.id === id &&
+      typeof data.token === "string" &&
+      TOKEN.test(data.token)
+    ) {
+      const pending =
+        data.requestId && pendingPublications().find((item) => item.requestId === data.requestId);
+      return { token: data.token, pending };
+    }
+  } catch {
+    // Not a Huefy backup.
+  }
+  return null;
+}
 
-/** Test-only: forget the in-memory copy (simulates a page reload in the same tab). */
-export const resetAnonDeleteTokenSessionForTests = (): void => {
-  sessionEntries.clear();
-};
+export const resetAnonDeleteTokenSessionForTests = () => memory.clear();

@@ -1,5 +1,11 @@
-import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { createThemeApplyController } from "../../../extensions/vscode/src/controllers/applyController";
+import { ExtensionState } from "../../../extensions/vscode/src/host/extensionState";
+import { sanitizeThemePayload } from "../../../extensions/vscode/src/protocol/stateGuards";
+import { parseBridgeResultMessage } from "../../../src/shared/infra/vscodeBridgeMessages";
 import {
   createStudioDraftStore,
   type StudioDraftTransport,
@@ -15,6 +21,21 @@ import { cloneTheme, defaultTheme } from "../../../src/shared/model/models";
 import { createStudioDraftStorage } from "../../../extensions/vscode/src/host/studioDraftStorage";
 import { createWebviewMessageHandler } from "../../../extensions/vscode/src/protocol/messageHandler";
 import type { ThemePayload } from "../../../extensions/vscode/src/protocol/stateGuards";
+
+const config = vi.hoisted(() => ({
+  inspect: vi.fn(),
+  update: vi.fn(),
+  get: () => undefined,
+}));
+vi.mock("vscode", () => ({
+  workspace: { getConfiguration: () => config },
+  window: { showWarningMessage: vi.fn() },
+  ConfigurationTarget: { Global: 1 },
+  l10n: {
+    t: (message: string, ...args: string[]) =>
+      message.replace(/\{(\d+)\}/g, (_, index: string) => args[Number(index)]!),
+  },
+}));
 
 const createStoreFixture = () => {
   let cachedDraft: unknown = null;
@@ -108,7 +129,233 @@ const createStoreFixture = () => {
   };
 };
 
+describe("VS Code settings recovery across windows", () => {
+  const root = "workbench.colorCustomizations";
+  const colors = (background: string) =>
+    sanitizeThemePayload({ [root]: { "editor.background": background } });
+  const createProfile = () => {
+    const directory = mkdtempSync(join(tmpdir(), "huefy-applied-state-"));
+    onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
+    let globalValue = colors("#222222")[root];
+    config.inspect.mockImplementation((key: string) =>
+      key === root ? { globalValue } : undefined,
+    );
+    config.update
+      .mockReset()
+      .mockImplementation(async (key: string, value: Record<string, unknown>) => {
+        if (key === root) globalValue = value;
+      });
+    return {
+      file: join(directory, "applied-state.v1.json"),
+      background: () => globalValue?.["editor.background"],
+      open(cached?: unknown) {
+        const controller = createThemeApplyController(new ExtensionState());
+        const globalState = { get: () => cached, update: vi.fn() };
+        controller.restoreAppliedState({
+          globalStorageUri: { fsPath: directory },
+          globalState,
+        } as never);
+        return { controller, globalState };
+      },
+    };
+  };
+
+  it.each([
+    ["invalid JSON", "{truncated"],
+    ["unreadable record", '{"version":2,"workbench":{"bad":true}}'],
+    [
+      "partially damaged backups",
+      '{"version":2,"workbench":{"editor.background":{"existed":false},"bad":true}}',
+    ],
+    [
+      "missing original value",
+      '{"version":2,"workbench":{"editor.background":{"existed":true,"appliedValue":"#222222"}}}',
+    ],
+    [
+      "missing ownership evidence",
+      '{"version":2,"workbench":{"editor.background":{"existed":true,"value":"#999999"}}}',
+    ],
+    [
+      "missing nested original",
+      '{"version":2,"semanticEntries":[{"path":["rules","keyword"],"existed":true,"pendingAppliedValue":"#222222"}]}',
+    ],
+    [
+      "missing nested ownership evidence",
+      '{"version":2,"semanticEntries":[{"path":["rules","keyword"],"existed":false}]}',
+    ],
+    ["newer journal", '{"version":3,"workbench":{"editor.background":{"existed":false}}}'],
+    ["newer tombstone", '{"version":3,"cleared":true}'],
+  ])("preserves a mirror with %s, then recovers after repair", async (_case, damaged) => {
+    const { file, open, background } = createProfile();
+    writeFileSync(file, damaged);
+    const { controller, globalState } = open({
+      version: 2,
+      workbench: { "editor.background": { existed: false, appliedValue: "#222222" } },
+    });
+    const payload = colors("#ff3311");
+    await expect(controller.revertTheme(true)).rejects.toThrow(/recovery/i);
+    await expect(controller.applyLiveThemePayload(payload)).rejects.toThrow(/recovery/i);
+    expect(config.update).not.toHaveBeenCalled();
+    expect(globalState.update).not.toHaveBeenCalled();
+    expect(readFileSync(file, "utf8")).toBe(damaged);
+    writeFileSync(file, JSON.stringify({ version: 2, cleared: true }));
+    await controller.applyLiveThemePayload(payload);
+    expect(background()).toBe("#ff3311");
+    await expect(controller.revertTheme(true)).resolves.toBe(true);
+    expect(background()).toBe("#222222");
+  });
+
+  it("requests another decision after a newer window applies, even when its cache update failed", async () => {
+    const { open, background } = createProfile();
+    const first = open();
+    const second = open();
+    await first.controller.applyLiveThemePayload(colors("#ff3311"));
+    second.globalState.update
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("cache write failed"));
+    await second.controller.applyLiveThemePayload(colors("#004488"));
+    await expect(first.controller.revertTheme(true)).rejects.toThrow(/another window/i);
+    expect(background()).toBe("#004488");
+    expect(second.controller.getAppliedState()).toEqual(first.controller.getAppliedState());
+    await expect(first.controller.revertTheme(true)).resolves.toBe(true);
+    expect(background()).toBe("#222222");
+    await expect(second.controller.revertTheme(true)).resolves.toBe(false);
+  });
+
+  it("keeps an older unmarked backup readable after a new color is applied", async () => {
+    const { open, background } = createProfile();
+    const { controller } = open({
+      version: 1,
+      workbench: {
+        "editor.background": { existed: true, value: "#999999" },
+      },
+    });
+    await controller.applyLiveThemePayload(
+      sanitizeThemePayload({ [root]: { "editor.foreground": "#ff3311" } }),
+    );
+    await expect(open().controller.revertTheme(true)).resolves.toBe(true);
+    expect(background()).toBe("#999999");
+  });
+
+  it("uses the legacy cache only if no mirror exists and honors an explicit clear", async () => {
+    const { open, background } = createProfile();
+    const legacy = {
+      workbench: {
+        "editor.background": { existed: true, value: "#999999", appliedValue: "#222222" },
+      },
+    };
+    await expect(open(legacy).controller.revertTheme(true)).resolves.toBe(true);
+    expect(background()).toBe("#999999");
+    expect(open(legacy).controller.hasAppliedState()).toBe(false);
+  });
+});
+
 describe("VS Code host theme mismatch safety, installed-theme restore, and deeplink ACK", () => {
+  it.each(["live", "apply"])(
+    "blocks %s on conflict until explicit retry and reports a true no-op after Revert",
+    async (action) => {
+      const mock = createStoreFixture();
+      const store = createStudioDraftStore({ transport: mock.transport });
+      const settings = new Map<string, unknown>();
+      const root = "workbench.colorCustomizations";
+      let blocked = true;
+      config.inspect.mockImplementation((key: string) => ({
+        globalValue: settings.get(key),
+        workspaceValue: blocked && key === root ? { "editor.background": "#372468" } : undefined,
+      }));
+      config.update.mockImplementation(async (key: string, value: unknown) => {
+        if (value === undefined) settings.delete(key);
+        else settings.set(key, value);
+      });
+      const controller = createThemeApplyController(new ExtensionState());
+      const notices: string[] = [];
+      const responses: BridgeResultMessage[] = [];
+      const handler = createWebviewMessageHandler({
+        ...controller,
+        revertTheme: () => controller.revertTheme(true),
+        studioDraftStorage: createStudioDraftStorage({
+          get: () => undefined,
+          update: async () => {},
+        }),
+        postToPanel: async (data) => {
+          const message = parseBridgeResultMessage(data);
+          if (message) {
+            responses.push(message);
+            mock.emitResult(message);
+          }
+          return true;
+        },
+        onWarning: (message) => notices.push(message),
+        onError: (message) => notices.push(message),
+        copyText: async () => {},
+        flushPendingApplyRecipe: async () => {},
+        postCurrentThemeSnapshot: async () => {},
+        postInstalledThemes: async () => {},
+        postInstalledThemeSnapshot: async () => {},
+      });
+      const deliverLatest = async () => {
+        await handler.handleMessage({
+          type: "apply-theme",
+          colorsOnly: true,
+          ...mock.postedApplies.at(-1),
+        });
+        await handler.liveApplyQueue.waitForIdle();
+      };
+      store.start();
+      mock.emitDraftState({
+        type: "studio-draft-state",
+        ok: true,
+        draft: null,
+        requestId: mock.postedRestores[0],
+      });
+      store.setUiColor("background", "#151922");
+      if (action === "live") store.setLiveEnabled(true);
+      else store.applyExplicit();
+      await deliverLatest();
+      expect(responses[0]).toMatchObject({ ok: false, reason: "settings-conflict" });
+      const { hostApply } = store.getState();
+      expect(hostApply).toMatchObject({
+        status: "error",
+        liveEnabled: false,
+        hasHostAppliedState: false,
+      });
+      expect(hostApply.lastError).toMatch(
+        /Workspace settings.*workbench.colorCustomizations.*editor.background/,
+      );
+      expect(notices[0]).toContain(hostApply.lastError);
+      expect(settings.size).toBe(0);
+      expect(store.getState().editing.theme.ui.background).toBe("#151922");
+      blocked = false;
+      store.setUiColor("background", "#203655");
+      expect(mock.postedApplies).toHaveLength(1);
+      store.retryHostAction();
+      await deliverLatest();
+      expect(settings.get(root)).toMatchObject({ "editor.background": "#203655" });
+      expect(store.getState().hostApply).toMatchObject({
+        status: "applied",
+        liveEnabled: false,
+        hasHostAppliedState: true,
+      });
+      const revert = store.revertHostTheme();
+      await handler.handleMessage({ type: "revert-theme", requestId: revert.requestId });
+      expect(settings.size).toBe(0);
+      for (const [key, value] of Object.entries(mock.postedApplies.at(-1)!.payload)) {
+        if (value && Object.keys(value).length) settings.set(key, value);
+      }
+      store.applyExplicit();
+      await deliverLatest();
+      expect(controller.hasAppliedState()).toBe(false);
+      expect(responses.at(-1)).toMatchObject({ ok: true, changed: false, hasAppliedState: false });
+      expect(responses.at(-1)).not.toHaveProperty("appliedAt");
+      expect(store.getState().hostApply).toMatchObject({
+        status: "unchanged",
+        hasHostAppliedState: false,
+        lastAppliedAt: null,
+      });
+      store.dispose();
+    },
+  );
+
   it("blocks silent partial apply after external host theme switch A -> B, supports 1-click full preview, and auto-clears mismatch when host returns to A", () => {
     const mock = createStoreFixture();
     const store = createStudioDraftStore({ transport: mock.transport });
@@ -369,6 +616,7 @@ describe("VS Code host theme mismatch safety, installed-theme restore, and deepl
         "workbench.colorCustomizations": { "editor.background": "#161616" },
       },
     });
+    await handler.liveApplyQueue.waitForIdle();
 
     expect(applyCalls).toHaveLength(0);
     expect(installedRefreshes).toBe(2);

@@ -30,6 +30,7 @@ const present = (
       },
       host: {
         status: "idle",
+        lastError: null,
         pendingKind: null,
         liveEnabled: false,
         lastAppliedAt: null,
@@ -79,6 +80,7 @@ describe("Extension Studio status presentation", () => {
           },
           host: {
             status: "idle",
+            lastError: null,
             pendingKind: null,
             liveEnabled: false,
             lastAppliedAt: null,
@@ -126,6 +128,20 @@ describe("Extension Studio status presentation", () => {
     expect(hostOnly.recovery).toEqual({
       message: "VS Code didn't respond. Draft kept · Live paused.",
       action: "retryHost",
+    });
+  });
+
+  it("shows a host refusal verbatim without claiming timeout or a successful write", () => {
+    const message =
+      "Blocked by Workspace settings overriding workbench.colorCustomizations / editor.background.";
+    const draft = { status: "saved", hydrated: true } as const;
+    const blocked = present(draft, { status: "error", lastError: message });
+    expect(blocked.recovery).toEqual({ message, action: "retryHost" });
+    expect(blocked.applied).toEqual({ text: "Unapplied", danger: true });
+    expect(blocked.live.summaryLabel).toBe("Off");
+    expect(present(draft, { status: "unchanged" }).applied).toEqual({
+      text: "No changes",
+      danger: false,
     });
   });
 

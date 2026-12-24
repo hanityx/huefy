@@ -1,17 +1,17 @@
-import type {
-  AppliedState,
-  KeyBackup,
-  OwnedTextMateRule,
-  RootExistenceMap,
-  SemanticBackupEntry,
-  ThemePayload,
+import {
+  JOURNAL_VERSION,
+  type AppliedState,
+  type KeyBackup,
+  type OwnedTextMateRule,
+  type RootExistenceMap,
+  type SemanticBackupEntry,
+  type ThemePayload,
 } from "../protocol/stateGuards";
 
 // Only used to recover profiles that selected the retired theme slot.
 export const HUEFY_THEME_LABEL = "Huefy";
 
 export const BASE_COLOR_THEME = "Default Dark Modern";
-const JOURNAL_VERSION = 2;
 
 export const THEME_SETTING_KEYS = [
   "editor.fontFamily",
@@ -201,6 +201,26 @@ const asOwnedTextMateRule = (input: unknown): OwnedTextMateRule | null => {
     }
   }
   return null;
+};
+
+// An identical user rule may precede ours. Never downgrade the copy count
+// when a later manual edit removes or changes the Huefy copy.
+const countedRule = (rule: OwnedTextMateRule, rules: unknown) => {
+  const { expectedCopies = 1, ...value } = rule;
+  const copies = Array.isArray(rules) ? rules.filter((item) => deepEqual(item, value)).length : 0;
+  return copies > expectedCopies ? { ...deepClone(rule), expectedCopies: copies } : deepClone(rule);
+};
+
+const ownedRuleIndex = (rules: unknown[], { expectedCopies = 1, ...value }: OwnedTextMateRule) => {
+  let last = -1;
+  let copies = 0;
+  for (let i = rules.length - 1; i >= 0; i--) {
+    if (!deepEqual(rules[i], value)) continue;
+    if (last < 0) last = i;
+    copies++;
+    if (copies === expectedCopies) return last;
+  }
+  return -1;
 };
 
 const pathsEqual = (a: string[], b: string[]): boolean =>
@@ -445,25 +465,13 @@ const buildThemeApplyPlan = ({
             (owned) => canonicalScopeSignature(owned.scope) === incomingSignature,
           );
 
-          if (existingOwnedIndex >= 0) {
-            const previousOwned = ownedRules[existingOwnedIndex];
-            let matchedIndex = -1;
-            for (let i = currentRules.length - 1; i >= 0; i -= 1) {
-              if (deepEqual(currentRules[i], previousOwned)) {
-                matchedIndex = i;
-                break;
-              }
-            }
-            if (matchedIndex >= 0) {
-              currentRules[matchedIndex] = deepClone(incomingRule);
-            } else {
-              currentRules.push(deepClone(incomingRule));
-            }
-            ownedRules[existingOwnedIndex] = deepClone(incomingRule);
-          } else {
-            currentRules.push(deepClone(incomingRule));
-            ownedRules.push(deepClone(incomingRule));
-          }
+          const previous = ownedRules[existingOwnedIndex];
+          const matched = previous ? ownedRuleIndex(currentRules, previous) : -1;
+          if (matched >= 0) currentRules[matched] = deepClone(incomingRule);
+          else currentRules.push(deepClone(incomingRule));
+          const owner = countedRule(incomingRule, currentRules);
+          if (previous) ownedRules[existingOwnedIndex] = owner;
+          else ownedRules.push(owner);
         }
 
         token.textMateRules = currentRules;
@@ -589,7 +597,10 @@ const reconcileBackupEntry = (
   currentValue: unknown,
 ): KeyBackup | null => {
   if (backup.pendingAppliedValue === undefined) {
-    return deepClone(backup);
+    if (backup.appliedValue !== undefined) return deepClone(backup);
+    // Only legacy overlays can lack an owner. When carrying one into v2,
+    // keep its original but limit future restores to the value observed now.
+    return currentExists ? { ...deepClone(backup), appliedValue: deepClone(currentValue) } : null;
   }
   const next: KeyBackup = {
     existed: backup.existed,
@@ -614,18 +625,11 @@ const resolveOwnedRules = (state: AppliedState, rules: unknown): OwnedTextMateRu
   const committed = state.ownedTextMateRules ?? [];
   if (!state.pendingOwnedTextMateRules?.length || !Array.isArray(rules)) return committed;
   const owned = new Map(committed.map((rule) => [canonicalScopeSignature(rule.scope), rule]));
-  for (const { expectedCopies, ...pending } of state.pendingOwnedTextMateRules) {
-    if (expectedCopies && rules.filter((rule) => deepEqual(rule, pending)).length < expectedCopies)
-      continue;
+  for (const pending of state.pendingOwnedTextMateRules) {
     const scope = canonicalScopeSignature(pending.scope);
     const previous = owned.get(scope);
-    for (let i = rules.length - 1; i >= 0; i -= 1) {
-      if (previous && deepEqual(rules[i], previous)) break;
-      if (deepEqual(rules[i], pending)) {
-        owned.set(scope, pending);
-        break;
-      }
-    }
+    const priorIndex = previous ? ownedRuleIndex(rules, previous) : -1;
+    if (ownedRuleIndex(rules, pending) > priorIndex) owned.set(scope, pending);
   }
   return [...owned.values()];
 };
@@ -676,11 +680,19 @@ export const reconcilePendingAppliedState = (
   if (reconciled.semanticEntries && reconciled.semanticEntries.length > 0) {
     const nextEntries: SemanticBackupEntry[] = [];
     for (const entry of reconciled.semanticEntries) {
+      // A manual shorthand replaces the entire rule. Retire old children
+      // before preparing a journal, not just when merging the final payload.
+      if (
+        entry.path.at(-3) === "rules" &&
+        typeof readNestedSemanticValue(current.semantic, entry.path.slice(0, -1)).value === "string"
+      )
+        continue;
+      const actual = readNestedSemanticValue(current.semantic, entry.path);
       if (entry.pendingAppliedValue === undefined) {
-        nextEntries.push(deepClone(entry));
+        const backup = reconcileBackupEntry(entry, actual.existed, actual.value);
+        if (backup) nextEntries.push({ ...backup, path: [...entry.path] });
         continue;
       }
-      const actual = readNestedSemanticValue(current.semantic, entry.path);
       const nextEntry: SemanticBackupEntry = {
         path: [...entry.path],
         existed: entry.existed,
@@ -766,7 +778,11 @@ export const buildPreparedJournalState = (
   previous: AppliedState | null,
   next: AppliedState,
   plannedRules?: unknown,
+  previousRules?: unknown,
 ): AppliedState => {
+  const textMateRulesExisted = previous?.textMateRulesExisted ?? next.textMateRulesExisted;
+  const containers = deepClone(previous?.semanticContainers ?? []);
+  for (const path of next.semanticContainers ?? []) addContainerIfMissing(containers, path);
   const prepared: AppliedState = {
     version: next.version ?? JOURNAL_VERSION,
     workbench: prepareBackupMap(previous?.workbench, next.workbench),
@@ -776,28 +792,25 @@ export const buildPreparedJournalState = (
     colorTheme: next.colorTheme
       ? prepareKeyBackup(previous?.colorTheme ?? undefined, next.colorTheme)
       : null,
-    ...(next.textMateRulesExisted !== undefined
-      ? { textMateRulesExisted: next.textMateRulesExisted }
+    ...(textMateRulesExisted !== undefined ? { textMateRulesExisted } : {}),
+    ...(containers.length ? { semanticContainers: containers } : {}),
+    ...(previous?.rootExisted || next.rootExisted
+      ? { rootExisted: { ...previous?.rootExisted, ...next.rootExisted } }
       : {}),
-    ...(next.semanticContainers ? { semanticContainers: deepClone(next.semanticContainers) } : {}),
-    ...(next.rootExisted ? { rootExisted: { ...next.rootExisted } } : {}),
   };
 
-  if (previous?.ownedTextMateRules && previous.ownedTextMateRules.length > 0) {
-    prepared.ownedTextMateRules = deepClone(previous.ownedTextMateRules);
+  if (previous?.ownedTextMateRules?.length) {
+    prepared.ownedTextMateRules = previous.ownedTextMateRules.map((rule) =>
+      countedRule(rule, previousRules),
+    );
   }
-  if (next.ownedTextMateRules && next.ownedTextMateRules.length > 0) {
-    if (!deepEqual(previous?.ownedTextMateRules, next.ownedTextMateRules)) {
-      // An identical user rule alone isn't proof that our pending write landed.
-      prepared.pendingOwnedTextMateRules = next.ownedTextMateRules.map((rule) => {
-        const count = Array.isArray(plannedRules)
-          ? plannedRules.filter((planned) => deepEqual(planned, rule)).length
-          : 0;
-        return count > 1 ? { ...deepClone(rule), expectedCopies: count } : deepClone(rule);
-      });
-    } else if (!prepared.ownedTextMateRules) {
-      prepared.ownedTextMateRules = deepClone(next.ownedTextMateRules);
-    }
+  if (
+    next.ownedTextMateRules?.length &&
+    !deepEqual(previous?.ownedTextMateRules, next.ownedTextMateRules)
+  ) {
+    prepared.pendingOwnedTextMateRules = next.ownedTextMateRules.map((rule) =>
+      countedRule(rule, plannedRules),
+    );
   }
 
   if (next.semanticEntries && next.semanticEntries.length > 0) {
@@ -805,23 +818,13 @@ export const buildPreparedJournalState = (
       const prevEntry = previous?.semanticEntries?.find((candidate) =>
         pathsEqual(candidate.path, nextEntry.path),
       );
-      const entry: SemanticBackupEntry = {
-        path: [...nextEntry.path],
-        existed: nextEntry.existed,
-        ...(hasOwn(nextEntry, "value") ? { value: deepClone(nextEntry.value) } : {}),
-      };
-      if (prevEntry && prevEntry.appliedValue !== undefined) {
-        entry.appliedValue = deepClone(prevEntry.appliedValue);
-      }
-      if (nextEntry.appliedValue !== undefined) {
-        if (!prevEntry || !deepEqual(prevEntry.appliedValue, nextEntry.appliedValue)) {
-          entry.pendingAppliedValue = deepClone(nextEntry.appliedValue);
-        } else if (entry.appliedValue === undefined) {
-          entry.appliedValue = deepClone(nextEntry.appliedValue);
-        }
-      }
-      return entry;
+      return { path: [...nextEntry.path], ...prepareKeyBackup(prevEntry, nextEntry) };
     });
+  }
+  for (const entry of previous?.semanticEntries ?? []) {
+    if (!prepared.semanticEntries?.some((item) => pathsEqual(item.path, entry.path))) {
+      (prepared.semanticEntries ??= []).push(deepClone(entry));
+    }
   }
 
   return prepared;
@@ -929,12 +932,8 @@ export const buildRevertPlan = ({
   if (hasOwnedTextMateRules && Array.isArray(token.textMateRules)) {
     const nextRules = deepClone(token.textMateRules);
     for (const ownedRule of ownedRulesToRemove) {
-      for (let i = nextRules.length - 1; i >= 0; i -= 1) {
-        if (deepEqual(nextRules[i], ownedRule)) {
-          nextRules.splice(i, 1);
-          break;
-        }
-      }
+      const index = ownedRuleIndex(nextRules, ownedRule);
+      if (index >= 0) nextRules.splice(index, 1);
     }
 
     if (nextRules.length === 0 && appliedState.textMateRulesExisted === false) {

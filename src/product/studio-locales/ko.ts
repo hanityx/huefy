@@ -82,6 +82,8 @@ export default {
   "state.liveOff": "끔",
   "state.liveOn": "켬",
   "state.notApplied": "미적용",
+  "state.unchanged": "변경 없음",
+  "status.sendFailed": "VS Code로 요청을 보내지 못했습니다.",
   "state.unappliedChanges": "미적용 변경",
   "state.saveFailed": "저장 실패",
   "state.sourcePrefix": "기준",

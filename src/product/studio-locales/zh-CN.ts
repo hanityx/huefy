@@ -82,6 +82,8 @@ export default {
   "state.liveOff": "关",
   "state.liveOn": "开",
   "state.notApplied": "尚未应用",
+  "state.unchanged": "无更改",
+  "status.sendFailed": "无法将请求发送到 VS Code。",
   "state.unappliedChanges": "有未应用的更改",
   "state.saveFailed": "保存失败",
   "state.sourcePrefix": "来源",

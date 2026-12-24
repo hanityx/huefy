@@ -11,6 +11,15 @@ export type ThemePayload = {
   "terminal.integrated.lineHeight": number | undefined;
 };
 
+export class SettingsConflictError extends Error {}
+export const JOURNAL_VERSION = 2;
+
+export type ApplyModeOptions = { colorsOnly?: boolean; replaceColors?: boolean };
+export type ApplyPayload = (
+  payload: ThemePayload,
+  options?: ApplyModeOptions,
+) => Promise<{ changed: boolean } | void>;
+
 export type KeyBackup = {
   existed: boolean;
   value?: unknown;
@@ -21,15 +30,11 @@ export type KeyBackup = {
 export type OwnedTextMateRule = {
   scope: string | string[];
   settings: Record<string, unknown>;
+  /** Journal metadata only. Never write this field into VS Code's settings. */
+  expectedCopies?: number;
 };
 
-export type SemanticBackupEntry = {
-  path: string[];
-  existed: boolean;
-  value?: unknown;
-  appliedValue?: unknown;
-  pendingAppliedValue?: unknown;
-};
+export type SemanticBackupEntry = KeyBackup & { path: string[] };
 
 export type RootExistenceMap = {
   workbench?: boolean;
@@ -45,7 +50,7 @@ export type AppliedState = {
   settings: Record<string, KeyBackup>;
   colorTheme: KeyBackup | null;
   ownedTextMateRules?: OwnedTextMateRule[];
-  pendingOwnedTextMateRules?: (OwnedTextMateRule & { expectedCopies?: number })[];
+  pendingOwnedTextMateRules?: OwnedTextMateRule[];
   textMateRulesExisted?: boolean;
   semanticEntries?: SemanticBackupEntry[];
   semanticContainers?: string[][];
@@ -78,6 +83,7 @@ const sanitizeKeyBackup = (input: unknown): KeyBackup | null => {
   if (typeof input.existed !== "boolean") return null;
 
   const hasValue = Object.prototype.hasOwnProperty.call(input, "value");
+  if (input.existed && (!hasValue || input.value === undefined)) return null;
   const hasAppliedValue = Object.prototype.hasOwnProperty.call(input, "appliedValue");
   const hasPendingAppliedValue = Object.prototype.hasOwnProperty.call(input, "pendingAppliedValue");
 
@@ -106,7 +112,7 @@ const sanitizeBackupMap = (input: unknown): Record<string, KeyBackup> => {
   return next;
 };
 
-const sanitizeOwnedTextMateRule = (input: unknown, pending: boolean) => {
+const sanitizeOwnedTextMateRule = (input: unknown) => {
   if (!isPlainObject(input)) return null;
   const rawScope = input.scope;
   let scope: string | string[] | null = null;
@@ -120,24 +126,24 @@ const sanitizeOwnedTextMateRule = (input: unknown, pending: boolean) => {
   }
   if (!scope) return null;
   if (!isPlainObject(input.settings)) return null;
-
+  const { expectedCopies } = input;
+  if (
+    expectedCopies !== undefined &&
+    (typeof expectedCopies !== "number" ||
+      !Number.isSafeInteger(expectedCopies) ||
+      expectedCopies < 1)
+  )
+    return null;
   return {
     scope,
     settings: { ...input.settings },
-    ...(pending &&
-    typeof input.expectedCopies === "number" &&
-    Number.isSafeInteger(input.expectedCopies) &&
-    input.expectedCopies > 1
-      ? { expectedCopies: input.expectedCopies }
-      : {}),
+    ...(expectedCopies !== undefined ? { expectedCopies } : {}),
   };
 };
 
-const sanitizeOwnedTextMateRules = (input: unknown, pending = false) => {
+const sanitizeOwnedTextMateRules = (input: unknown) => {
   if (!Array.isArray(input)) return undefined;
-  const list = input
-    .map((rule) => sanitizeOwnedTextMateRule(rule, pending))
-    .filter((item) => item !== null);
+  const list = input.map(sanitizeOwnedTextMateRule).filter((item) => item !== null);
   return list.length > 0 ? list : undefined;
 };
 
@@ -152,21 +158,8 @@ const sanitizeStringPath = (input: unknown): string[] | null => {
 const sanitizeSemanticBackupEntry = (input: unknown): SemanticBackupEntry | null => {
   if (!isPlainObject(input)) return null;
   const path = sanitizeStringPath(input.path);
-  if (!path || typeof input.existed !== "boolean") return null;
-  const hasValue = Object.prototype.hasOwnProperty.call(input, "value");
-  const hasAppliedValue = Object.prototype.hasOwnProperty.call(input, "appliedValue");
-  const hasPendingAppliedValue = Object.prototype.hasOwnProperty.call(input, "pendingAppliedValue");
-  return {
-    path,
-    existed: input.existed,
-    ...(hasValue ? { value: input.value } : {}),
-    ...(hasAppliedValue && input.appliedValue !== undefined
-      ? { appliedValue: input.appliedValue }
-      : {}),
-    ...(hasPendingAppliedValue && input.pendingAppliedValue !== undefined
-      ? { pendingAppliedValue: input.pendingAppliedValue }
-      : {}),
-  };
+  const backup = sanitizeKeyBackup(input);
+  return path && backup ? { path, ...backup } : null;
 };
 
 const sanitizeSemanticEntries = (input: unknown): SemanticBackupEntry[] | undefined => {
@@ -224,9 +217,26 @@ export const sanitizeThemePayload = (
   };
 };
 
+const supportedJournalVersion = (version: unknown) =>
+  version === undefined || version === 1 || version === JOURNAL_VERSION;
+
+export const parseAppliedJournal = (input: unknown): AppliedState | null | "future" | "damaged" => {
+  if (input === undefined) return null;
+  if (!isPlainObject(input)) return "damaged";
+  if (typeof input.version === "number" && input.version > JOURNAL_VERSION) return "future";
+  if (!supportedJournalVersion(input.version)) return "damaged";
+  if (input.cleared === true) {
+    return Object.keys(input).every((key) => key === "version" || key === "cleared")
+      ? null
+      : "damaged";
+  }
+  return sanitizeAppliedState(input) ?? "damaged";
+};
+
 export const sanitizeAppliedState = (input: unknown): AppliedState | null => {
   const raw = toRecord(input);
   if (Object.keys(raw).length === 0) return null;
+  if (!supportedJournalVersion(raw.version)) return null;
 
   const workbench = sanitizeBackupMap(raw.workbench);
   const token = sanitizeBackupMap(raw.token);
@@ -234,14 +244,57 @@ export const sanitizeAppliedState = (input: unknown): AppliedState | null => {
   const settings = sanitizeBackupMap(raw.settings);
   const colorTheme = sanitizeKeyBackup(raw.colorTheme);
   const ownedTextMateRules = sanitizeOwnedTextMateRules(raw.ownedTextMateRules);
-  const pendingOwnedTextMateRules = sanitizeOwnedTextMateRules(raw.pendingOwnedTextMateRules, true);
+  const pendingOwnedTextMateRules = sanitizeOwnedTextMateRules(raw.pendingOwnedTextMateRules);
   const textMateRulesExisted =
     typeof raw.textMateRulesExisted === "boolean" ? raw.textMateRulesExisted : undefined;
   const semanticEntries = sanitizeSemanticEntries(raw.semanticEntries);
   const semanticContainers = sanitizeSemanticContainers(raw.semanticContainers);
   const rootExisted = sanitizeRootExisted(raw.rootExisted);
-  const version =
-    typeof raw.version === "number" && Number.isFinite(raw.version) ? raw.version : undefined;
+  const version = raw.version;
+
+  // V2 writes an owner for each overlay entry. Without it, Revert would treat
+  // a damaged record as an unconditional legacy restore. The retired theme
+  // slot has its own legacy matching rule and is intentionally excluded.
+  if (version === JOURNAL_VERSION) {
+    const overlays = [workbench, token, semantic, settings].flatMap((map) => Object.values(map));
+    if (
+      [...overlays, ...(semanticEntries ?? [])].some(
+        (entry) => entry.appliedValue === undefined && entry.pendingAppliedValue === undefined,
+      )
+    )
+      return null;
+  }
+
+  // Reject partial decoding: writing the sanitized subset would discard backups.
+  for (const [key, entries] of Object.entries({ workbench, token, semantic, settings })) {
+    const original = raw[key];
+    if (
+      original !== undefined &&
+      (!isPlainObject(original) || Object.keys(original).length !== Object.keys(entries).length)
+    )
+      return null;
+  }
+  for (const [key, entries] of Object.entries({
+    ownedTextMateRules,
+    pendingOwnedTextMateRules,
+    semanticEntries,
+    semanticContainers,
+  })) {
+    const original = raw[key];
+    if (
+      original !== undefined &&
+      (!Array.isArray(original) || original.length !== (entries?.length ?? 0))
+    )
+      return null;
+  }
+  if (raw.colorTheme != null && !colorTheme) return null;
+  if (raw.textMateRulesExisted !== undefined && textMateRulesExisted === undefined) return null;
+  if (
+    raw.rootExisted !== undefined &&
+    (!isPlainObject(raw.rootExisted) ||
+      Object.keys(raw.rootExisted).length !== Object.keys(rootExisted ?? {}).length)
+  )
+    return null;
 
   if (
     Object.keys(workbench).length === 0 &&

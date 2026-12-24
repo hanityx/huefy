@@ -461,10 +461,22 @@ export const KO_MESSAGES: Record<MessageKey, string> = {
   "themeDetail.deleteConfirm": "삭제 확인",
   "themeDetail.deleting": "삭제 중…",
   "themeDetail.deleteFailed": "테마가 삭제됐는지 확인하지 못했어요. 다시 시도해 주세요.",
-  "publish.deleteTokenNotSaved":
-    "테마를 등록했어요. 브라우저 저장소에 저장하지 못해 이 탭을 닫으면 삭제 권한도 사라져요.",
   "publish.errorStorageUnavailable":
     "익명 등록은 삭제 권한을 보관할 브라우저 저장소(localStorage 또는 sessionStorage)가 필요해요. 사이트 저장소를 허용하거나 공간을 비운 뒤 다시 시도해 주세요.",
-  "publish.deleteTokenEvicted":
-    "테마를 등록했어요. 이 브라우저는 최근 {{limit}}개 테마의 삭제 권한만 보관해서 가장 오래된 권한을 지웠어요.",
+  "publish.deleteTokenNotSaved":
+    "테마를 등록했어요. 이 탭을 닫기 전에 삭제 키를 저장하거나 백업해 주세요.",
+  "publish.memoryOnly":
+    "테마를 등록했어요. 새로고침하거나 이 페이지를 떠나기 전에 삭제 키를 저장하거나 백업해 주세요.",
+  "publish.keepKey":
+    "삭제 키는 비공개로 보관해 주세요. 브라우저 데이터와 백업을 모두 잃으면 삭제 권한도 사라져요.",
+  "publish.sessionOnly": "재시도와 삭제는 이 탭에서만 가능해요. 닫기 전에 키를 백업해 주세요.",
+  "publish.retry": "{{name}} 다시 시도",
+  "publish.expired": "재시도 기한이 지났어요. 새로 등록하기 전에 테마 목록을 확인해 주세요.",
+  "publish.startNew": "새로 등록",
+  "publish.saveKey": "키 다시 저장",
+  "publish.keySaved": "이 브라우저에 삭제 키를 저장했어요.",
+  "publish.saveFailed": "키를 저장하지 못했어요. 공간을 비우고 다시 시도해 주세요.",
+  "publish.backupKey": "삭제 키 백업",
+  "publish.restoreKey": "삭제 키 복원",
+  "publish.invalidBackup": "이 사이트에서 이 테마의 삭제 키를 백업한 파일을 선택해 주세요.",
 };

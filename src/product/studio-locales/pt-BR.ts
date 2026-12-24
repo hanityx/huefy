@@ -85,6 +85,8 @@ export default {
   "state.liveOff": "Desativado",
   "state.liveOn": "Ativado",
   "state.notApplied": "Não aplicado",
+  "state.unchanged": "Sem alterações",
+  "status.sendFailed": "Não foi possível enviar a solicitação ao VS Code.",
   "state.unappliedChanges": "Alterações não aplicadas",
   "state.saveFailed": "Falha ao salvar",
   "state.sourcePrefix": "ORIGEM",

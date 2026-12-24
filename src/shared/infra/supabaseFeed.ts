@@ -9,12 +9,17 @@ import {
 } from "@/shared/infra/supabaseConfig";
 import { getAnonymousClientSessionId } from "@/shared/infra/clientSession";
 import {
-  probeAnonDeleteTokenStorage,
+  getAnonDeleteAccess,
   removeAnonDeleteToken,
   saveAnonDeleteToken,
-  type SaveAnonDeleteTokenResult,
 } from "@/shared/infra/anonDeleteTokens";
 
+import {
+  beginPublication,
+  finishPublication,
+  UUID,
+  type PublicationInput,
+} from "./pendingPublications";
 export { supabaseConfigured } from "@/shared/infra/supabaseConfig";
 
 export interface ThemeRow {
@@ -66,6 +71,7 @@ export type PublishErrorCode =
   | "publication_removed"
   | "publish_disabled"
   | "storage_unavailable"
+  | "expired"
   | "unconfirmed"
   | "failed";
 
@@ -83,7 +89,7 @@ export type PublishAnonResult = {
   theme: ThemeRow;
   deleteToken: string;
   /** Whether the delete token survived in browser storage (see anonDeleteTokens). */
-  deleteTokenStorage: SaveAnonDeleteTokenResult;
+  deleteTokenStorage: NonNullable<ReturnType<typeof saveAnonDeleteToken>>;
 };
 
 export type LikeMutationResult = {
@@ -349,66 +355,21 @@ export async function publishTheme(input: {
   return rows[0];
 }
 
-// Keep one intent per payload until the reply and deletion right arrive.
-// Lock only the read/create step, never the network round trip.
-async function pendingPublication(body: string, form?: Map<string, string>) {
-  const area = probeAnonDeleteTokenStorage();
-  if (area === "none") throw new PublishApiError("storage_unavailable");
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body));
-  const key = "huefy:publish:v1:" + btoa(String.fromCharCode(...new Uint8Array(digest)));
-  const begin = () => {
-    const storage = area === "local" ? window.localStorage : window.sessionStorage;
-    // A different tab may already have recovered or deleted this publication.
-    // Keep the open form's ID without overwriting a newer form's pending request.
-    const retry = form?.get(key);
-    const requestId = retry ?? storage.getItem(key) ?? crypto.randomUUID();
-    if (!retry) {
-      storage.setItem(key, requestId);
-      form?.set(key, requestId);
-    }
-    return {
-      requestId,
-      finish(rejected = false) {
-        if (rejected) form?.delete(key);
-        try {
-          if (storage.getItem(key) === requestId) storage.removeItem(key);
-        } catch {
-          // A confirmed publish must not look failed if storage becomes unavailable.
-        }
-      },
-    };
-  };
-  try {
-    return await (globalThis.navigator?.locks?.request(key, begin) ?? begin());
-  } catch {
-    throw new PublishApiError("storage_unavailable");
-  }
-}
-
 /** Publish a recipe anonymously via /api/publish (v1 zero-account flow). */
-export async function publishThemeAnon(input: {
-  name: string;
-  handle?: string;
-  recipe: ThemeRecipe;
-  parentId?: string | null;
-  intent?: Map<string, string>;
-}): Promise<PublishAnonResult> {
+export async function publishThemeAnon(input: PublicationInput): Promise<PublishAnonResult> {
   if (!supabaseConfigured) {
     throw new PublishApiError("failed", "Supabase is not configured");
   }
-  const data = {
-    name: input.name,
-    handle: input.handle?.trim() || undefined,
-    recipe: clampRecipe({ ...input.recipe, name: input.name }),
-    parentId: input.parentId ?? null,
-  };
-  const intent = await pendingPublication(JSON.stringify(data), input.intent);
+  const intent = await beginPublication(input).catch(() => {
+    throw new PublishApiError("storage_unavailable");
+  });
+  if (!intent) throw new PublishApiError("expired");
   let res: Response;
   try {
     res = await fetch("/api/publish", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...data, requestId: intent.requestId }),
+      body: JSON.stringify({ ...intent.data, requestId: intent.requestId }),
     });
   } catch {
     throw new PublishApiError("unconfirmed", "Network error during publish");
@@ -428,9 +389,11 @@ export async function publishThemeAnon(input: {
     const errCode = typeof payload?.error === "string" ? payload.error : "";
     // A validation rejection ends the attempt. A transient failure must keep the
     // shared recovery ID; a deleted publication still belongs to the old form.
-    if (res.status === 410) intent.finish();
-    else if (res.status === 409 || res.status === 422 || errCode === "invalid_payload")
-      intent.finish(true);
+    if (res.status === 410) await finishPublication(intent);
+    else if (res.status === 409 || res.status === 422 || errCode === "invalid_payload") {
+      await finishPublication(intent);
+      input.intent?.delete(intent.key);
+    }
     if (errCode === "publication_removed") throw new PublishApiError("publication_removed");
     if (errCode === "title_not_allowed") throw new PublishApiError("title_not_allowed");
     if (errCode === "invalid_title") throw new PublishApiError("invalid_title");
@@ -451,13 +414,14 @@ export async function publishThemeAnon(input: {
 
   const rawTheme = payload?.theme as ThemeRow | undefined;
   const deleteToken = typeof payload?.deleteToken === "string" ? payload.deleteToken : "";
-  if (!rawTheme || typeof rawTheme.id !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(deleteToken)) {
+  if (!rawTheme || typeof rawTheme.id !== "string" || !UUID.test(rawTheme.id)) {
     throw new PublishApiError("unconfirmed", "Invalid publish response");
   }
 
   const theme = normalizeThemeRow(rawTheme);
-  const deleteTokenStorage = saveAnonDeleteToken(theme.id, deleteToken);
-  intent.finish();
+  const deleteTokenStorage = saveAnonDeleteToken(theme.id, deleteToken, intent);
+  if (!deleteTokenStorage) throw new PublishApiError("unconfirmed", "Invalid publish response");
+  if (deleteTokenStorage === "local") await finishPublication(intent);
   return { theme, deleteToken, deleteTokenStorage };
 }
 
@@ -475,6 +439,7 @@ export async function deleteThemeAnon(
   if (res.ok || res.status === 404) {
     const payload = await res.json().catch(() => null);
     if (res.ok ? payload?.deleted === true : payload?.error === "not_found") {
+      await finishPublication(getAnonDeleteAccess(themeId)?.pending);
       removeAnonDeleteToken(themeId);
       return res.ok ? "deleted" : "not_found";
     }

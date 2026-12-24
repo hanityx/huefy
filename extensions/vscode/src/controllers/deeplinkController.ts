@@ -2,9 +2,8 @@ import * as vscode from "vscode";
 import { parseApplyDeeplink } from "../protocol/deeplink";
 import type { ExtensionState } from "../host/extensionState";
 import type { createLatestOnlyLiveApplyQueue } from "../host/liveApplyQueue";
-import { sanitizeThemePayload, type ThemePayload } from "../protocol/stateGuards";
+import { sanitizeThemePayload, type ApplyPayload } from "../protocol/stateGuards";
 import { hasThemePayloadEntries } from "../themeArtifacts/themeApply";
-import type { ApplyModeOptions } from "./applyController";
 import type { QueuedLiveApplyItem } from "./messageController";
 
 // External URI boundary for vscode:// apply links.
@@ -16,7 +15,7 @@ type HandleApplyDeeplinkOptions = {
   uri: vscode.Uri;
   openPanel: (context: vscode.ExtensionContext) => Promise<void>;
   flushPendingApplyRecipe: () => Promise<void>;
-  applyThemePayloadByMode: (payload: ThemePayload, options?: ApplyModeOptions) => Promise<void>;
+  applyThemePayloadByMode: ApplyPayload;
   getLiveApplyQueue: () => LiveApplyQueue | null;
 };
 

@@ -525,16 +525,21 @@ export function ExtensionStudio({
       // Reconcile pending deeplink apply ACK strictly from confirmed host apply-result.
       const pendingDeeplink = pendingDeeplinkRef.current;
       if (pendingDeeplink) {
-        if (
-          current.hostApply.lastAckedRequestId === pendingDeeplink.requestId &&
-          current.hostApply.status === "applied"
-        ) {
+        if (current.hostApply.lastAckedRequestId === pendingDeeplink.requestId) {
           pendingDeeplinkRef.current = null;
-          setStatusFeedback(tx("status.applied", { name: pendingDeeplink.name }));
+          setStatusFeedback(
+            current.hostApply.status === "unchanged"
+              ? tx("state.unchanged")
+              : tx("status.applied", { name: pendingDeeplink.name }),
+          );
         } else if (current.hostApply.pendingRequestId !== pendingDeeplink.requestId) {
           pendingDeeplinkRef.current = null;
           if (current.hostApply.status === "error" || current.hostApply.status === "unknown") {
-            setStatusFeedback(tx("state.hostUnknown"));
+            setStatusFeedback(
+              current.hostApply.status === "unknown"
+                ? tx("state.hostUnknown")
+                : tx("state.notApplied"),
+            );
           }
         }
       }

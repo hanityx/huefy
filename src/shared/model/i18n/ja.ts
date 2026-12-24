@@ -471,10 +471,23 @@ export const JA_MESSAGES: Record<MessageKey, string> = {
   "themeDetail.deleteConfirm": "削除を確定",
   "themeDetail.deleting": "削除中…",
   "themeDetail.deleteFailed": "削除を確認できませんでした。もう一度お試しください。",
-  "publish.deleteTokenNotSaved":
-    "テーマを公開しました。ブラウザのストレージに保存できなかったため、削除できるのはこのタブを閉じるまでです。",
   "publish.errorStorageUnavailable":
     "匿名で公開するには、削除権限を保持するためにブラウザのストレージ（localStorage または sessionStorage）が必要です。サイトのストレージを許可するか空き容量を確保してから、もう一度お試しください。",
-  "publish.deleteTokenEvicted":
-    "テーマを公開しました。このブラウザは最新 {{limit}} 件のテーマの削除権限のみ保持するため、最も古い権限を削除しました。",
+  "publish.deleteTokenNotSaved":
+    "テーマを公開しました。このタブを閉じる前に削除キーを保存するか、バックアップしてください。",
+  "publish.memoryOnly":
+    "テーマを公開しました。再読み込みや移動の前に削除キーを保存するか、バックアップしてください。",
+  "publish.keepKey":
+    "削除キーは他の人に渡さないでください。ブラウザーのデータとバックアップの両方を失うと、テーマを削除できません。",
+  "publish.sessionOnly":
+    "再試行と削除はこのタブでのみ可能です。閉じる前にキーをバックアップしてください。",
+  "publish.retry": "再試行 · {{name}}",
+  "publish.expired": "再試行の期限が切れました。新しく公開する前にテーマ一覧を確認してください。",
+  "publish.startNew": "新規公開",
+  "publish.saveKey": "キーを再保存",
+  "publish.keySaved": "このブラウザーに削除キーを保存しました。",
+  "publish.saveFailed": "キーを保存できませんでした。空き容量を増やして再試行してください。",
+  "publish.backupKey": "削除キーをバックアップ",
+  "publish.restoreKey": "削除キーを復元",
+  "publish.invalidBackup": "このサイトとテーマに対応する削除キーのバックアップを選んでください。",
 };

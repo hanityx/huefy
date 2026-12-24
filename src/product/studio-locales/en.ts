@@ -81,6 +81,8 @@ const en = {
   "state.liveOff": "Off",
   "state.liveOn": "On",
   "state.notApplied": "Unapplied",
+  "state.unchanged": "No changes",
+  "status.sendFailed": "Could not send the request to VS Code.",
   "state.unappliedChanges": "Unapplied changes",
   "state.saveFailed": "Save failed",
   "state.sourcePrefix": "SOURCE",

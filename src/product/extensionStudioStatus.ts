@@ -7,7 +7,7 @@ type DraftStatus = Pick<
 >;
 type HostStatus = Pick<
   StudioDraftState["hostApply"],
-  "status" | "pendingKind" | "liveEnabled" | "lastAppliedAt" | "hasHostAppliedState"
+  "status" | "pendingKind" | "liveEnabled" | "lastAppliedAt" | "hasHostAppliedState" | "lastError"
 >;
 type Translate = (key: ExtensionStudioCopyKey, params?: Record<string, string | number>) => string;
 
@@ -83,23 +83,33 @@ export function presentExtensionStudioStatus(input: StatusInput, t: Translate) {
   const { draft, host } = input;
   const draftStatus = presentDraft(input, t);
   const hostFailed = host.status === "unknown" || host.status === "error";
-  const appliedText = hostFailed
-    ? t("state.hostUnknown")
-    : host.status === "applied" && host.lastAppliedAt
-      ? t("state.appliedAt", { time: formatAppliedClock(host.lastAppliedAt) })
-      : host.hasHostAppliedState
-        ? host.status === "unapplied" &&
-          (host.lastAppliedAt !== null || Boolean(input.hasSessionEdits))
-          ? t("state.unappliedChanges")
-          : t("status.previousApply")
-        : !draft.hydrated
-          ? t(draft.status === "error" ? "state.hostUnknown" : "state.appliedChecking")
-          : t("state.notApplied");
+  let appliedText = t("state.notApplied");
+  if (host.status === "unknown") {
+    appliedText = t("state.hostUnknown");
+  } else if (host.status === "unchanged") {
+    appliedText = t("state.unchanged");
+  } else if (host.status === "applied" && host.lastAppliedAt) {
+    appliedText = t("state.appliedAt", { time: formatAppliedClock(host.lastAppliedAt) });
+  } else if (host.hasHostAppliedState) {
+    const edited =
+      host.status === "unapplied" && (host.lastAppliedAt !== null || input.hasSessionEdits);
+    appliedText = t(edited ? "state.unappliedChanges" : "status.previousApply");
+  } else if (!draft.hydrated && !hostFailed) {
+    appliedText = t(draft.status === "error" ? "state.hostUnknown" : "state.appliedChecking");
+  }
 
   // Keep the actionable draft error above an independent host error.
   const recovery: Recovery | null =
     draftStatus.recovery ??
-    (hostFailed ? { message: t("banner.timeoutUnknown"), action: "retryHost" } : null);
+    (hostFailed
+      ? {
+          message:
+            host.status === "unknown"
+              ? t("banner.timeoutUnknown")
+              : host.lastError || t("state.notApplied"),
+          action: "retryHost",
+        }
+      : null);
 
   return {
     draft: { text: draftStatus.text, danger: draft.status === "error" },

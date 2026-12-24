@@ -7,21 +7,23 @@ import {
   supabaseConfigured,
   type ThemeRow,
 } from "@/shared/infra/supabaseFeed";
-import { getAnonDeleteToken, hasAnonDeleteToken } from "@/shared/infra/anonDeleteTokens";
+import {
+  getAnonDeleteAccess,
+  getAnonDeleteToken,
+  saveAnonDeleteToken,
+  parseDeleteBackup,
+} from "@/shared/infra/anonDeleteTokens";
+import { finishPublication, type PublicationRef } from "@/shared/infra/pendingPublications";
+import { downloadContent } from "@/shared/infra/downloadContent";
 import { findCatalogThemeById } from "@/product/feedSamples";
 import { useFeedLikes } from "@/product/useFeedLikes";
 import { applyPageMeta } from "@/product/pageMeta";
 import { reflectDeletedTheme, themeQueryKey } from "@/product/serverStateQueryClient";
 import { EnsureServerStateProvider } from "@/product/serverStateQueries";
-import { Button, PreviewFrame, PreviewToken } from "@/shared/ui";
+import { Button, FileField, PreviewFrame, PreviewToken } from "@/shared/ui";
 import { HeartIcon, RemixIcon } from "@/product/components/FeedActionIcons";
 import { ProductStatePanel } from "@/product/ProductStatePanel";
 import { buildCatalogThemeShareUrl, buildThemeDetailUrl } from "@/product/themeShareUrl";
-import {
-  clearPublishNoticeFromHistory,
-  publishNoticeMessage,
-  readPublishNoticeFromHistory,
-} from "@/product/publishNotice";
 import { loadLocale } from "@/shared/infra/storage";
 import { translate, type Locale, type MessageKey } from "@/shared/model/i18n";
 import { DEFAULT_SITE_URL, getSeoLocaleMeta } from "@/shared/model/seoMeta";
@@ -124,11 +126,7 @@ function ThemeDetailContent() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
-  // Set by the Studio publish flow when the delete token was not stored or trimmed.
-  const [publishNotice] = useState(readPublishNoticeFromHistory);
-  useEffect(() => {
-    clearPublishNoticeFromHistory();
-  }, []);
+  const [keyStatus, setKeyStatus] = useState<MessageKey | null>(null);
   const { toggleLike, onInstall, likedOf, countOf, likeError } = useFeedLikes();
   const formatCount = (count: number) => count.toLocaleString(locale);
   const feedHref = buildFeedHref();
@@ -231,6 +229,21 @@ function ThemeDetailContent() {
     );
   }
 
+  const access = isLiveRow ? getAnonDeleteAccess(row.id) : null;
+  const saveKey = async (token: string, pending?: PublicationRef) => {
+    const saved = saveAnonDeleteToken(row.id, token, pending);
+    if (saved === "local") await finishPublication(pending);
+    setKeyStatus(saved === "local" ? "publish.keySaved" : "publish.saveFailed");
+  };
+  const restoreKey = async (file: File) => {
+    const text = file.size <= 2048 ? await file.text().catch(() => "") : "";
+    const backup = parseDeleteBackup(text, row.id, window.location.origin);
+    if (!backup || getAnonDeleteToken(row.id)) {
+      setKeyStatus("publish.invalidBackup");
+      return;
+    }
+    await saveKey(backup.token, backup.pending);
+  };
   const recipe: ThemeRecipe = isLiveRow ? { ...row.recipe, id: row.id } : row.recipe;
   const title = recipe.name ?? t("feed.untitled");
   const recipeParam = encodeRecipeParam(recipe);
@@ -321,7 +334,7 @@ function ThemeDetailContent() {
               <Button type="button" variant="secondary" tone="accent" onClick={copyShareUrl}>
                 {t("themeDetail.shareLink")}
               </Button>
-              {isLiveRow && hasAnonDeleteToken(row.id) && (
+              {access && (
                 <Button
                   type="button"
                   variant="ghost"
@@ -371,12 +384,69 @@ function ThemeDetailContent() {
                 {deleteError}
               </p>
             )}
-            {publishNotice && (
-              <p role="status" className={pageStyles.statusNote} data-testid="publish-notice">
+            {access && access.storage !== "local" && (
+              <p role="alert" className={pageStyles.statusNote} data-testid="publish-notice">
                 {t(
-                  publishNoticeMessage(publishNotice).key,
-                  publishNoticeMessage(publishNotice).params,
+                  access.storage === "session"
+                    ? "publish.deleteTokenNotSaved"
+                    : "publish.memoryOnly",
                 )}
+              </p>
+            )}
+            {isLiveRow && (
+              <div className={pageStyles.actionRow}>
+                {access ? (
+                  <>
+                    {access.storage !== "local" && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => void saveKey(access.token, access.pending)}
+                      >
+                        {t("publish.saveKey")}
+                      </Button>
+                    )}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        const backup = {
+                          version: 1,
+                          origin: window.location.origin,
+                          id: row.id,
+                          token: access.token,
+                          requestId: access.pending?.requestId,
+                        };
+                        downloadContent(
+                          "huefy-delete-" + row.id + ".json",
+                          JSON.stringify(backup),
+                          "application/json",
+                        );
+                      }}
+                    >
+                      {t("publish.backupKey")}
+                    </Button>
+                  </>
+                ) : (
+                  <details className={pageStyles.statusNote}>
+                    <summary>{t("publish.restoreKey")}</summary>
+                    <FileField
+                      label={t("publish.restoreKey")}
+                      hideLabel
+                      accept=".json"
+                      onChange={(event) => {
+                        const file = event.currentTarget.files?.[0];
+                        event.currentTarget.value = "";
+                        if (file) void restoreKey(file);
+                      }}
+                    />
+                  </details>
+                )}
+              </div>
+            )}
+            {keyStatus && (
+              <p role="status" className={pageStyles.statusNote}>
+                {t(keyStatus)}
               </p>
             )}
             {shareStatus && (

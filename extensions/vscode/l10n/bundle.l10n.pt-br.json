@@ -1,4 +1,7 @@
 {
+  "Huefy cannot read the settings recovery record. Apply and Revert are disabled until it is restored.": "O Huefy não consegue ler o registro de recuperação das configurações. Só será possível aplicar ou reverter alterações após restaurar o registro.",
+  "The settings recovery record requires a newer Huefy version. Update Huefy before applying or reverting.": "O registro de recuperação das configurações exige uma versão mais recente do Huefy. Atualize o Huefy antes de aplicar ou reverter alterações.",
+  "Another window changed Huefy colors. Revert again to remove the latest changes for this profile.": "Outra janela alterou as cores do Huefy. Reverta novamente para desfazer as alterações mais recentes deste perfil.",
   "Huefy Live Apply": "Huefy: aplicação em tempo real",
   "Huefy no longer provides a base theme. Choose one in VS Code.": "O Huefy não oferece mais um tema base. Escolha um no VS Code.",
   "Choose Color Theme": "Escolher tema de cores",

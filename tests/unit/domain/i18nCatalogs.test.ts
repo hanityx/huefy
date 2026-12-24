@@ -15,7 +15,7 @@ describe("i18n catalogs", () => {
 
   it("maintains exact key parity, non-empty values, and placeholder parity across all six catalogs", () => {
     const canonicalKeys = (Object.keys(EN_MESSAGES) as MessageKey[]).sort();
-    expect(canonicalKeys).toHaveLength(445);
+    expect(canonicalKeys).toHaveLength(456);
 
     for (const { value } of LOCALE_OPTIONS) {
       const messages = MESSAGE_CATALOGS[value];

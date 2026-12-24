@@ -1,14 +1,15 @@
 import { createLatestOnlyLiveApplyQueue } from "../host/liveApplyQueue";
 import { createPanelDraftChannel, type ResolveDraftConflict } from "../host/studioDraftRecovery";
 import type { StudioDraftStorage } from "../host/studioDraftStorage";
-import { sanitizeThemePayload, type ThemePayload } from "./stateGuards";
+import {
+  sanitizeThemePayload,
+  SettingsConflictError,
+  type ApplyPayload,
+  type ThemePayload,
+} from "./stateGuards";
 import { hasThemePayloadEntries } from "../themeArtifacts/themeApply";
 
 const MAX_COPY_TEXT_CHARS = 512 * 1024;
-
-export type ApplyModeOptions = {
-  colorsOnly?: boolean;
-};
 
 type ThemeMessageType =
   | "apply-theme"
@@ -116,8 +117,8 @@ export const parseThemeMessage = (input: unknown): ThemeMessage | null => {
 
 export type CreateWebviewMessageHandlerOptions = {
   postToPanel: (message: unknown) => Promise<boolean>;
-  applyLiveThemePayload: (payload: ThemePayload) => Promise<void>;
-  applyThemePayloadByMode: (payload: ThemePayload, options?: ApplyModeOptions) => Promise<void>;
+  applyLiveThemePayload: ApplyPayload;
+  applyThemePayloadByMode: ApplyPayload;
   revertTheme: () => Promise<boolean | void>;
   postCurrentThemeSnapshot: (requestId?: string) => Promise<void>;
   postInstalledThemes: (requestId?: string) => Promise<void>;
@@ -213,52 +214,52 @@ export const createWebviewMessageHandler = ({
     return { mismatched: false };
   };
 
+  // Both paths check the active theme at execution time, inside the queue.
+  const applyAndReply = async (item: QueuedLiveApplyItem, live: boolean) => {
+    const { requestId, payload, colorsOnly } = item;
+    const reply = async (result: Record<string, unknown>) => {
+      if (requestId)
+        await postToPanel({ type: "apply-result", requestId, colorsOnly, live, ...result });
+    };
+    const host = checkHostThemeMismatch(item.expectedHostThemeId);
+    if (host.mismatched) {
+      await reply({
+        ok: false,
+        reason: "host-theme-mismatch",
+        error: "VS Code active theme changed before apply",
+        ...(host.actualId ? { activeHostThemeId: host.actualId } : {}),
+        ...(host.actualLabel ? { activeHostThemeLabel: host.actualLabel } : {}),
+      });
+      await postInstalledThemes();
+      return;
+    }
+    let result;
+    try {
+      result = live
+        ? await applyLiveThemePayload(payload)
+        : await applyThemePayloadByMode(payload, { colorsOnly });
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      if (live) onWarning?.(localize("Huefy live apply skipped ({0})", detail));
+      else onError?.(localize("Huefy apply failed: {0}", detail));
+      await reply({
+        ok: false,
+        error: detail,
+        ...(error instanceof SettingsConflictError ? { reason: "settings-conflict" } : {}),
+      });
+      return;
+    }
+    const changed = result?.changed ?? true;
+    await reply({
+      ok: true,
+      changed,
+      hasAppliedState: hasAppliedState(),
+      ...(changed ? { appliedAt: Date.now() } : {}),
+    });
+  };
+
   const liveApplyQueue = createLatestOnlyLiveApplyQueue<QueuedLiveApplyItem>({
-    apply: async (item) => {
-      try {
-        const hostCheck = checkHostThemeMismatch(item.expectedHostThemeId);
-        if (hostCheck.mismatched) {
-          if (item.requestId) {
-            await postToPanel({
-              type: "apply-result",
-              requestId: item.requestId,
-              ok: false,
-              reason: "host-theme-mismatch",
-              error: "VS Code active theme changed before apply",
-              ...(hostCheck.actualId ? { activeHostThemeId: hostCheck.actualId } : {}),
-              ...(hostCheck.actualLabel ? { activeHostThemeLabel: hostCheck.actualLabel } : {}),
-              colorsOnly: item.colorsOnly,
-              live: true,
-            });
-          }
-          await postInstalledThemes();
-          return;
-        }
-        await applyLiveThemePayload(item.payload);
-        if (item.requestId) {
-          await postToPanel({
-            type: "apply-result",
-            requestId: item.requestId,
-            ok: true,
-            colorsOnly: item.colorsOnly,
-            live: true,
-            appliedAt: Date.now(),
-          });
-        }
-      } catch (error) {
-        onWarning?.(localize("Huefy live apply skipped ({0})", String(error)));
-        if (item.requestId) {
-          await postToPanel({
-            type: "apply-result",
-            requestId: item.requestId,
-            ok: false,
-            error: String(error),
-            colorsOnly: item.colorsOnly,
-            live: true,
-          });
-        }
-      }
-    },
+    apply: (item) => applyAndReply(item, true),
     onError: (error) => {
       onWarning?.(localize("Huefy live apply skipped ({0})", String(error)));
     },
@@ -287,67 +288,14 @@ export const createWebviewMessageHandler = ({
         return;
       }
 
-      if (isLive) {
-        liveApplyQueue.enqueue({
-          payload,
-          requestId: message.requestId,
-          colorsOnly,
-          ...(message.expectedHostThemeId
-            ? { expectedHostThemeId: message.expectedHostThemeId }
-            : {}),
-        });
-        return;
-      }
-
-      try {
-        let mismatch: { mismatched: boolean; actualId?: string; actualLabel?: string } = {
-          mismatched: false,
-        };
-        await liveApplyQueue.runExclusive(async () => {
-          mismatch = checkHostThemeMismatch(message.expectedHostThemeId);
-          if (mismatch.mismatched) return;
-          await applyThemePayloadByMode(payload, { colorsOnly });
-        });
-        if (mismatch.mismatched) {
-          if (message.requestId) {
-            await postToPanel({
-              type: "apply-result",
-              requestId: message.requestId,
-              ok: false,
-              reason: "host-theme-mismatch",
-              error: "VS Code active theme changed before apply",
-              ...(mismatch.actualId ? { activeHostThemeId: mismatch.actualId } : {}),
-              ...(mismatch.actualLabel ? { activeHostThemeLabel: mismatch.actualLabel } : {}),
-              colorsOnly,
-              live: false,
-            });
-          }
-          await postInstalledThemes();
-          return;
-        }
-        if (message.requestId) {
-          await postToPanel({
-            type: "apply-result",
-            requestId: message.requestId,
-            ok: true,
-            colorsOnly,
-            live: false,
-            appliedAt: Date.now(),
-          });
-        }
-      } catch (error) {
-        onError?.(localize("Huefy apply failed: {0}", String(error)));
-        if (message.requestId) {
-          await postToPanel({
-            type: "apply-result",
-            requestId: message.requestId,
-            ok: false,
-            error: String(error),
-            colorsOnly,
-            live: false,
-          });
-        }
-      }
+      const item = {
+        payload,
+        colorsOnly,
+        requestId: message.requestId,
+        expectedHostThemeId: message.expectedHostThemeId,
+      };
+      if (isLive) liveApplyQueue.enqueue(item);
+      else await liveApplyQueue.runExclusive(() => applyAndReply(item, false));
       return;
     }
 

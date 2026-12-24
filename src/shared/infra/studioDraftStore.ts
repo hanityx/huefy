@@ -386,11 +386,11 @@ export const createStudioDraftStore = (options: CreateStudioDraftStoreOptions = 
     }
 
     const nextHostStatus: HostApplyStatus =
-      state.hostApply.status === "applied"
+      state.hostApply.status === "applied" ||
+      state.hostApply.status === "unchanged" ||
+      state.hostApply.status === "idle"
         ? "unapplied"
-        : state.hostApply.status === "idle"
-          ? "unapplied"
-          : state.hostApply.status;
+        : state.hostApply.status;
 
     const next = {
       ...state,
@@ -624,7 +624,9 @@ export const createStudioDraftStore = (options: CreateStudioDraftStoreOptions = 
           hostApply: {
             ...state.hostApply,
             status: "idle",
-            hasHostAppliedState: message.type === "apply-result",
+            hasHostAppliedState:
+              message.type === "apply-result" &&
+              (message.hasAppliedState ?? message.changed !== false),
             lastAppliedAt: null,
             lastAppliedSignature: null,
             lastAckedRequestId: null,

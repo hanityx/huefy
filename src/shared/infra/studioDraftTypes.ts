@@ -13,7 +13,8 @@ import type {
 } from "@/shared/infra/vscodeBridge";
 
 type DraftPersistenceStatus = "idle" | "restoring" | "saving" | "saved" | "error";
-export type HostApplyStatus = "idle" | "pending" | "applied" | "unapplied" | "unknown" | "error";
+export type HostApplyStatus =
+  "idle" | "pending" | "applied" | "unchanged" | "unapplied" | "unknown" | "error";
 type SnapshotImportStatus = "idle" | "loading" | "error";
 type InstalledThemesStatus = "idle" | "loading" | "ready" | "error";
 export type StudioSourceKind = "active" | "installed" | "sample" | "default";

@@ -442,12 +442,25 @@ export const EN_MESSAGES = {
   "themeDetail.deleteConfirm": "Confirm delete",
   "themeDetail.deleting": "Deleting…",
   "themeDetail.deleteFailed": "Could not confirm deletion. Try again.",
-  "publish.deleteTokenNotSaved":
-    "Theme published. Browser storage is full or blocked, so you can delete it only until this tab closes.",
   "publish.errorStorageUnavailable":
     "Anonymous publishing needs browser storage (localStorage or sessionStorage) to keep your delete permission. Allow site storage or free up space, then try again.",
-  "publish.deleteTokenEvicted":
-    "Theme published. This browser keeps delete access for your latest {{limit}} themes, so the oldest was dropped.",
+  "publish.deleteTokenNotSaved":
+    "Theme published. Save or back up your delete key before closing this tab.",
+  "publish.memoryOnly":
+    "Theme published. Save or back up your delete key before reloading or leaving this page.",
+  "publish.keepKey":
+    "Keep your delete key private. If you lose both your browser data and backup, you can’t delete your theme.",
+  "publish.sessionOnly": "Only this tab can retry or delete. Back up the key before closing it.",
+  "publish.retry": "Retry · {{name}}",
+  "publish.expired":
+    "This request is too old to retry safely. Check Themes before publishing a new copy.",
+  "publish.startNew": "Publish as new",
+  "publish.saveKey": "Save key again",
+  "publish.keySaved": "Delete key saved in this browser.",
+  "publish.saveFailed": "Could not save the key. Free up space and try again.",
+  "publish.backupKey": "Back up delete key",
+  "publish.restoreKey": "Restore delete key",
+  "publish.invalidBackup": "Choose a delete key backup for this theme and site.",
 } as const;
 
 export type MessageKey = keyof typeof EN_MESSAGES;

@@ -474,10 +474,24 @@ export const ES_MESSAGES: Record<MessageKey, string> = {
   "themeDetail.deleteConfirm": "Confirmar borrado",
   "themeDetail.deleting": "Eliminando…",
   "themeDetail.deleteFailed": "No se pudo confirmar la eliminación. Vuelve a intentarlo.",
-  "publish.deleteTokenNotSaved":
-    "Tema publicado. El almacenamiento del navegador está lleno o bloqueado, así que solo podrás eliminarlo mientras esta pestaña siga abierta.",
   "publish.errorStorageUnavailable":
     "Para publicar de forma anónima se necesita el almacenamiento del navegador (localStorage o sessionStorage) para conservar tu permiso de eliminación. Permite el almacenamiento del sitio o libera espacio y vuelve a intentarlo.",
-  "publish.deleteTokenEvicted":
-    "Tema publicado. Este navegador solo guarda el permiso de borrado de tus últimos {{limit}} temas, así que se quitó el más antiguo.",
+  "publish.deleteTokenNotSaved":
+    "Tema publicado. Guarda la clave de eliminación o haz una copia antes de cerrar esta pestaña.",
+  "publish.memoryOnly":
+    "Tema publicado. Guarda la clave de eliminación o haz una copia antes de recargar o salir de la página.",
+  "publish.keepKey":
+    "No compartas tu clave de eliminación. Si pierdes los datos del navegador y la copia, no podrás eliminar el tema.",
+  "publish.sessionOnly":
+    "Solo puedes reintentar o eliminar en esta pestaña. Haz una copia de la clave antes de cerrarla.",
+  "publish.retry": "Reintentar · {{name}}",
+  "publish.expired":
+    "El plazo para reintentar ha vencido. Revisa los temas antes de publicar otra copia.",
+  "publish.startNew": "Publicar como nuevo",
+  "publish.saveKey": "Volver a guardar la clave",
+  "publish.keySaved": "Clave de eliminación guardada en este navegador.",
+  "publish.saveFailed": "No se pudo guardar la clave. Libera espacio y vuelve a intentarlo.",
+  "publish.backupKey": "Hacer una copia de la clave de eliminación",
+  "publish.restoreKey": "Restaurar clave de eliminación",
+  "publish.invalidBackup": "Elige una copia de la clave de eliminación de este tema y sitio.",
 };

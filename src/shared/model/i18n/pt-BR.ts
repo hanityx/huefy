@@ -473,10 +473,24 @@ export const PT_BR_MESSAGES: Record<MessageKey, string> = {
   "themeDetail.deleteConfirm": "Confirmar exclusão",
   "themeDetail.deleting": "Excluindo…",
   "themeDetail.deleteFailed": "Não foi possível confirmar a exclusão. Tente de novo.",
-  "publish.deleteTokenNotSaved":
-    "Tema publicado. O armazenamento do navegador está cheio ou bloqueado, então você só poderá excluí-lo enquanto esta aba estiver aberta.",
   "publish.errorStorageUnavailable":
     "A publicação anônima precisa do armazenamento do navegador (localStorage ou sessionStorage) para manter sua permissão de exclusão. Permita o armazenamento do site ou libere espaço e tente novamente.",
-  "publish.deleteTokenEvicted":
-    "Tema publicado. Este navegador só guarda a permissão de exclusão dos seus últimos {{limit}} temas, então a mais antiga foi removida.",
+  "publish.deleteTokenNotSaved":
+    "Tema publicado. Salve ou faça uma cópia da chave de exclusão antes de fechar esta aba.",
+  "publish.memoryOnly":
+    "Tema publicado. Salve ou faça uma cópia da chave de exclusão antes de recarregar ou sair desta página.",
+  "publish.keepKey":
+    "Não compartilhe a chave de exclusão. Se perder os dados do navegador e a cópia, não poderá excluir o tema.",
+  "publish.sessionOnly":
+    "Só é possível tentar de novo ou excluir nesta aba. Faça uma cópia da chave antes de fechá-la.",
+  "publish.retry": "Tentar novamente · {{name}}",
+  "publish.expired":
+    "O prazo para tentar de novo terminou. Confira os temas antes de publicar outra cópia.",
+  "publish.startNew": "Publicar como novo",
+  "publish.saveKey": "Salvar chave novamente",
+  "publish.keySaved": "Chave de exclusão salva neste navegador.",
+  "publish.saveFailed": "Não foi possível salvar a chave. Libere espaço e tente de novo.",
+  "publish.backupKey": "Fazer cópia da chave de exclusão",
+  "publish.restoreKey": "Restaurar chave de exclusão",
+  "publish.invalidBackup": "Escolha uma cópia da chave de exclusão deste tema e site.",
 };

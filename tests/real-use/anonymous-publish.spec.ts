@@ -3,8 +3,8 @@ import { expect, test, type Page } from "@playwright/test";
 
 test.use({ locale: "en-US", trace: "off", video: "off" });
 
-async function publish(page: Page, title: string) {
-  await page.goto("/studio");
+async function publish(page: Page, title: string, navigate = true) {
+  if (navigate) await page.goto("/studio");
   const button = { name: "Publish", exact: true };
   await page.getByRole("button", button).click();
   const dialog = page.getByRole("dialog", { name: "Publish to Themes" });
@@ -20,21 +20,26 @@ test("lost replies: retry the same publication once and recover deletion after r
   test.skip(process.env.HUEFY_SUPABASE_LIVE_WRITE_SMOKE !== "1", "Disposable backend only");
   expect(new URL(baseURL!).hostname).toMatch(/^(127\.0\.0\.1|localhost)$/);
   const title = "Pine " + randomUUID().slice(0, 8);
+  await page.setViewportSize({ width: 1280, height: 900 });
   let originalId: string | undefined;
+  let originalBody: string | null = null;
   await page.route(
     "**/api/publish",
     async (route) => {
+      if (originalBody === null) originalBody = route.request().postData();
+      else expect(route.request().postData() === originalBody).toBe(true);
       // Both requests reach the real backend before either reply reaches the page.
       const [first, duplicate] = await Promise.all([
         route.fetch({ maxRetries: 0 }),
         route.fetch({ maxRetries: 0 }),
       ]);
       expect([first.status(), duplicate.status()]).toEqual([201, 201]);
-      originalId = (await first.json()).theme.id;
+      originalId ??= (await first.json()).theme.id;
+      expect((await first.json()).theme.id).toBe(originalId);
       expect((await duplicate.json()).theme.id).toBe(originalId);
       await route.abort();
     },
-    { times: 1 },
+    { times: 2 },
   );
   await publish(page, title);
   await expect(
@@ -42,11 +47,23 @@ test("lost replies: retry the same publication once and recover deletion after r
   ).toBeVisible();
   expect(originalId).toBeTruthy();
 
-  // A second tab must recover the original result, including the right to delete.
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page
+    .getByRole("button", { name: /^Comment color / })
+    .first()
+    .click();
+  await publish(page, title, false);
+  await expect(page.getByText(/Could not confirm publication/)).toBeVisible();
+  await page.close();
+
+  // A new tab recovers from the journal without reconstructing the form.
   const retry = await page.context().newPage();
+  await retry.goto("/studio");
+  await retry.getByRole("button", { name: "Publish", exact: true }).click();
   const published = retry.waitForResponse("**/api/publish");
-  await publish(retry, title);
+  await retry.getByRole("button", { name: "Retry · " + title, exact: true }).click();
   const response = await published;
+  expect(response.request().postData() === originalBody).toBe(true);
   expect(response.status()).toBe(201);
   expect((await response.json()).theme.id).toBe(originalId);
   await expect(retry).toHaveURL(new RegExp(`/theme/${originalId}$`));

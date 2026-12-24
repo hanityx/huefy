@@ -1,4 +1,7 @@
 {
+  "Huefy cannot read the settings recovery record. Apply and Revert are disabled until it is restored.": "설정 복구 기록을 읽을 수 없습니다. 기록을 복원할 때까지 적용하거나 되돌릴 수 없습니다.",
+  "The settings recovery record requires a newer Huefy version. Update Huefy before applying or reverting.": "더 최신 버전의 Huefy에서 만든 설정 복구 기록입니다. 적용하거나 되돌리기 전에 Huefy를 업데이트하세요.",
+  "Another window changed Huefy colors. Revert again to remove the latest changes for this profile.": "다른 창에서 Huefy 색상을 바꿨습니다. 이 프로필의 최신 변경까지 취소하려면 다시 되돌리세요.",
   "Huefy Live Apply": "Huefy 실시간 적용",
   "Huefy no longer provides a base theme. Choose one in VS Code.": "Huefy 기본 테마 지원이 종료됐습니다. VS Code에서 사용할 테마를 선택하세요.",
   "Choose Color Theme": "색 테마 선택",

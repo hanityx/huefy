@@ -83,6 +83,8 @@ export default {
   "state.liveOff": "オフ",
   "state.liveOn": "オン",
   "state.notApplied": "未適用",
+  "state.unchanged": "変更なし",
+  "status.sendFailed": "VS Code にリクエストを送信できませんでした。",
   "state.unappliedChanges": "未適用の変更",
   "state.saveFailed": "保存できませんでした",
   "state.sourcePrefix": "ベース",

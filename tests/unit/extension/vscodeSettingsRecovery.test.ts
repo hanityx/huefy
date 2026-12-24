@@ -1,5 +1,11 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import { buildFineTuneSettingsPatch, buildSettingsPayload } from "../../../src/shared/infra/vscode";
+import { cloneTheme, defaultTheme, scopeMap } from "../../../src/shared/model/models";
+import {
+  parseAppliedJournal,
+  sanitizeThemePayload,
+} from "../../../extensions/vscode/src/protocol/stateGuards";
 import type {
   AppliedState,
   ThemePayload,
@@ -56,7 +62,11 @@ const createMemoryHarness = (initialSettings: Record<string, unknown> = {}) => {
   };
 
   const journalStore: JournalStore = {
-    read: () => (journal ? deepClone(journal) : null),
+    read: () => {
+      const parsed = parseAppliedJournal(journal ?? undefined);
+      if (typeof parsed === "string") throw new Error(parsed);
+      return parsed;
+    },
     write: async (next) => {
       const err = failJournalWrite?.(next);
       if (err) throw err;
@@ -446,6 +456,169 @@ describe("VS Code settings transaction recovery", () => {
     expect(harness.writeLog).toHaveLength(writes);
     await harness.manager.revert();
     expect(harness.settings.get(workbench)).toEqual(baseline);
+  });
+
+  it.each([
+    "workbench.colorCustomizations",
+    "editor.tokenColorCustomizations",
+    "editor.semanticTokenColorCustomizations",
+  ])(
+    "keeps the last preview when replacing a Pack with one role fails at %s",
+    async (failedRoot) => {
+      const original = {
+        "editor.fontSize": 19,
+        "editor.tokenColorCustomizations": {
+          textMateRules: [{ scope: "comment", settings: { fontStyle: "italic" } }],
+        },
+        "editor.semanticTokenColorCustomizations": { enabled: false },
+      };
+      const harness = createMemoryHarness(original);
+      await harness.manager.applyOverlay(sanitizeThemePayload(buildSettingsPayload(defaultTheme)), {
+        colorsOnly: true,
+      });
+      const before = deepClone(Object.fromEntries(harness.settings));
+      const journal = harness.getJournal();
+      const edit = cloneTheme(defaultTheme);
+      edit.tokens.comment.color = "#abcded";
+      const patch = sanitizeThemePayload(buildFineTuneSettingsPatch(defaultTheme, edit));
+      harness.setOnSettingUpdate((key) => {
+        if (key === failedRoot) throw new Error("write failed");
+      });
+      await expect(harness.manager.applyLive(patch, { replaceColors: true })).rejects.toThrow(
+        "write failed",
+      );
+      expect(Object.fromEntries(harness.settings)).toEqual(before);
+      expect(harness.getJournal()).toEqual(journal);
+      harness.setOnSettingUpdate(null);
+      const reopened = harness.restart();
+      await reopened.applyLive(patch, { replaceColors: true });
+      expect(harness.settings.has("workbench.colorCustomizations")).toBe(false);
+      expect(harness.settings.get("editor.tokenColorCustomizations")).toEqual({
+        textMateRules: [
+          ...original["editor.tokenColorCustomizations"].textMateRules,
+          { scope: [...scopeMap.comment], settings: { foreground: "#abcded" } },
+        ],
+      });
+      expect(await harness.restart().revert()).toEqual({ reverted: true });
+      expect(Object.fromEntries(harness.settings)).toEqual(original);
+    },
+  );
+
+  it("restores removed keys around a concurrent edit when a narrower preview fails", async () => {
+    const key = "workbench.colorCustomizations";
+    const harness = createMemoryHarness();
+    const full = { "editor.background": "#123456", "editor.foreground": "#777777" };
+    await harness.manager.applyLive({ ...EMPTY_PAYLOAD, [key]: full });
+    harness.setOnSettingUpdate((root) => {
+      if (root !== "editor.semanticTokenColorCustomizations") return;
+      harness.settings.set(key, { "editor.foreground": "#999999" });
+      throw new Error("write failed");
+    });
+    await expect(
+      harness.manager.applyLive(
+        {
+          ...EMPTY_PAYLOAD,
+          "editor.semanticTokenColorCustomizations": { enabled: true },
+        },
+        { replaceColors: true },
+      ),
+    ).rejects.toThrow("write failed");
+    expect(harness.settings.get(key)).toEqual({ ...full, "editor.foreground": "#999999" });
+    await harness.restart().revert();
+    expect(harness.settings.get(key)).toEqual({ "editor.foreground": "#999999" });
+  });
+
+  it.each(["revert", "narrow", "reapply"])(
+    "preserves duplicate user rules after a manual change and %s",
+    async (action) => {
+      const key = "editor.tokenColorCustomizations";
+      const rule = (foreground: string) => ({ scope: "comment", settings: { foreground } });
+      const original = rule("#aaaaaa");
+      const harness = createMemoryHarness({ [key]: { textMateRules: [original] } });
+      const apply = (foreground: string) =>
+        harness.manager.applyLive({
+          ...EMPTY_PAYLOAD,
+          [key]: { textMateRules: [rule(foreground)] },
+        });
+      await apply("#aaaaaa");
+      expect(harness.settings.get(key)).toEqual({ textMateRules: [original, original] });
+      const manual = { textMateRules: [original, rule("#bbbbbb")] };
+      harness.settings.set(key, manual);
+      if (action === "narrow")
+        await harness.manager.applyLive(
+          {
+            ...EMPTY_PAYLOAD,
+            "workbench.colorCustomizations": { "editor.background": "#cccccc" },
+          },
+          { replaceColors: true },
+        );
+      if (action === "reapply") await apply("#cccccc");
+      await harness.restart().revert();
+      expect(harness.settings.get(key)).toEqual(manual);
+      expect(harness.getJournal()).toBeNull();
+    },
+  );
+
+  it.each(["#111111", "#333333"])(
+    "restores a manual shorthand after an interrupted narrower apply of %s",
+    async (foreground) => {
+      const key = "editor.semanticTokenColorCustomizations";
+      const harness = createMemoryHarness();
+      await harness.manager.applyLive({
+        ...EMPTY_PAYLOAD,
+        [key]: {
+          rules: {
+            keyword: { foreground: "#111111" },
+            comment: { foreground: "#444444" },
+          },
+        },
+      });
+      harness.settings.set(key, {
+        rules: { keyword: "#222222", comment: { foreground: "#444444" } },
+      });
+      let writes = 0;
+      harness.setFailJournalWrite(() => (++writes === 2 ? new Error("commit unavailable") : null));
+      await harness.manager.applyLive(
+        { ...EMPTY_PAYLOAD, [key]: { rules: { keyword: { foreground } } } },
+        { replaceColors: true },
+      );
+      expect(harness.settings.get(key)).toEqual({ rules: { keyword: { foreground } } });
+      await harness.restart().revert();
+      expect(harness.settings.get(key)).toEqual({ rules: { keyword: "#222222" } });
+    },
+  );
+
+  it("keeps dropped semantic paths and counts duplicate rules in the prepared journal across restart", async () => {
+    const token = "editor.tokenColorCustomizations";
+    const semantic = "editor.semanticTokenColorCustomizations";
+    const rule = { scope: "keyword", settings: { foreground: "#11aabb" } };
+    const original = {
+      [token]: { textMateRules: [rule] },
+      [semantic]: { rules: { keyword: { foreground: "#555555", italic: true } } },
+    };
+    const harness = createMemoryHarness(original);
+    await harness.manager.applyLive({
+      ...EMPTY_PAYLOAD,
+      [token]: original[token],
+      [semantic]: { rules: { keyword: { foreground: "#11aabb" } } },
+    });
+    let writes = 0;
+    harness.setFailJournalWrite(() => (++writes > 1 ? new Error("commit unavailable") : null));
+    await harness.manager.applyLive(
+      {
+        ...EMPTY_PAYLOAD,
+        "workbench.colorCustomizations": { "editor.background": "#123456" },
+      },
+      { replaceColors: true },
+    );
+    expect(harness.getJournal()?.semanticEntries?.[0].path).toEqual([
+      "rules",
+      "keyword",
+      "foreground",
+    ]);
+    harness.setFailJournalWrite(null);
+    await harness.restart().revert();
+    expect(Object.fromEntries(harness.settings)).toEqual(original);
   });
 
   it("does not claim to have reverted a color already replaced outside Studio", async () => {

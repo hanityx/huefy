@@ -695,6 +695,7 @@
 .errorBannerText {
   font-size: var(--cb-text-12);
   font-weight: 500;
+  overflow-wrap: anywhere;
 }
 
 .errorBannerActions {

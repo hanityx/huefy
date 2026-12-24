@@ -225,8 +225,11 @@ export const createPublishHandler = ({
     }
     // Recover the same delete right on retry, even after a network change.
     // Legacy clients without an intent ID still get a fresh random token.
+    // Pin the previous effective key before rotating the IP salt. Changing the
+    // receipt key itself would make outstanding requests look like new posts.
+    const receiptSecret = env.HUEFY_PUBLISH_RECEIPT_SECRET?.trim() || hmacSecret;
     const deleteToken = requestId
-      ? createHmac("sha256", hmacSecret)
+      ? createHmac("sha256", receiptSecret)
           .update("huefy:anon-publish:v1:")
           .update(JSON.stringify([requestId, moderatedHandle.handle, parentId, sanitizedRecipe]))
           .digest("base64url")

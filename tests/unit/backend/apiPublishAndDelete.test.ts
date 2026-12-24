@@ -525,6 +525,37 @@ describe("api/publish handler", () => {
     expect(new Set(forwarded).size).toBe(3);
   });
 
+  it("can pin the existing receipt key independently of the IP salt", async () => {
+    const attempt = async (env: Record<string, string>) => {
+      let ipHash: string | undefined;
+      const handler = createPublishHandler({
+        env: { ...baseEnv, ...env },
+        fetchImpl: async (_, init) => {
+          ipHash = JSON.parse(String(init?.body)).p_ip_hash;
+          return Response.json([{ id: VALID_THEME_ID }]);
+        },
+      });
+      const out = makeResponse();
+      await handler(
+        {
+          method: "POST",
+          headers: jsonHeaders(),
+          body: { name: "Pine", recipe: validRecipe, requestId: VALID_THEME_ID },
+        },
+        out.res,
+      );
+      expect(out.res.statusCode).toBe(201);
+      return { token: out.json().deleteToken, ipHash };
+    };
+    const before = await attempt({});
+    const after = await attempt({
+      HUEFY_PUBLISH_RECEIPT_SECRET: baseEnv.HUEFY_LIKE_IP_SALT,
+      HUEFY_IP_SALT: "new-test-ip-salt",
+    });
+    expect(after.ipHash).not.toBe(before.ipHash);
+    expect(after.token === before.token).toBe(true);
+  });
+
   it("forwards normalized custom author handle as p_handle to publish_theme_anon", async () => {
     const forwarded: Array<Record<string, unknown>> = [];
     const createdRow = {

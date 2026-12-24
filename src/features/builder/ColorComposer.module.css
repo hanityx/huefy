@@ -769,6 +769,8 @@
 }
 
 .publish-dialog {
+  max-height: calc(100dvh - 2 * var(--cb-space-4));
+  overflow-y: auto;
   width: min(400px, 100%);
   padding: var(--cb-space-5);
   border-radius: var(--cb-radius-lg);
@@ -796,8 +798,16 @@
 }
 
 .publish-dialog-error {
-  margin: 0;
   color: var(--cb-danger-text);
+}
+
+.publish-dialog-note {
+  color: var(--cb-text-secondary);
+}
+
+.publish-dialog-note,
+.publish-dialog-error {
+  margin: 0;
   font-size: var(--cb-text-12);
   line-height: 1.4;
 }

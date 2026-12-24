@@ -15,8 +15,7 @@ import {
 } from "../host/layout";
 import type { StudioDraftStorage } from "../host/studioDraftStorage";
 import { getDistFsPath, getWebviewHtml as loadWebviewHtml } from "../host/webviewPanel";
-import type { AppliedState, ThemePayload } from "../protocol/stateGuards";
-import type { ApplyModeOptions } from "./applyController";
+import type { AppliedState, ApplyPayload } from "../protocol/stateGuards";
 import { registerWebviewMessageController } from "./messageController";
 
 type OpenPanelOptions = {
@@ -26,8 +25,8 @@ type OpenPanelOptions = {
 };
 
 type ThemeApplyControllerLike = {
-  applyLiveThemePayload: (payload: ThemePayload, options?: ApplyModeOptions) => Promise<void>;
-  applyThemePayloadByMode: (payload: ThemePayload, options?: ApplyModeOptions) => Promise<void>;
+  applyLiveThemePayload: ApplyPayload;
+  applyThemePayloadByMode: ApplyPayload;
   revertTheme: (silent?: boolean) => Promise<boolean | void>;
   hasAppliedState: () => boolean;
   getAppliedState?: () => AppliedState | null;

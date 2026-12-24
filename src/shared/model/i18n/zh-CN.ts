@@ -455,10 +455,19 @@ export const ZH_CN_MESSAGES: Record<MessageKey, string> = {
   "themeDetail.deleteConfirm": "确认删除",
   "themeDetail.deleting": "删除中…",
   "themeDetail.deleteFailed": "无法确认是否已删除。请重试。",
-  "publish.deleteTokenNotSaved":
-    "主题已发布。浏览器存储已满或不可用，关闭此标签页后将无法删除该主题。",
   "publish.errorStorageUnavailable":
     "匿名发布需要使用浏览器存储（localStorage 或 sessionStorage）来保留删除权限。请允许此网站使用存储或释放空间后再试。",
-  "publish.deleteTokenEvicted":
-    "主题已发布。此浏览器仅保留最近 {{limit}} 个主题的删除权限，已移除最早的一个。",
+  "publish.deleteTokenNotSaved": "主题已发布。关闭此标签页前，请保存或备份删除密钥。",
+  "publish.memoryOnly": "主题已发布。刷新或离开此页前，请保存或备份删除密钥。",
+  "publish.keepKey": "请勿分享删除密钥。如果同时丢失浏览器数据和备份，你将无法删除主题。",
+  "publish.sessionOnly": "只能在此标签页中重试或删除。关闭前请备份密钥。",
+  "publish.retry": "重试 · {{name}}",
+  "publish.expired": "已超出安全重试期限。重新发布前请查看主题列表。",
+  "publish.startNew": "作为新主题发布",
+  "publish.saveKey": "重新保存密钥",
+  "publish.keySaved": "删除密钥已保存到此浏览器。",
+  "publish.saveFailed": "无法保存密钥。请释放空间后重试。",
+  "publish.backupKey": "备份删除密钥",
+  "publish.restoreKey": "恢复删除密钥",
+  "publish.invalidBackup": "请选择此站点和主题对应的删除密钥备份。",
 };

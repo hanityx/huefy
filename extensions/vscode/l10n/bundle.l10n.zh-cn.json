@@ -1,4 +1,7 @@
 {
+  "Huefy cannot read the settings recovery record. Apply and Revert are disabled until it is restored.": "Huefy 无法读取设置恢复记录。记录恢复前无法应用或还原。",
+  "The settings recovery record requires a newer Huefy version. Update Huefy before applying or reverting.": "设置恢复记录需要更高版本的 Huefy。请先更新 Huefy，再应用或还原。",
+  "Another window changed Huefy colors. Revert again to remove the latest changes for this profile.": "另一个窗口更改了 Huefy 配色。如需撤销此配置文件的最新更改，请再次还原。",
   "Huefy Live Apply": "Huefy 实时应用",
   "Huefy no longer provides a base theme. Choose one in VS Code.": "Huefy 不再提供基础主题。请在 VS Code 中选择主题。",
   "Choose Color Theme": "选择颜色主题",

@@ -166,7 +166,9 @@ export type BridgeResultMessage =
       requestId: string;
       ok: boolean;
       error?: string;
-      reason?: "host-theme-mismatch";
+      reason?: "host-theme-mismatch" | "settings-conflict";
+      changed?: boolean;
+      hasAppliedState?: boolean;
       activeHostThemeId?: string;
       activeHostThemeLabel?: string;
       colorsOnly?: boolean;
@@ -616,7 +618,13 @@ export const parseBridgeResultMessage = (data: unknown): BridgeResultMessage | n
       requestId: data.requestId,
       ok: data.ok,
       error,
-      ...(data.reason === "host-theme-mismatch" ? { reason: "host-theme-mismatch" as const } : {}),
+      ...(data.reason === "host-theme-mismatch" || data.reason === "settings-conflict"
+        ? { reason: data.reason }
+        : {}),
+      ...(typeof data.changed === "boolean" ? { changed: data.changed } : {}),
+      ...(typeof data.hasAppliedState === "boolean"
+        ? { hasAppliedState: data.hasAppliedState }
+        : {}),
       ...(typeof data.activeHostThemeId === "string" && data.activeHostThemeId.trim()
         ? { activeHostThemeId: data.activeHostThemeId.trim() }
         : {}),

@@ -152,6 +152,13 @@ describe("Settings transaction durability and cross-window safety", () => {
       "editor.background": "#333333",
     });
 
+    // A stale window must not erase a newer preview without another decision.
+    await expect(hostA.revert()).rejects.toThrow(/another window/i);
+    expect(settings.get("workbench.colorCustomizations")).toEqual({
+      "editor.background": "#333333",
+    });
+    expect(hostA.getAppliedState()).toEqual(sharedJournal);
+
     // After restart, Revert must restore original #101010, NOT #222222.
     const restartedHost = makeHost();
     await restartedHost.revert();

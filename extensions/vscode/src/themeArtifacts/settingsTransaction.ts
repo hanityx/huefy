@@ -1,8 +1,7 @@
-import type { AppliedState, ThemePayload } from "../protocol/stateGuards";
+import type { AppliedState, ApplyModeOptions, ThemePayload } from "../protocol/stateGuards";
 import {
   THEME_SETTING_KEYS,
   buildApplyPlan,
-  buildLiveApplyPlan,
   buildPreparedJournalState,
   buildRevertPlan,
   deepClone,
@@ -35,8 +34,6 @@ export type CreateSettingsTransactionManagerOptions = {
   withLock?: <T>(operation: () => Promise<T>) => Promise<T>;
 };
 
-type OverlayOptions = { colorsOnly?: boolean; live?: boolean; replaceColors?: boolean };
-
 type WriteCategory = "workbench" | "token" | "semantic" | "colorTheme" | "setting";
 
 type PlannedWrite = {
@@ -45,7 +42,6 @@ type PlannedWrite = {
   previousExisted: boolean;
   previousValue: unknown;
   nextValue: unknown;
-  deltaAppliedState?: AppliedState;
 };
 
 const isPlainObject = (input: unknown): input is Record<string, unknown> =>
@@ -111,104 +107,30 @@ const readGlobalSnapshot = (settingsStore: SettingsStore): ThemeStateSnapshot =>
   };
 };
 
-const buildDeltaAppliedStateForRollback = ({
-  current,
-  payload,
-  includeSettings,
-}: {
-  current: ThemeStateSnapshot;
-  payload: ThemePayload;
-  includeSettings: boolean;
-}): AppliedState => {
-  const singleStepPlan = includeSettings
-    ? buildApplyPlan({ appliedState: null, current, payload, colorsOnly: false })
-    : buildLiveApplyPlan({ appliedState: null, current, payload });
-  return singleStepPlan.appliedState;
-};
-
-const computeSurgicalRootRollbackValue = (
-  category: "workbench" | "token" | "semantic",
-  deltaState: AppliedState,
-  liveValue: Record<string, unknown>,
-): Record<string, unknown> | undefined => {
-  const isolatedDelta = makeEmptyAppliedState();
-  isolatedDelta.rootExisted = deltaState.rootExisted ? { ...deltaState.rootExisted } : undefined;
-  if (category === "workbench") {
-    isolatedDelta.workbench = deepClone(deltaState.workbench);
-  } else if (category === "token") {
-    isolatedDelta.token = deepClone(deltaState.token);
-    if (deltaState.ownedTextMateRules) {
-      isolatedDelta.ownedTextMateRules = deepClone(deltaState.ownedTextMateRules);
-    }
-    if (deltaState.textMateRulesExisted !== undefined) {
-      isolatedDelta.textMateRulesExisted = deltaState.textMateRulesExisted;
-    }
-  } else {
-    isolatedDelta.semantic = deepClone(deltaState.semantic);
-    if (deltaState.semanticEntries) {
-      isolatedDelta.semanticEntries = deepClone(deltaState.semanticEntries);
-    }
-    if (deltaState.semanticContainers) {
-      isolatedDelta.semanticContainers = deepClone(deltaState.semanticContainers);
-    }
+// A narrower overlay also removes keys. Compare the actual before/after values
+// rather than replaying the incoming payload, which knows nothing about them.
+const rollbackValue = (before: unknown, after: unknown, live: unknown): unknown => {
+  if (deepEqual(live, after)) return before;
+  if (deepEqual(before, after)) return live;
+  if (!isPlainObject(live)) return live;
+  if (before !== undefined && !isPlainObject(before)) return live;
+  if (after !== undefined && !isPlainObject(after)) return live;
+  const restored = { ...live };
+  for (const key of new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})])) {
+    const value = rollbackValue(before?.[key], after?.[key], live[key]);
+    if (value === undefined) delete restored[key];
+    else restored[key] = value;
   }
-
-  const snapshot: ThemeStateSnapshot = {
-    workbench: category === "workbench" ? deepClone(liveValue) : {},
-    token: category === "token" ? deepClone(liveValue) : {},
-    semantic: category === "semantic" ? deepClone(liveValue) : {},
-    settings: {},
-  };
-
-  const revertPlan = buildRevertPlan({
-    appliedState: isolatedDelta,
-    current: snapshot,
-  });
-  if (!revertPlan) return liveValue;
-
-  if (category === "workbench") return revertPlan.workbenchRootValue;
-  if (category === "token") return revertPlan.tokenRootValue;
-  return revertPlan.semanticRootValue;
+  return restored;
 };
 
 const MAX_DRIFT_REPLAN_ATTEMPTS = 5;
 
-const buildSingleWritePayload = (write: PlannedWrite, fullPayload: ThemePayload): ThemePayload => ({
-  "workbench.colorCustomizations":
-    write.category === "workbench" ? fullPayload["workbench.colorCustomizations"] : {},
-  "editor.tokenColorCustomizations":
-    write.category === "token" ? fullPayload["editor.tokenColorCustomizations"] : {},
-  "editor.semanticTokenColorCustomizations":
-    write.category === "semantic" ? fullPayload["editor.semanticTokenColorCustomizations"] : {},
-  "editor.fontFamily":
-    write.category === "setting" && write.key === "editor.fontFamily"
-      ? fullPayload["editor.fontFamily"]
-      : undefined,
-  "editor.fontSize":
-    write.category === "setting" && write.key === "editor.fontSize"
-      ? fullPayload["editor.fontSize"]
-      : undefined,
-  "editor.lineHeight":
-    write.category === "setting" && write.key === "editor.lineHeight"
-      ? fullPayload["editor.lineHeight"]
-      : undefined,
-  "editor.fontLigatures":
-    write.category === "setting" && write.key === "editor.fontLigatures"
-      ? fullPayload["editor.fontLigatures"]
-      : undefined,
-  "terminal.integrated.fontFamily":
-    write.category === "setting" && write.key === "terminal.integrated.fontFamily"
-      ? fullPayload["terminal.integrated.fontFamily"]
-      : undefined,
-  "terminal.integrated.fontSize":
-    write.category === "setting" && write.key === "terminal.integrated.fontSize"
-      ? fullPayload["terminal.integrated.fontSize"]
-      : undefined,
-  "terminal.integrated.lineHeight":
-    write.category === "setting" && write.key === "terminal.integrated.lineHeight"
-      ? fullPayload["terminal.integrated.lineHeight"]
-      : undefined,
-});
+const COLOR_ROOTS = [
+  ["workbench", "workbench.colorCustomizations"],
+  ["token", "editor.tokenColorCustomizations"],
+  ["semantic", "editor.semanticTokenColorCustomizations"],
+] as const;
 
 const mergeReplannedCategoryBackup = (
   targetFinalState: AppliedState,
@@ -290,93 +212,92 @@ export const createSettingsTransactionManager = ({
     return currentAppliedState ? deepClone(currentAppliedState) : null;
   };
 
+  const saveJournal = async (next: AppliedState | null) => {
+    try {
+      await journalStore.write(next);
+      currentAppliedState = deepClone(next);
+    } catch (error) {
+      // A mirror rename may have succeeded before updating globalState failed.
+      // Remember our actual record so recovery isn't mistaken for another window.
+      syncJournalFromStore();
+      throw error;
+    }
+  };
+
   const applyOverlayInternal = async (
     payload: ThemePayload,
-    options: OverlayOptions = {},
+    options: ApplyModeOptions = {},
   ): Promise<{ changed: boolean }> => {
-    const colorsOnly = options.colorsOnly === true;
-    const live = options.live === true;
-    const includeSettings = !colorsOnly && !live;
-
     // Reload authoritative journal under lock and reconcile any unresolved pending values
     // against actual settings before planning so multi-window and consecutive interrupted
     // transactions never lose prior backups or committed values.
-    let rawJournalState = syncJournalFromStore();
-    let current = readGlobalSnapshot(settingsStore);
-    let previousAppliedState = reconcilePendingAppliedState(rawJournalState, current);
-    if (
+    const rawJournalState = syncJournalFromStore();
+    const current = readGlobalSnapshot(settingsStore);
+    const previousAppliedState = reconcilePendingAppliedState(rawJournalState, current);
+    const replacing =
       options.replaceColors &&
       previousAppliedState &&
-      omitsAppliedColors(previousAppliedState, payload)
-    ) {
-      // Narrowing a preview (e.g. Pack -> just keyword): remove the previous layer
-      // under the same profile lock. Never reset a root directly or infer its defaults.
-      await revertInternal(true);
-      rawJournalState = syncJournalFromStore();
-      current = readGlobalSnapshot(settingsStore);
-      previousAppliedState = reconcilePendingAppliedState(rawJournalState, current);
-    }
-    const computePlan = (snapshot: ThemeStateSnapshot, targetPayload: ThemePayload = payload) =>
-      live
-        ? buildLiveApplyPlan({
-            appliedState: previousAppliedState,
-            current: snapshot,
-            payload: targetPayload,
-          })
-        : buildApplyPlan({
-            appliedState: previousAppliedState,
-            current: snapshot,
-            payload: targetPayload,
-            colorsOnly,
-          });
+      omitsAppliedColors(previousAppliedState, payload);
+
+    // Compute the new overlay on the unpainted snapshot. Never commit a separate
+    // Revert: the settings writes and their rollback start at the last preview.
+    const computePlan = (snapshot: ThemeStateSnapshot) => {
+      const baseline =
+        replacing && previousAppliedState
+          ? buildRevertPlan({
+              appliedState: { ...previousAppliedState, colorTheme: null, settings: {} },
+              current: snapshot,
+            })
+          : null;
+      const input = baseline
+        ? {
+            ...snapshot,
+            workbench: baseline.workbench,
+            token: baseline.token,
+            semantic: baseline.semantic,
+            rootExisted: {
+              workbench:
+                snapshot.rootExisted?.workbench && baseline.workbenchRootValue !== undefined,
+              token: snapshot.rootExisted?.token && baseline.tokenRootValue !== undefined,
+              semantic: snapshot.rootExisted?.semantic && baseline.semanticRootValue !== undefined,
+            },
+          }
+        : snapshot;
+      const appliedState =
+        baseline && previousAppliedState
+          ? {
+              ...makeEmptyAppliedState(),
+              colorTheme: previousAppliedState.colorTheme,
+              settings: previousAppliedState.settings,
+            }
+          : previousAppliedState;
+      const plan = buildApplyPlan({
+        appliedState,
+        current: input,
+        payload,
+        colorsOnly: options.colorsOnly,
+      });
+      const rootValue = (category: (typeof COLOR_ROOTS)[number][0]) =>
+        !input.rootExisted?.[category] && !Object.keys(plan[category]).length
+          ? undefined
+          : plan[category];
+      return { ...plan, rootValue };
+    };
 
     const plan = computePlan(current);
-    const deltaState = buildDeltaAppliedStateForRollback({
-      current,
-      payload,
-      includeSettings,
-    });
-
     const writes: PlannedWrite[] = [];
 
-    if (Object.keys(payload["workbench.colorCustomizations"]).length > 0) {
-      const prevInspect = settingsStore.inspectGlobal("workbench.colorCustomizations");
-      if (!matchesInspection(prevInspect, plan.workbench)) {
+    for (const [category, key] of COLOR_ROOTS) {
+      if (!replacing && !Object.keys(payload[key]).length) continue;
+      const prevInspect = settingsStore.inspectGlobal(key);
+      const nextValue = plan.rootValue(category);
+      if (!matchesInspection(prevInspect, nextValue)) {
         writes.push({
-          key: "workbench.colorCustomizations",
-          category: "workbench",
+          key,
+          category,
           previousExisted: prevInspect.existed,
           previousValue: deepClone(prevInspect.value),
-          nextValue: plan.workbench,
-          deltaAppliedState: deltaState,
-        });
-      }
-    }
-
-    if (Object.keys(payload["editor.tokenColorCustomizations"]).length > 0) {
-      const prevInspect = settingsStore.inspectGlobal("editor.tokenColorCustomizations");
-      if (!matchesInspection(prevInspect, plan.token)) {
-        writes.push({
-          key: "editor.tokenColorCustomizations",
-          category: "token",
-          previousExisted: prevInspect.existed,
-          previousValue: deepClone(prevInspect.value),
-          nextValue: plan.token,
-          deltaAppliedState: deltaState,
-        });
-      }
-    }
-
-    if (Object.keys(payload["editor.semanticTokenColorCustomizations"]).length > 0) {
-      const prevInspect = settingsStore.inspectGlobal("editor.semanticTokenColorCustomizations");
-      if (!matchesInspection(prevInspect, plan.semantic)) {
-        writes.push({
-          key: "editor.semanticTokenColorCustomizations",
-          category: "semantic",
-          previousExisted: prevInspect.existed,
-          previousValue: deepClone(prevInspect.value),
-          nextValue: plan.semantic,
-          deltaAppliedState: deltaState,
+          nextValue,
         });
       }
     }
@@ -404,17 +325,17 @@ export const createSettingsTransactionManager = ({
     // Persist prepared recovery journal (preserving last-committed + pending values)
     // strictly BEFORE any settings write.
     const prepare = (state: AppliedState) => {
-      const token = writes.find((write) => write.category === "token")?.nextValue;
+      const token = writes.find((write) => write.category === "token");
       return buildPreparedJournalState(
         previousAppliedState,
         state,
-        isPlainObject(token) ? token.textMateRules : undefined,
+        isPlainObject(token?.nextValue) ? token.nextValue.textMateRules : undefined,
+        isPlainObject(token?.previousValue) ? token.previousValue.textMateRules : undefined,
       );
     };
     let preparedState = prepare(finalAppliedState);
     if (journalChanged) {
-      await journalStore.write(preparedState);
-      currentAppliedState = deepClone(preparedState);
+      await saveJournal(preparedState);
     }
 
     const attemptedWrites: PlannedWrite[] = [];
@@ -440,43 +361,20 @@ export const createSettingsTransactionManager = ({
           }
 
           const freshSnapshot = readGlobalSnapshot(settingsStore);
-          const scopedPayload = buildSingleWritePayload(write, payload);
-          const singlePlan = computePlan(freshSnapshot, scopedPayload);
-          const freshDelta = buildDeltaAppliedStateForRollback({
-            current: freshSnapshot,
-            payload: scopedPayload,
-            includeSettings,
-          });
-
+          const singlePlan = computePlan(freshSnapshot);
           const nextFinalState = mergeReplannedCategoryBackup(
             finalAppliedState,
             singlePlan.appliedState,
             write,
           );
 
-          let freshNextValue: unknown = write.nextValue;
-          if (write.category === "workbench") {
-            freshNextValue = singlePlan.workbench;
-          } else if (write.category === "token") {
-            freshNextValue = singlePlan.token;
-          } else if (write.category === "semantic") {
-            freshNextValue = singlePlan.semantic;
-          } else if (write.category === "setting") {
-            const matchedSetting = singlePlan.settings.find((item) => item.key === write.key);
-            if (matchedSetting) {
-              freshNextValue = matchedSetting.value;
-            }
-          }
-
           write.previousExisted = freshInspect.existed;
           write.previousValue = deepClone(freshInspect.value);
-          write.nextValue = freshNextValue;
-          if (
-            write.category === "workbench" ||
-            write.category === "token" ||
-            write.category === "semantic"
-          ) {
-            write.deltaAppliedState = freshDelta;
+          if (write.category === "setting") {
+            const matched = singlePlan.settings.find((item) => item.key === write.key);
+            if (matched) write.nextValue = matched.value;
+          } else if (write.category !== "colorTheme") {
+            write.nextValue = singlePlan.rootValue(write.category);
           }
 
           const nextPrepared = prepare(nextFinalState);
@@ -486,8 +384,7 @@ export const createSettingsTransactionManager = ({
           ) {
             finalAppliedState = nextFinalState;
             preparedState = nextPrepared;
-            await journalStore.write(preparedState);
-            currentAppliedState = deepClone(preparedState);
+            await saveJournal(preparedState);
             // Re-inspect after the journal await in case another concurrent edit landed.
             continue;
           }
@@ -535,45 +432,28 @@ export const createSettingsTransactionManager = ({
 
       for (const write of [...attemptedWrites].reverse()) {
         const liveInspect = settingsStore.inspectGlobal(write.key);
-        if (matchesInspection(liveInspect, write.nextValue)) {
-          const restoreValue = write.previousExisted ? write.previousValue : undefined;
-          try {
-            await settingsStore.updateGlobal(write.key, restoreValue);
-          } catch {
-            rollbackComplete = false;
-          }
-          continue;
-        }
-
-        // Value changed outside this operation: for root customization maps,
-        // surgically roll back only our unmodified keys while preserving external edits.
+        const restoreValue = rollbackValue(write.previousValue, write.nextValue, liveInspect.value);
+        // A concurrently edited TextMate array has no stable per-rule identity.
+        // Keep the prepared journal rather than guessing which copy is ours.
         if (
-          (write.category === "workbench" ||
-            write.category === "token" ||
-            write.category === "semantic") &&
-          write.deltaAppliedState &&
-          liveInspect.existed &&
-          isPlainObject(liveInspect.value)
+          write.category === "token" &&
+          isPlainObject(liveInspect.value) &&
+          isPlainObject(write.nextValue) &&
+          !deepEqual(liveInspect.value.textMateRules, write.nextValue.textMateRules)
         ) {
-          const surgicalValue = computeSurgicalRootRollbackValue(
-            write.category,
-            write.deltaAppliedState,
-            liveInspect.value,
-          );
-          if (!matchesInspection(liveInspect, surgicalValue)) {
-            try {
-              await settingsStore.updateGlobal(write.key, surgicalValue);
-            } catch {
-              rollbackComplete = false;
-            }
-          }
+          rollbackComplete = false;
+        }
+        if (matchesInspection(liveInspect, restoreValue)) continue;
+        try {
+          await settingsStore.updateGlobal(write.key, restoreValue);
+        } catch {
+          rollbackComplete = false;
         }
       }
 
       if (rollbackComplete) {
         try {
-          await journalStore.write(recoveryState);
-          currentAppliedState = recoveryState;
+          await saveJournal(recoveryState);
         } catch {
           // Retain persisted recovery journal if journal rollback fails.
         }
@@ -584,8 +464,7 @@ export const createSettingsTransactionManager = ({
 
     if (journalChanged && !deepEqual(preparedState, finalAppliedState)) {
       try {
-        await journalStore.write(finalAppliedState);
-        currentAppliedState = deepClone(finalAppliedState);
+        await saveJournal(finalAppliedState);
       } catch {
         // Keep prepared recovery journal intact; it tracks both prior and pending values.
       }
@@ -594,12 +473,14 @@ export const createSettingsTransactionManager = ({
     return { changed: writes.length > 0 || journalChanged };
   };
 
-  const revertInternal = async (colorsOnly = false): Promise<{ reverted: boolean }> => {
-    const journal = syncJournalFromStore();
-    if (!journal) return { reverted: false };
-    const activeState = colorsOnly ? { ...journal, colorTheme: null, settings: {} } : journal;
-    if (!hasAppliedEntries(activeState)) {
-      return { reverted: false };
+  const revertInternal = async (staleMessage?: string): Promise<{ reverted: boolean }> => {
+    // Compare the complete observed journal under the lock; this works with
+    // existing profiles and doesn't need a second revision file or migration.
+    const observed = currentAppliedState;
+    const activeState = syncJournalFromStore();
+    if (!activeState || !hasAppliedEntries(activeState)) return { reverted: false };
+    if (!deepEqual(observed, activeState)) {
+      throw new Error(staleMessage ?? "Huefy colors changed in another window.");
     }
 
     const current = readGlobalSnapshot(settingsStore);
@@ -609,8 +490,7 @@ export const createSettingsTransactionManager = ({
     });
 
     if (!plan) {
-      await journalStore.write(null);
-      currentAppliedState = null;
+      await saveJournal(null);
       return { reverted: false };
     }
 
@@ -688,7 +568,7 @@ export const createSettingsTransactionManager = ({
       }
     }
 
-    const remainingState = deepClone(journal);
+    const remainingState = deepClone(activeState);
     let reverted = false;
     let revertError: unknown = null;
 
@@ -755,8 +635,7 @@ export const createSettingsTransactionManager = ({
       // Retain remaining recovery journal when revert is incomplete.
       if (hasAppliedEntries(remainingState)) {
         try {
-          await journalStore.write(remainingState);
-          currentAppliedState = remainingState;
+          await saveJournal(remainingState);
         } catch {
           // Keep existing journal intact so recovery remains available.
         }
@@ -764,27 +643,19 @@ export const createSettingsTransactionManager = ({
       throw revertError;
     }
 
-    const retained =
-      colorsOnly && (journal.colorTheme || Object.keys(journal.settings).length)
-        ? { ...makeEmptyAppliedState(), colorTheme: journal.colorTheme, settings: journal.settings }
-        : null;
-    await journalStore.write(retained);
-    currentAppliedState = retained;
+    await saveJournal(null);
     return { reverted };
   };
 
   return {
     getAppliedState: () => (currentAppliedState ? deepClone(currentAppliedState) : null),
     hasAppliedState: () => hasAppliedEntries(currentAppliedState),
-    reloadJournal: () => {
-      currentAppliedState = journalStore.read();
-      return currentAppliedState ? deepClone(currentAppliedState) : null;
-    },
+    reloadJournal: syncJournalFromStore,
     runExclusive: runSerial,
-    applyOverlay: (payload: ThemePayload, options?: OverlayOptions) =>
-      runSerial(() => applyOverlayInternal(payload, { ...options, live: false })),
-    applyLive: (payload: ThemePayload, options?: OverlayOptions) =>
-      runSerial(() => applyOverlayInternal(payload, { ...options, colorsOnly: true, live: true })),
-    revert: () => runSerial(() => revertInternal()),
+    applyOverlay: (payload: ThemePayload, options?: ApplyModeOptions) =>
+      runSerial(() => applyOverlayInternal(payload, options)),
+    applyLive: (payload: ThemePayload, options?: ApplyModeOptions) =>
+      runSerial(() => applyOverlayInternal(payload, { ...options, colorsOnly: true })),
+    revert: (staleMessage?: string) => runSerial(() => revertInternal(staleMessage)),
   };
 };

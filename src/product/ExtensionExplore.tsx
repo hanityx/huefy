@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { applyThemeToVsCodeHost } from "@/shared/infra/vscodeLiveApplyHost";
+import { STUDIO_HOST_TIMEOUT_MS } from "@/shared/infra/studioDraftStore";
 import {
   postRevertThemeToVsCode,
   subscribeToHostRevertedMessages,
@@ -34,15 +35,19 @@ export function ExtensionExplore() {
     [locale],
   );
   const [status, setStatus] = useState<string | null>(null);
-  const [pendingRequestId, setPendingRequestId] = useState<string | null>(null);
-  const [pendingThemeName, setPendingThemeName] = useState<string | null>(null);
+  const [pending, setPending] = useState<{ requestId: string; name?: string } | null>(null);
   const items = useMemo(() => sortSampleItems(SAMPLE, "Popular").slice(0, 12), []);
 
   useEffect(() => {
+    const timer = pending
+      ? setTimeout(() => {
+          setPending(null);
+          setStatus(tx("banner.timeoutUnknown"));
+        }, STUDIO_HOST_TIMEOUT_MS)
+      : undefined;
     const unsubscribe = subscribeToVsCodeBridgeResultMessages((message) => {
-      if (message.requestId !== pendingRequestId) return;
-      setPendingRequestId(null);
-      setPendingThemeName(null);
+      if (message.requestId !== pending?.requestId) return;
+      setPending(null);
       if (message.type === "revert-result") {
         setStatus(
           message.ok
@@ -53,26 +58,42 @@ export function ExtensionExplore() {
       }
       if (message.type !== "apply-result") return;
       setStatus(
-        message.ok
-          ? tx("explore.status.applied", { name: pendingThemeName ?? "Huefy Theme" })
-          : tx("explore.status.applyFailed", { error: message.error ?? tx("status.unknown") }),
+        !message.ok
+          ? tx("explore.status.applyFailed", { error: message.error ?? tx("status.unknown") })
+          : message.changed === false
+            ? tx("state.unchanged")
+            : tx("explore.status.applied", { name: pending.name ?? "Huefy Theme" }),
       );
     });
     const unsubscribeHostReverted = subscribeToHostRevertedMessages((message) => {
-      setPendingRequestId(null);
-      setPendingThemeName(null);
+      setPending(null);
       if (message.reverted !== false) {
         setStatus(tx("status.reverted"));
       }
     });
     return () => {
+      clearTimeout(timer);
       unsubscribe();
       unsubscribeHostReverted();
     };
-  }, [pendingRequestId, pendingThemeName, tx]);
+  }, [pending, tx]);
 
-  const nextRequestId = () => {
-    return `explore-apply-${crypto.randomUUID()}`;
+  const sendRequest = (theme?: Theme) => {
+    const requestId = `explore-apply-${crypto.randomUUID()}`;
+    setPending({ requestId, name: theme?.name });
+    const sent = theme
+      ? applyThemeToVsCodeHost(theme, requestId, { colorsOnly: true })
+      : postRevertThemeToVsCode(requestId);
+    if (!sent) {
+      setPending(null);
+      setStatus(
+        tx(theme ? "explore.status.applyFailed" : "status.revertFailed", {
+          error: tx("status.sendFailed"),
+        }),
+      );
+      return;
+    }
+    setStatus(theme ? tx("explore.status.applying", { name: theme.name }) : tx("status.reverting"));
   };
 
   return (
@@ -87,15 +108,9 @@ export function ExtensionExplore() {
             variant="secondary"
             size="sm"
             className={styles.secondaryAction}
-            disabled={pendingRequestId !== null}
+            disabled={pending !== null}
             title={tx("action.revertHint")}
-            onClick={() => {
-              const requestId = nextRequestId();
-              setPendingRequestId(requestId);
-              setPendingThemeName(null);
-              postRevertThemeToVsCode(requestId);
-              setStatus(tx("status.reverting"));
-            }}
+            onClick={() => sendRequest()}
           >
             {tx("action.revert")}
           </Button>
@@ -129,21 +144,17 @@ export function ExtensionExplore() {
                 variant="secondary"
                 size="sm"
                 className={styles.secondaryAction}
-                disabled={pendingRequestId !== null}
+                disabled={pending !== null}
                 aria-label={
-                  pendingRequestId && pendingThemeName === themeName
+                  pending?.name === themeName
                     ? tx("explore.status.applying", { name: themeName })
                     : tx("a11y.applyPackTheme", { name: themeName })
                 }
-                onClick={() => {
-                  const requestId = nextRequestId();
-                  setPendingRequestId(requestId);
-                  setPendingThemeName(themeName);
-                  applyThemeToVsCodeHost(makeTheme(item.recipe), requestId, { colorsOnly: true });
-                  setStatus(tx("explore.status.applying", { name: themeName }));
-                }}
+                onClick={() => sendRequest(makeTheme(item.recipe))}
               >
-                {pendingRequestId ? tx("explore.action.applying") : tx("explore.action.apply")}
+                {pending?.name === themeName
+                  ? tx("explore.action.applying")
+                  : tx("explore.action.apply")}
               </Button>
             </article>
           );

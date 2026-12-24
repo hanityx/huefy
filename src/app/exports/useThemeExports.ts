@@ -1,3 +1,4 @@
+import { downloadContent } from "@/shared/infra/downloadContent";
 import { useCallback, type Dispatch, type SetStateAction } from "react";
 import { toFileBaseName } from "@/shared/infra/fileName";
 import {
@@ -48,17 +49,7 @@ const TARGET_TOAST_KEYS: Readonly<Record<ExportTargetId, MessageKey>> = Object.f
   jetbrains: "export.actionHelper.jetbrains",
 });
 
-export const downloadContent = (filename: string, content: string, type: string) => {
-  const blob = new Blob([content], { type });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 0);
-};
+export { downloadContent };
 
 export const useThemeExports = ({
   theme,

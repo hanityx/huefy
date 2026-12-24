@@ -196,6 +196,28 @@ export const createStudioHostApply = ({
     timer = null;
   };
 
+  const failAction = (lastError: string, status: "error" | "unknown" = "error") => {
+    cancelTimeout();
+    pendingApplySignature = null;
+    if (getState().hostApply.liveEnabled && transport.isAvailable())
+      transport.postClearLiveApplyQueue();
+    updateHostApply({
+      status,
+      liveEnabled: false,
+      pendingRequestId: null,
+      pendingKind: null,
+      mismatch: null,
+      lastError,
+    });
+  };
+
+  const waitForResult = (requestId: string, action: "apply" | "revert") => {
+    timer = setTimeout(() => {
+      if (getState().hostApply.pendingRequestId !== requestId) return;
+      failAction(`VS Code host ${action} timed out after ${timeoutMs}ms`, "unknown");
+    }, timeoutMs);
+  };
+
   const dispatchApply = (
     live: boolean,
     options?: DispatchApplyOptions,
@@ -258,13 +280,7 @@ export const createStudioHostApply = ({
 
     unresolvedRevert = false;
     if (!transport.isAvailable()) {
-      updateHostApply({
-        status: "error",
-        pendingRequestId: null,
-        pendingKind: null,
-        lastError: "VS Code host bridge unavailable",
-        mismatch: null,
-      });
+      failAction("VS Code host bridge unavailable");
       return { sent: false, reason: "unavailable" };
     }
 
@@ -282,13 +298,7 @@ export const createStudioHostApply = ({
       ? transport.postApplyFineTune(patch, requestId, live, { expectedHostThemeId })
       : transport.postApplyFineTune(patch, requestId, live);
     if (!sent) {
-      pendingApplySignature = null;
-      updateHostApply({
-        status: "error",
-        pendingRequestId: null,
-        pendingKind: null,
-        lastError: "Failed to post theme apply to VS Code host",
-      });
+      failAction("Failed to post theme apply to VS Code host");
       return { sent: false, requestId, reason: "transport-failed" };
     }
 
@@ -300,19 +310,7 @@ export const createStudioHostApply = ({
       mismatch: null,
     });
 
-    timer = setTimeout(() => {
-      timer = null;
-      if (getState().hostApply.pendingRequestId !== requestId) return;
-      pendingApplySignature = null;
-      updateHostApply({
-        status: "unknown",
-        liveEnabled: false,
-        pendingRequestId: null,
-        pendingKind: null,
-        lastError: `VS Code host apply timed out after ${timeoutMs}ms`,
-      });
-    }, timeoutMs);
-
+    waitForResult(requestId, "apply");
     return { sent: true, requestId };
   };
 
@@ -352,12 +350,7 @@ export const createStudioHostApply = ({
           );
           return;
         }
-        updateHostApply({
-          status: "error",
-          pendingRequestId: null,
-          pendingKind: null,
-          lastError: message.error ?? "VS Code apply failed",
-        });
+        failAction(message.error ?? "VS Code apply failed");
         return;
       }
 
@@ -365,14 +358,17 @@ export const createStudioHostApply = ({
       const matchesCurrentDraft =
         dispatchedSignature !== null && dispatchedSignature === currentSignature;
 
+      const changed = message.changed !== false;
+      const hasApplied =
+        message.hasAppliedState ?? (changed || getState().hostApply.hasHostAppliedState);
       updateHostApply({
-        status: matchesCurrentDraft ? "applied" : "unapplied",
-        hasHostAppliedState: true,
+        status: !matchesCurrentDraft ? "unapplied" : changed ? "applied" : "unchanged",
+        hasHostAppliedState: hasApplied,
         pendingRequestId: null,
         pendingKind: null,
         lastAckedRequestId: matchesCurrentDraft ? message.requestId : null,
-        lastAppliedAt: message.appliedAt ?? now(),
-        lastAppliedSignature: matchesCurrentDraft ? currentSignature : null,
+        lastAppliedAt: changed ? (message.appliedAt ?? now()) : null,
+        lastAppliedSignature: matchesCurrentDraft && changed ? currentSignature : null,
         lastError: null,
         mismatch: null,
       });
@@ -380,13 +376,7 @@ export const createStudioHostApply = ({
     }
 
     if (!message.ok) {
-      updateHostApply({
-        status: "error",
-        pendingRequestId: null,
-        pendingKind: null,
-        liveEnabled: false,
-        lastError: message.error ?? "VS Code revert failed",
-      });
+      failAction(message.error ?? "VS Code revert failed");
       return;
     }
 
@@ -424,27 +414,14 @@ export const createStudioHostApply = ({
     pendingApplySignature = null;
 
     if (!transport.isAvailable()) {
-      updateHostApply({
-        liveEnabled: false,
-        status: "error",
-        pendingRequestId: null,
-        pendingKind: null,
-        lastError: "VS Code host bridge unavailable",
-        mismatch: null,
-      });
+      failAction("VS Code host bridge unavailable");
       return { sent: false };
     }
 
     const requestId = nextRequestId("revert");
     const sent = transport.postRevertTheme(requestId);
     if (!sent) {
-      updateHostApply({
-        liveEnabled: false,
-        status: "error",
-        pendingRequestId: null,
-        pendingKind: null,
-        lastError: "Failed to post theme revert to VS Code host",
-      });
+      failAction("Failed to post theme revert to VS Code host");
       return { sent: false, requestId };
     }
 
@@ -457,18 +434,7 @@ export const createStudioHostApply = ({
       mismatch: null,
     });
 
-    timer = setTimeout(() => {
-      timer = null;
-      if (getState().hostApply.pendingRequestId !== requestId) return;
-      updateHostApply({
-        status: "unknown",
-        liveEnabled: false,
-        pendingRequestId: null,
-        pendingKind: null,
-        lastError: `VS Code host revert timed out after ${timeoutMs}ms`,
-      });
-    }, timeoutMs);
-
+    waitForResult(requestId, "revert");
     return { sent: true, requestId };
   };
 

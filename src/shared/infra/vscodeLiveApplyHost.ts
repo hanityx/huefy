@@ -7,18 +7,7 @@ export const applyThemeToVsCodeHost = (
   theme: Theme,
   requestId?: string,
   options?: ApplyThemeMessageOptions,
-) => {
-  const payload = buildSettingsPayload(theme);
-  if (options) {
-    postApplyThemeToVsCode(payload, requestId, options);
-    return;
-  }
-  if (requestId) {
-    postApplyThemeToVsCode(payload, requestId);
-    return;
-  }
-  postApplyThemeToVsCode(payload);
-};
+): boolean => postApplyThemeToVsCode(buildSettingsPayload(theme), requestId, options);
 
 /** Derive a Theme from a base64-encoded recipe (deeplink) and apply it. */
 export const themeFromEncodedRecipe = (recipeBase64: string): Theme | null => {

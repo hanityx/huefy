@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import {
@@ -10,7 +10,10 @@ import { applyIterm2Palette } from "../host/iterm2Apply";
 import { mergeMatchingThemeScopedMaps } from "../themeArtifacts/themeSnapshot";
 import type { ExtensionState } from "../host/extensionState";
 import {
-  sanitizeAppliedState,
+  parseAppliedJournal,
+  JOURNAL_VERSION,
+  SettingsConflictError,
+  type ApplyModeOptions,
   type AppliedState,
   type ThemePayload,
 } from "../protocol/stateGuards";
@@ -22,11 +25,6 @@ import { hasAppliedEntries, HUEFY_THEME_LABEL } from "../themeArtifacts/themeApp
 
 // Host lifecycle boundary: all settings writes share one single serial transaction chain.
 const APPLIED_STATE_KEY = "huefy.appliedState.v1";
-
-export type ApplyModeOptions = {
-  colorsOnly?: boolean;
-  replaceColors?: boolean;
-};
 
 // Don't apply half a palette when VS Code will keep a higher-priority surface color.
 const checkColorOverrides = (payload: ThemePayload) => {
@@ -52,7 +50,7 @@ const checkColorOverrides = (payload: ThemePayload) => {
       : scoped[key]
         ? vscode.l10n.t("User settings ({0})", theme)
         : vscode.l10n.t("Workspace settings");
-    throw new Error(
+    throw new SettingsConflictError(
       vscode.l10n.t(
         "Blocked by {0} overriding {1}. Remove or update those overrides in settings, then apply again.",
         source,
@@ -91,26 +89,24 @@ export const createThemeApplyController = (state: ExtensionState) => {
     return dir ? path.join(dir, "applied-state.lock") : null;
   };
 
-  const readJournalFromMirror = (
-    context: vscode.ExtensionContext | null | undefined,
-  ): { found: boolean; state: AppliedState | null } => {
-    const mirrorPath = getJournalMirrorPath(context);
-    if (!mirrorPath || !existsSync(mirrorPath)) return { found: false, state: null };
-    try {
-      const raw = readFileSync(mirrorPath, "utf8");
-      const parsed: unknown = JSON.parse(raw);
-      if (
-        parsed &&
-        typeof parsed === "object" &&
-        !Array.isArray(parsed) &&
-        (parsed as { cleared?: unknown }).cleared === true
-      ) {
-        return { found: true, state: null };
+  const unreadableJournal = () =>
+    new Error(
+      vscode.l10n.t(
+        "Huefy cannot read the settings recovery record. Apply and Revert are disabled until it is restored.",
+      ),
+    );
+
+  const readJournalRecord = (context: vscode.ExtensionContext): unknown => {
+    const file = getJournalMirrorPath(context);
+    if (file) {
+      try {
+        return JSON.parse(readFileSync(file, "utf8"));
+      } catch (error) {
+        // Only absence permits a fallback to this window's potentially stale cache.
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw unreadableJournal();
       }
-      return { found: true, state: sanitizeAppliedState(parsed) };
-    } catch {
-      return { found: false, state: null };
     }
+    return context.globalState.get(APPLIED_STATE_KEY);
   };
 
   const writeJournalMirror = async (
@@ -130,7 +126,7 @@ export const createThemeApplyController = (state: ExtensionState) => {
       // to stale in-memory globalState after a cross-window revert.
       await writeFileAtomic(
         mirrorPath,
-        `${JSON.stringify({ version: 2, cleared: true }, null, 2)}\n`,
+        `${JSON.stringify({ version: JOURNAL_VERSION, cleared: true }, null, 2)}\n`,
         atomicOpts,
       );
       return;
@@ -140,10 +136,15 @@ export const createThemeApplyController = (state: ExtensionState) => {
 
   const readJournal = (): AppliedState | null => {
     if (!state.context) return state.appliedState;
-    const mirror = readJournalFromMirror(state.context);
-    const saved = mirror.found
-      ? mirror.state
-      : sanitizeAppliedState(state.context.globalState.get(APPLIED_STATE_KEY));
+    const saved = parseAppliedJournal(readJournalRecord(state.context));
+    if (saved === "future") {
+      throw new Error(
+        vscode.l10n.t(
+          "The settings recovery record requires a newer Huefy version. Update Huefy before applying or reverting.",
+        ),
+      );
+    }
+    if (saved === "damaged") throw unreadableJournal();
     state.appliedState = saved;
     return saved;
   };
@@ -183,12 +184,12 @@ export const createThemeApplyController = (state: ExtensionState) => {
 
   const applyThemePayload = async (payload: ThemePayload, options?: ApplyModeOptions) => {
     checkColorOverrides(payload);
-    await transactions.applyOverlay(payload, options);
+    return transactions.applyOverlay(payload, options);
   };
 
   const applyLiveThemePayload = async (payload: ThemePayload, options?: ApplyModeOptions) => {
     checkColorOverrides(payload);
-    await transactions.applyLive(payload, options);
+    return transactions.applyLive(payload, options);
   };
 
   // A picker selection outside the old slot writer has no trustworthy backup.
@@ -210,7 +211,11 @@ export const createThemeApplyController = (state: ExtensionState) => {
   };
 
   const revertTheme = async (silent = false): Promise<boolean> => {
-    const { reverted } = await transactions.revert();
+    const { reverted } = await transactions.revert(
+      vscode.l10n.t(
+        "Another window changed Huefy colors. Revert again to remove the latest changes for this profile.",
+      ),
+    );
     if (!offerBaseTheme() && !silent) {
       const message = reverted
         ? vscode.l10n.t("Huefy: reverted.")
@@ -221,7 +226,7 @@ export const createThemeApplyController = (state: ExtensionState) => {
   };
 
   const applyThemePayloadByMode = async (payload: ThemePayload, options?: ApplyModeOptions) => {
-    await applyThemePayload(payload, options);
+    const result = await applyThemePayload(payload, options);
 
     // Explicit applies only (Studio Apply, Packs, deep links). Live orb drags go through
     // applyLiveThemePayload and never reach iTerm2. Failures warn but never undo the theme.
@@ -232,12 +237,18 @@ export const createThemeApplyController = (state: ExtensionState) => {
         vscode.l10n.t("Huefy: iTerm2 auto-apply skipped ({0})", String(error)),
       );
     }
+    return result;
   };
 
   const restoreAppliedState = (context: vscode.ExtensionContext) => {
     state.context = context;
-    const journal = transactions.reloadJournal();
-    if (!journal?.colorTheme) offerBaseTheme();
+    try {
+      const journal = transactions.reloadJournal();
+      if (!journal?.colorTheme) offerBaseTheme();
+    } catch (error) {
+      // Studio remains usable. Every write rechecks the record under the profile lock.
+      void vscode.window.showWarningMessage(error instanceof Error ? error.message : String(error));
+    }
   };
 
   return {

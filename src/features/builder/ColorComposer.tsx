@@ -1,6 +1,6 @@
 import { Button, SelectField, SliderField, TextField } from "@/shared/ui";
 import { normalizePortableRgb } from "@/shared/infra/portableVsCodeTheme";
-import { createPortal } from "react-dom";
+import { PublishDialog } from "./PublishDialog";
 import {
   useCallback,
   useEffect,
@@ -11,20 +11,8 @@ import {
   type CSSProperties,
 } from "react";
 import { encodeRecipeParam, type RecipeRole, type ThemeRecipe } from "@/shared/domain/themeRecipe";
-import {
-  PublishApiError,
-  publishTheme,
-  publishThemeAnon,
-  supabaseConfigured,
-} from "@/shared/infra/supabaseFeed";
-import { probeAnonDeleteTokenStorage } from "@/shared/infra/anonDeleteTokens";
+import { publishTheme, supabaseConfigured } from "@/shared/infra/supabaseFeed";
 import { isGithubAuthEnabled } from "@/shared/infra/supabaseConfig";
-import { buildThemeHref, PRODUCT_ROUTE_CHANGE_EVENT } from "@/product/productRoute";
-import {
-  buildPublishNoticeHistoryState,
-  publishNoticeMessage,
-  resolvePublishNotice,
-} from "@/product/publishNotice";
 import { buildVsCodeApplyDeeplink } from "@/shared/infra/vscodeDeeplink";
 import { tokenKeys, type ThemeAppearance } from "@/shared/model/models";
 import {
@@ -67,40 +55,6 @@ import {
   copyTextToClipboard,
   useColorComposerShortcuts,
 } from "@/features/builder/colorComposerShortcuts";
-
-const ANON_HANDLE_STORAGE_KEY = "huefy:anon-handle:v1";
-
-const sanitizeEnglishTitleInput = (raw: string): string =>
-  raw.replace(/[^A-Za-z0-9 .+-]/g, "").slice(0, 32);
-
-const sanitizeEnglishHandleInput = (raw: string): string =>
-  raw
-    .replace(/^@+/, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9._-]/g, "")
-    .slice(0, 24);
-
-const loadSavedAnonHandle = (): string => {
-  if (typeof window === "undefined") return "";
-  try {
-    return sanitizeEnglishHandleInput(window.localStorage.getItem(ANON_HANDLE_STORAGE_KEY) ?? "");
-  } catch {
-    return "";
-  }
-};
-
-const saveAnonHandle = (handle: string): void => {
-  if (typeof window === "undefined") return;
-  try {
-    if (!handle) {
-      window.localStorage.removeItem(ANON_HANDLE_STORAGE_KEY);
-      return;
-    }
-    window.localStorage.setItem(ANON_HANDLE_STORAGE_KEY, handle);
-  } catch {
-    /* ignore */
-  }
-};
 
 export function ColorComposer({
   items,
@@ -395,41 +349,12 @@ export function ColorComposer({
     onCommitThemePreview();
   };
 
-  const [publishDialogOpen, setPublishDialogOpen] = useState(false);
-  const [publishTitleInput, setPublishTitleInput] = useState("");
-  const [publishHandleInput, setPublishHandleInput] = useState("");
-  const [publishSubmitting, setPublishSubmitting] = useState(false);
-  const [publishError, setPublishError] = useState<string | null>(null);
-  // Anonymous delete rights live only in browser storage. With neither area
-  // writable, a published theme could never be deleted after a reload.
-  const [publishStorageBlocked, setPublishStorageBlocked] = useState(false);
-  const publishDialogRef = useRef<HTMLDivElement | null>(null);
-  const publishIntentRef = useRef(new Map<string, string>());
+  const [publication, setPublication] = useState<ThemeRecipe | null>(null);
 
-  useEffect(() => {
-    if (!publishDialogOpen || !publishStorageBlocked || typeof window === "undefined") return;
-    // Coming back from browser settings: check again so allowing storage unblocks.
-    const recheck = () => setPublishStorageBlocked(probeAnonDeleteTokenStorage() === "none");
-    window.addEventListener("focus", recheck);
-    return () => window.removeEventListener("focus", recheck);
-  }, [publishDialogOpen, publishStorageBlocked]);
-
-  useEffect(() => {
-    if (!publishDialogOpen || typeof window === "undefined") return;
-    publishDialogRef.current?.querySelector<HTMLInputElement>("input")?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !publishSubmitting) {
-        setPublishDialogOpen(false);
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [publishDialogOpen, publishSubmitting]);
-
-  const buildCurrentRecipe = () =>
+  const buildCurrentRecipe = ({ hue, radius } = activeRoleOrb) =>
     buildComposerRecipe({
-      hue: Math.round(wheelAngle),
-      radius: wheelRadius,
+      hue,
+      radius,
       seed,
       name: composerDisplayName,
       parentId,
@@ -465,13 +390,8 @@ export function ColorComposer({
 
   const openPublishFlow = async () => {
     if (!isGithubAuthEnabled()) {
-      const suggested = sanitizeEnglishTitleInput(portableSourceName?.trim() ?? "").trim();
-      setPublishTitleInput(suggested.length >= 2 && suggested.length <= 32 ? suggested : "");
-      setPublishHandleInput(loadSavedAnonHandle());
-      setPublishError(null);
-      setPublishStorageBlocked(probeAnonDeleteTokenStorage() === "none");
-      publishIntentRef.current = new Map();
-      setPublishDialogOpen(true);
+      // A focused chip isn't an edit. Use Keyword for the gallery filters.
+      setPublication(buildCurrentRecipe(roleOrbPoint(activePalette.keyword, null)));
       return;
     }
     const recipe = buildCurrentRecipe();
@@ -491,92 +411,6 @@ export function ColorComposer({
   useImperativeHandle(publishRef, () => () => {
     void openPublishFlow();
   });
-
-  const submitAnonPublish = async () => {
-    if (publishSubmitting) return;
-    if (probeAnonDeleteTokenStorage() === "none") {
-      setPublishStorageBlocked(true);
-      return;
-    }
-    setPublishStorageBlocked(false);
-    const trimmed = sanitizeEnglishTitleInput(publishTitleInput).replace(/\s+/g, " ").trim();
-    const cleanedHandle = sanitizeEnglishHandleInput(publishHandleInput);
-    if (
-      trimmed.length < 2 ||
-      trimmed.length > 32 ||
-      !/^[A-Za-z0-9 .+-]+$/.test(trimmed) ||
-      !/[A-Za-z]/.test(trimmed)
-    ) {
-      setPublishError(t("publish.errorInvalidTitle"));
-      return;
-    }
-    if (
-      cleanedHandle.length > 0 &&
-      (!/^[a-z0-9][a-z0-9._-]{0,22}[a-z0-9]$/.test(cleanedHandle) || cleanedHandle.includes(".."))
-    ) {
-      setPublishError(t("publish.errorInvalidHandle"));
-      return;
-    }
-    setPublishSubmitting(true);
-    setPublishError(null);
-    try {
-      const recipe = buildCurrentRecipe();
-      const result = await publishThemeAnon({
-        name: trimmed,
-        handle: cleanedHandle || undefined,
-        recipe: { ...recipe, name: trimmed },
-        parentId: recipe.parentId ?? parentId,
-        intent: publishIntentRef.current,
-      });
-      saveAnonHandle(cleanedHandle);
-      setPublishDialogOpen(false);
-      setPublishTitleInput("");
-      const notice = resolvePublishNotice(result.deleteTokenStorage);
-      if (notice) {
-        const message = publishNoticeMessage(notice);
-        flashToast(t(message.key, message.params));
-      } else {
-        flashToast(t("composer.publishSuccess"));
-      }
-      if (typeof window !== "undefined") {
-        const nextHref = buildThemeHref(result.theme.id);
-        // The theme page replaces Studio, so it re-shows the notice from history.
-        window.history.pushState(buildPublishNoticeHistoryState(notice), "", nextHref);
-        window.dispatchEvent(new Event(PRODUCT_ROUTE_CHANGE_EVENT));
-        window.scrollTo({ top: 0, behavior: "auto" });
-      }
-    } catch (error) {
-      if (error instanceof PublishApiError) {
-        if (error.code === "invalid_title") {
-          setPublishError(t("publish.errorInvalidTitle"));
-        } else if (error.code === "title_not_allowed") {
-          setPublishError(t("publish.errorTitleNotAllowed"));
-        } else if (error.code === "invalid_handle") {
-          setPublishError(t("publish.errorInvalidHandle"));
-        } else if (error.code === "handle_not_allowed") {
-          setPublishError(t("publish.errorHandleNotAllowed"));
-        } else if (error.code === "handle_reserved") {
-          setPublishError(t("publish.errorHandleReserved"));
-        } else if (error.code === "rate_limited") {
-          setPublishError(t("publish.errorRateLimited"));
-        } else if (error.code === "publish_disabled") {
-          setPublishError(t("publish.errorDisabled"));
-        } else if (error.code === "publication_removed") {
-          setPublishError(t("publish.removed"));
-        } else if (error.code === "unconfirmed") {
-          setPublishError(t("publish.unconfirmed"));
-        } else if (error.code === "storage_unavailable") {
-          setPublishStorageBlocked(true);
-        } else {
-          setPublishError(t("composer.publishFailed"));
-        }
-      } else {
-        setPublishError(t("composer.publishFailed"));
-      }
-    } finally {
-      setPublishSubmitting(false);
-    }
-  };
 
   const applyDeckItem = (item: (typeof deck)[number]) => {
     selectCandidate(item);
@@ -1401,127 +1235,14 @@ export function ColorComposer({
         onPublish={() => void openPublishFlow()}
       />
 
-      {publishDialogOpen &&
-        typeof document !== "undefined" &&
-        createPortal(
-          <div
-            className={composerClass("publish-dialog-backdrop")}
-            data-theme={appearance}
-            role="presentation"
-            onClick={(event) => {
-              if (event.target === event.currentTarget && !publishSubmitting) {
-                setPublishDialogOpen(false);
-              }
-            }}
-          >
-            <div
-              ref={publishDialogRef}
-              className={composerClass("publish-dialog")}
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="huefy-publish-dialog-title"
-            >
-              <h2 id="huefy-publish-dialog-title" className={composerClass("publish-dialog-title")}>
-                {t("publish.modalTitle")}
-              </h2>
-              <form
-                className={composerClass("publish-dialog-form")}
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void submitAnonPublish();
-                }}
-              >
-                <TextField
-                  label={t("publish.titleLabel")}
-                  placeholder={t("publish.titlePlaceholder")}
-                  value={publishTitleInput}
-                  maxLength={32}
-                  spellCheck={false}
-                  autoCapitalize="words"
-                  disabled={publishSubmitting}
-                  onBeforeInput={(event) => {
-                    const data = (event.nativeEvent as InputEvent).data;
-                    if (
-                      data &&
-                      /[^A-Za-z0-9 .+-]/.test(data) &&
-                      sanitizeEnglishTitleInput(data).trim().length === 0
-                    ) {
-                      event.preventDefault();
-                    }
-                  }}
-                  onChange={(event) => {
-                    setPublishTitleInput(sanitizeEnglishTitleInput(event.currentTarget.value));
-                    if (publishError) setPublishError(null);
-                  }}
-                  onCompositionEnd={(event) => {
-                    setPublishTitleInput(sanitizeEnglishTitleInput(event.currentTarget.value));
-                  }}
-                />
-                <TextField
-                  label={t("publish.handleLabel")}
-                  placeholder={t("publish.handlePlaceholder")}
-                  value={publishHandleInput}
-                  maxLength={24}
-                  spellCheck={false}
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  disabled={publishSubmitting}
-                  onBeforeInput={(event) => {
-                    const data = (event.nativeEvent as InputEvent).data;
-                    if (
-                      data &&
-                      /[^A-Za-z0-9._@-]/.test(data) &&
-                      sanitizeEnglishHandleInput(data).length === 0
-                    ) {
-                      event.preventDefault();
-                    }
-                  }}
-                  onChange={(event) => {
-                    setPublishHandleInput(sanitizeEnglishHandleInput(event.currentTarget.value));
-                    if (publishError) setPublishError(null);
-                  }}
-                  onCompositionEnd={(event) => {
-                    setPublishHandleInput(sanitizeEnglishHandleInput(event.currentTarget.value));
-                  }}
-                />
-                {publishStorageBlocked && (
-                  <p
-                    role="alert"
-                    className={composerClass("publish-dialog-error")}
-                    data-testid="publish-storage-blocked"
-                  >
-                    {t("publish.errorStorageUnavailable")}
-                  </p>
-                )}
-                {publishError && (
-                  <p role="alert" className={composerClass("publish-dialog-error")}>
-                    {publishError}
-                  </p>
-                )}
-                <div className={composerClass("publish-dialog-actions")}>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    disabled={publishSubmitting}
-                    onClick={() => setPublishDialogOpen(false)}
-                  >
-                    {t("publish.cancel")}
-                  </Button>
-                  <Button
-                    type="submit"
-                    size="sm"
-                    variant="primary"
-                    disabled={publishSubmitting || publishStorageBlocked}
-                  >
-                    {publishSubmitting ? t("publish.submitting") : t("publish.submit")}
-                  </Button>
-                </div>
-              </form>
-            </div>
-          </div>,
-          document.body,
-        )}
+      {publication && (
+        <PublishDialog
+          recipe={publication}
+          suggestedName={portableSourceName}
+          t={t}
+          onClose={() => setPublication(null)}
+        />
+      )}
 
       {!openFloatingControls && feedback}
     </div>
