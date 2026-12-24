@@ -13,5 +13,11 @@ export const testHostArgs = [
   "GitHub.copilot-chat",
 ];
 
-export const resolveTestHost = () =>
-  process.env.HUEFY_VSCODE_EXECUTABLE_PATH?.trim() || downloadAndUnzipVSCode();
+export const DEFAULT_TEST_VSCODE_VERSION = "1.151.1";
+
+export const resolveTestHost = () => {
+  const executablePath = process.env.HUEFY_VSCODE_EXECUTABLE_PATH?.trim();
+  if (executablePath) return executablePath;
+  const version = process.env.HUEFY_VSCODE_VERSION?.trim() || DEFAULT_TEST_VSCODE_VERSION;
+  return downloadAndUnzipVSCode(version);
+};

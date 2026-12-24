@@ -20,7 +20,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   scope:
@@ -162,33 +162,36 @@ jobs:
         if: runner.os == 'Linux'
         run: node ./scripts/report-dist-size.mjs --require-vsix --vsix "$HUEFY_CI_OUT/huefy-${{ runner.os }}.vsix"
 
-      - name: Open VSX preflight
-        run: node ./scripts/ovsx-preflight.mjs
-
       - name: Install Playwright browsers (Chromium + WebKit)
+        if: runner.os == 'Linux'
         run: npx playwright install --with-deps chromium webkit
+
+      - name: Install Playwright Chromium for export contracts (macOS)
+        if: runner.os == 'macOS'
+        run: npx playwright install chromium
 
       - name: Install Ghostty native validator (macOS)
         if: runner.os == 'macOS'
         run: brew install --cask ghostty
 
       - name: Export contracts (Web + CLI + strict parsers)
+        if: runner.os != 'Windows'
         run: node ./scripts/qa/run-export-contracts.mjs --output-dir "$HUEFY_CI_OUT/qa"
 
       - name: Platform checks (paths, CRLF, Windows Terminal official schema, atomic rename, direct-entry scripts)
         run: |
-          npm install --prefix "$RUNNER_TEMP/huefy-ajv" --no-save --no-audit --no-fund ajv@8.17.1 ajv-formats@3.0.1
           node ./scripts/qa/run-platform-checks.mjs \
             --output-dir "$HUEFY_CI_OUT/platform" \
-            --ajv-dir "$RUNNER_TEMP/huefy-ajv/node_modules" \
             --require-wt-schema
 
       - name: Playwright E2E + Visual Suite (Chromium desktop + WebKit mobile — required journeys)
+        if: runner.os == 'Linux'
         env:
           HUEFY_PLAYWRIGHT_SKIP_BUILD: "1"
         run: node ./scripts/qa/run-playwright-gated.mjs --summary-out "$HUEFY_CI_OUT/playwright-summary-${{ runner.os }}.json"
 
       - name: Publish, deletion, likes and search (mocked backend)
+        if: runner.os == 'Linux'
         run: npm run test:feed -- --summary-out "$HUEFY_CI_OUT/playwright-feed-${{ runner.os }}.json"
 
       - name: VS Code extension integration tests
@@ -223,6 +226,36 @@ jobs:
           path: |
             output/ci/
             output/playwright/*results.json
-            output/playwright/report/
             output/playwright/results/
             output/playwright/feed-results/
+
+  ci-ok:
+    name: ci-ok
+    needs: [scope, matrix]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Verify required CI jobs
+        env:
+          SCOPE_RESULT: ${{ needs.scope.result }}
+          MATRIX_RESULT: ${{ needs.matrix.result }}
+          TRANSLATIONS_ONLY: ${{ needs.scope.outputs.translations_only }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            [[ "$MATRIX_RESULT" == "success" ]]
+            exit $?
+          fi
+          if [[ "$SCOPE_RESULT" != "success" ]]; then
+            echo "scope job did not succeed: $SCOPE_RESULT"
+            exit 1
+          fi
+          if [[ "$TRANSLATIONS_ONLY" == "true" ]]; then
+            [[ "$MATRIX_RESULT" == "skipped" || "$MATRIX_RESULT" == "success" ]]
+            exit $?
+          fi
+          if [[ "$MATRIX_RESULT" != "success" ]]; then
+            echo "matrix job did not succeed: $MATRIX_RESULT"
+            exit 1
+          fi

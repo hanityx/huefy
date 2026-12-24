@@ -1,15 +1,30 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 
+const VALIDATOR_DIR = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(VALIDATOR_DIR, "../../..");
+const DEFAULT_WT_SCHEMA_PATH = path.resolve(
+  VALIDATOR_DIR,
+  "..",
+  "fixtures",
+  "windows-terminal-profiles.schema.json",
+);
 const OFFICIAL_WT_SCHEMA_URL =
-  "https://raw.githubusercontent.com/microsoft/terminal/main/doc/cascadia/profiles.schema.json";
+  "https://raw.githubusercontent.com/microsoft/terminal/105bb39c99541ebe0e3a52ba4e8815b6d2bac2b9/doc/cascadia/profiles.schema.json";
 
 const loadOfficialWindowsTerminalSchema = async (wtSchemaPath) => {
   if (wtSchemaPath && fs.existsSync(wtSchemaPath)) {
     return {
       source: wtSchemaPath,
       schema: JSON.parse(fs.readFileSync(wtSchemaPath, "utf8")),
+    };
+  }
+  if (!wtSchemaPath && fs.existsSync(DEFAULT_WT_SCHEMA_PATH)) {
+    return {
+      source: DEFAULT_WT_SCHEMA_PATH,
+      schema: JSON.parse(fs.readFileSync(DEFAULT_WT_SCHEMA_PATH, "utf8")),
     };
   }
   const response = await fetch(OFFICIAL_WT_SCHEMA_URL, {
@@ -39,7 +54,7 @@ export const validateWindowsTerminalAgainstOfficialSchema = async ({
     return { Ajv2020, addFormats };
   };
 
-  for (const dir of [ajvDir, process.cwd()].filter(Boolean)) {
+  for (const dir of [ajvDir, process.cwd(), REPO_ROOT].filter(Boolean)) {
     try {
       const loaded = tryRequire(dir);
       ajvMod = loaded.Ajv2020;

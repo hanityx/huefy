@@ -90,6 +90,7 @@ jobs:
     env:
       HUEFY_CANDIDATE_VERSION: ${{ needs.package.outputs.version }}
       HUEFY_CANDIDATE_SHA256: ${{ needs.package.outputs.sha256 }}
+      HUEFY_VSCODE_VERSION: stable
     steps:
       - uses: actions/checkout@v7
         with:

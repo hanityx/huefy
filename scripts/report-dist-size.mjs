@@ -3,7 +3,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 export const DEFAULT_DIST_BUDGET_BYTES = 14 * 1024 * 1024;
-export const DEFAULT_VSIX_BUDGET_BYTES = 6 * 1024 * 1024;
+export const DEFAULT_VSIX_BUDGET_BYTES = 1.5 * 1024 * 1024;
 
 export const collectFiles = async (rootDir, cwd = process.cwd()) => {
   const entries = await fs.readdir(rootDir, { withFileTypes: true });
