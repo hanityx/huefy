@@ -30,6 +30,7 @@ export type ThemeExports = {
   exportGhostty?: () => void;
   exportCmux?: () => void;
   exportJetBrains?: () => void;
+  exportNvim?: () => void;
   exportTarget?: (targetId: ExportTargetId) => void;
 };
 
@@ -41,6 +42,7 @@ const TARGET_TOAST_KEYS: Readonly<Record<ExportTargetId, MessageKey>> = Object.f
   ghostty: "export.actionHelper.ghostty",
   cmux: "export.actionHelper.cmux",
   jetbrains: "export.actionHelper.jetbrains",
+  nvim: "export.actionHelper.nvim",
 });
 
 export { downloadContent };
@@ -98,6 +100,7 @@ export const useThemeExports = ({
       exportGhostty: () => exportTarget("ghostty"),
       exportCmux: () => exportTarget("cmux"),
       exportJetBrains: () => exportTarget("jetbrains"),
+      exportNvim: () => exportTarget("nvim"),
       exportTarget,
     }),
     [copyConfig, exportThemeJson, exportTerminalBundle, exportTarget],

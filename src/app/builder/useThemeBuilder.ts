@@ -58,6 +58,7 @@ export const useThemeBuilder = (t: Translator): UseThemeBuilderState => {
     exportGhostty,
     exportCmux,
     exportJetBrains,
+    exportNvim,
     exportTarget,
   } = useThemeExports({
     theme,
@@ -195,6 +196,7 @@ export const useThemeBuilder = (t: Translator): UseThemeBuilderState => {
     exportGhostty,
     exportCmux,
     exportJetBrains,
+    exportNvim,
     exportTarget,
   };
 

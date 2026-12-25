@@ -148,6 +148,7 @@ describe("multi-target exporters (Ghostty, cmux, JetBrains .icls)", () => {
 
     expect(allTargets.map((t) => t.id)).toEqual([
       "jetbrains",
+      "nvim",
       "iterm2",
       "windowsterminal",
       "alacritty",
@@ -155,8 +156,17 @@ describe("multi-target exporters (Ghostty, cmux, JetBrains .icls)", () => {
       "ghostty",
       "cmux",
     ]);
-    expect(editorTargets.map((t) => t.id)).toEqual(["jetbrains"]);
+    expect(editorTargets.map((t) => t.id)).toEqual(["jetbrains", "nvim"]);
     expect(terminalTargets.map((t) => t.id)).toEqual([...TERMINAL_TARGET_IDS]);
+
+    const lua = exportThemeTarget(defaultTheme, "nvim");
+    expect(lua.filename).toBe("huefy.lua");
+    expect(lua.content).not.toContain("vim.loop");
+    expect(lua.content).not.toContain("fs_unlink");
+    expect(buildFormatFiles(defaultTheme, "neovim")[0]?.content).toBe(lua.content);
+    expect(lua.content).toContain('vim.g.colors_name = "huefy"');
+    expect(lua.content).toContain('hl(0, "@keyword", { fg = "#7cd4c6" })');
+    expect(lua.content).toContain("vim.g.terminal_color_15 = ");
 
     const ghostty = exportThemeTarget(defaultTheme, "ghostty");
     expect(ghostty.filename).toBe("huefy-ghostty.conf");
@@ -276,6 +286,7 @@ describe("multi-target exporters (Ghostty, cmux, JetBrains .icls)", () => {
     expect(FORMAT_KEYS.jetbrains).toBe("export.format.jetbrains");
     expect(MULTI_TARGET_EXPORT_FORMATS).toEqual([
       "jetbrains",
+      "nvim",
       "iterm2",
       "windowsterminal",
       "alacritty",
@@ -346,7 +357,7 @@ describe("multi-target exporters (Ghostty, cmux, JetBrains .icls)", () => {
     expect(vscodeFiles[0]?.filename).toBe("huefy-color-theme.json");
 
     const allFiles = buildFormatFiles(defaultTheme, "all");
-    expect(allFiles).toHaveLength(8);
+    expect(allFiles).toHaveLength(9);
     expect(allFiles.map((f) => f.filename)).toContain("huefy-color-theme.json");
   });
 
