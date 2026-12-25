@@ -41,6 +41,7 @@ export function ExportPanel({
   onExportTerminalBundle,
   onExportGhostty,
   onExportCmux,
+  onExportWezTerm,
   onExportJetBrains,
 }: ExportPanelProps) {
   const [selectedFormat, setSelectedFormat] = useState<ExportFormat>(() =>
@@ -87,6 +88,7 @@ export function ExportPanel({
       onExportTerminalBundle,
       onExportGhostty,
       onExportCmux,
+      onExportWezTerm,
       onExportJetBrains,
     });
   };

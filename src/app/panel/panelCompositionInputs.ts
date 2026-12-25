@@ -109,6 +109,7 @@ export const createPanelCompositionParams = ({
   onExportTerminalBundle: builder.exports.exportTerminalBundle,
   onExportGhostty: builder.exports.exportGhostty,
   onExportCmux: builder.exports.exportCmux,
+  onExportWezTerm: builder.exports.exportWezTerm,
   onExportJetBrains: builder.exports.exportJetBrains,
   onLoadReferenceJson: builder.reference.loadReferenceJson,
   onDiscardPalette: builder.reference.discardPalette,

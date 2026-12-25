@@ -35,6 +35,7 @@ const TERMINAL_TARGET_IDS = [
   "kitty",
   "ghostty",
   "cmux",
+  "wezterm",
 ] as const;
 
 const mockT = (key: string) =>
@@ -63,6 +64,30 @@ afterEach(() => {
 });
 
 describe("multi-target exporters (Ghostty, cmux, JetBrains .icls)", () => {
+  it("exports WezTerm TOML with escaped names and the shared ANSI palette", () => {
+    for (const theme of [cloneTheme(defaultTheme), generatePairedTheme(defaultTheme, "light")]) {
+      theme.name = 'Winter "雪"\n[colors]';
+      const file = exportThemeTarget(theme, "wezterm");
+      expect(file.filename).toMatch(/-wezterm\.toml$/);
+      expect(file.mimeType).toBe("application/toml");
+      expect(file.content).toContain('name = "Winter \\"雪\\" [colors]"');
+      expect(file.content).toContain(`selection_bg = "${theme.ui.selection.toLowerCase()}"`);
+      const slots = ["ansi", "brights"].flatMap((key) =>
+        JSON.parse(file.content.split(key + " = ")[1].split("\n")[0]),
+      );
+      const expected = [...buildGhosttyConfig(theme).matchAll(/^palette = \d+=(#\w+)$/gm)].map(
+        (m) => m[1],
+      );
+      expect(slots).toHaveLength(16);
+      expect(slots).toEqual(expected);
+      for (const format of ["wezterm", "bundle", "all"] as const) {
+        expect(
+          buildFormatFiles(theme, format).find((f) => f.filename === file.filename)?.content,
+        ).toBe(file.content);
+      }
+    }
+  });
+
   it("generates a valid Ghostty config with 16 ANSI palette entries and filename", () => {
     const theme = cloneTheme(defaultTheme);
     theme.name = "Midnight\nInject";
@@ -141,7 +166,7 @@ describe("multi-target exporters (Ghostty, cmux, JetBrains .icls)", () => {
     expect(lightXml).toContain('parent_scheme="Default"');
   });
 
-  it("exposes unified target registry and single-file terminal bundle archive (1 download, all 6 terminals)", () => {
+  it("exposes unified target registry and single-file terminal bundle archive (1 download, all 7 terminals)", () => {
     const allTargets = listExportTargets();
     const editorTargets = listExportTargets("editor");
     const terminalTargets = listExportTargets("terminal");
@@ -154,6 +179,7 @@ describe("multi-target exporters (Ghostty, cmux, JetBrains .icls)", () => {
       "kitty",
       "ghostty",
       "cmux",
+      "wezterm",
     ]);
     expect(editorTargets.map((t) => t.id)).toEqual(["jetbrains"]);
     expect(terminalTargets.map((t) => t.id)).toEqual([...TERMINAL_TARGET_IDS]);
@@ -168,7 +194,7 @@ describe("multi-target exporters (Ghostty, cmux, JetBrains .icls)", () => {
     const parsed = JSON.parse(archive.content) as TerminalBundleArchivePayload;
     expect(parsed.schema).toBe(1);
     expect(parsed.targets).toEqual([...TERMINAL_TARGET_IDS]);
-    expect(parsed.files).toHaveLength(6);
+    expect(parsed.files).toHaveLength(7);
     expect(parsed.files.map((f) => f.target)).toContain("ghostty");
     expect(parsed.files.map((f) => f.target)).toContain("cmux");
   });
@@ -243,14 +269,15 @@ describe("multi-target exporters (Ghostty, cmux, JetBrains .icls)", () => {
       exportsApi?.exportKitty();
       exportsApi?.exportGhostty?.();
       exportsApi?.exportCmux?.();
+      exportsApi?.exportWezTerm?.();
       exportsApi?.exportJetBrains?.();
     } finally {
       globalObj.document = prevDocument;
       globalObj.window = prevWindow;
     }
 
-    expect(createObjectURLSpy).toHaveBeenCalledTimes(9);
-    expect(revokeObjectURLSpy).toHaveBeenCalledTimes(9);
+    expect(createObjectURLSpy).toHaveBeenCalledTimes(10);
+    expect(revokeObjectURLSpy).toHaveBeenCalledTimes(10);
     expect(clickedDownloads).toEqual([
       "huefy-terminal-bundle.json",
       "huefy-color-theme.json",
@@ -260,6 +287,7 @@ describe("multi-target exporters (Ghostty, cmux, JetBrains .icls)", () => {
       "huefy-kitty.conf",
       "huefy-ghostty.conf",
       "huefy-cmux.conf",
+      "huefy-wezterm.toml",
       "huefy.icls",
     ]);
   });
@@ -282,6 +310,7 @@ describe("multi-target exporters (Ghostty, cmux, JetBrains .icls)", () => {
       "kitty",
       "ghostty",
       "cmux",
+      "wezterm",
       "terminalbundle",
     ]);
 
@@ -346,7 +375,7 @@ describe("multi-target exporters (Ghostty, cmux, JetBrains .icls)", () => {
     expect(vscodeFiles[0]?.filename).toBe("huefy-color-theme.json");
 
     const allFiles = buildFormatFiles(defaultTheme, "all");
-    expect(allFiles).toHaveLength(8);
+    expect(allFiles).toHaveLength(9);
     expect(allFiles.map((f) => f.filename)).toContain("huefy-color-theme.json");
   });
 

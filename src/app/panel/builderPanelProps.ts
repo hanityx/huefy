@@ -62,6 +62,7 @@ export const createBuilderPanelPropsBase = (
       onExportTerminalBundle: inputs.onExportTerminalBundle,
       onExportGhostty: inputs.onExportGhostty,
       onExportCmux: inputs.onExportCmux,
+      onExportWezTerm: inputs.onExportWezTerm,
       onExportJetBrains: inputs.onExportJetBrains,
     }),
     tokenLabel: inputs.tokenLabel,

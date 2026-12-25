@@ -10,6 +10,7 @@ export type ExportFormat =
   | "kitty"
   | "ghostty"
   | "cmux"
+  | "wezterm"
   | "terminalbundle";
 
 export type ProductExportFormat = Extract<ExportFormat, "vscodejson" | "settings">;
@@ -27,6 +28,7 @@ export type ExportHandlers = {
   onExportTerminalBundle: () => void;
   onExportGhostty?: () => void;
   onExportCmux?: () => void;
+  onExportWezTerm?: () => void;
   onExportJetBrains?: () => void;
 };
 
@@ -42,6 +44,7 @@ export const FORMAT_KEYS = Object.freeze<Record<ExportFormat, MessageKey>>({
   kitty: "export.format.kitty",
   ghostty: "export.format.ghostty",
   cmux: "export.format.cmux",
+  wezterm: "export.format.wezterm",
   terminalbundle: "export.format.terminalbundle",
 });
 
@@ -60,6 +63,7 @@ export const FORMAT_CATEGORY = Object.freeze<Record<ExportFormat, ExportCategory
   kitty: "terminal",
   ghostty: "terminal",
   cmux: "terminal",
+  wezterm: "terminal",
   terminalbundle: "terminal",
 });
 
@@ -73,6 +77,7 @@ export const FORMAT_HELPER_KEYS = Object.freeze<Record<ExportFormat, MessageKey>
   kitty: "export.helper.kitty",
   ghostty: "export.helper.ghostty",
   cmux: "export.helper.cmux",
+  wezterm: "export.helper.wezterm",
   terminalbundle: "export.helper.terminalbundle",
 });
 
@@ -86,6 +91,7 @@ export const FORMAT_PRIMARY_LABEL_KEYS = Object.freeze<Record<ExportFormat, Mess
   kitty: "export.primary.kitty",
   ghostty: "export.primary.ghostty",
   cmux: "export.primary.cmux",
+  wezterm: "export.primary.wezterm",
   terminalbundle: "export.primary.terminalbundle",
 });
 
@@ -99,6 +105,7 @@ export const FORMAT_ACTION_HELPER_KEYS = Object.freeze<Record<ExportFormat, Mess
   kitty: "export.actionHelper.kitty",
   ghostty: "export.actionHelper.ghostty",
   cmux: "export.actionHelper.cmux",
+  wezterm: "export.actionHelper.wezterm",
   terminalbundle: "export.actionHelper.terminalbundle",
 });
 
@@ -112,6 +119,7 @@ export const FORMAT_PRIMARY_ACTION = Object.freeze<Record<ExportFormat, ExportPr
   kitty: "download",
   ghostty: "download",
   cmux: "download",
+  wezterm: "download",
   terminalbundle: "download",
 });
 
@@ -125,6 +133,7 @@ export const EXPORT_FORMATS = Object.freeze<ExportFormat[]>([
   "kitty",
   "ghostty",
   "cmux",
+  "wezterm",
   "terminalbundle",
 ]);
 
@@ -141,6 +150,7 @@ export const MULTI_TARGET_EXPORT_FORMATS = Object.freeze<ExportFormat[]>([
   "kitty",
   "ghostty",
   "cmux",
+  "wezterm",
   "terminalbundle",
 ]);
 
@@ -221,6 +231,9 @@ export const triggerExportByFormat = (format: ExportFormat, handlers: ExportHand
       return;
     case "cmux":
       handlers.onExportCmux?.();
+      return;
+    case "wezterm":
+      handlers.onExportWezTerm?.();
       return;
     case "terminalbundle":
       handlers.onExportTerminalBundle();

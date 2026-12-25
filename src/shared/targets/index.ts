@@ -1,3 +1,4 @@
+import { buildWezTermToml } from "@/shared/targets/wezterm";
 import { buildVsCodeThemeJson } from "@/shared/infra/vscodePayload";
 import { toFileBaseName } from "@/shared/infra/fileName";
 import { buildAlacrittyToml } from "@/shared/infra/terminal/alacritty";
@@ -104,6 +105,15 @@ const targets = [
     mimeType: "text/plain;charset=utf-8",
     filename: getCmuxFilename,
     render: buildCmuxConfig,
+  },
+  {
+    id: "wezterm",
+    label: "WezTerm TOML",
+    category: "terminal",
+    extension: ".toml",
+    mimeType: "application/toml",
+    filename: withSuffix("-wezterm.toml"),
+    render: buildWezTermToml,
   },
 ] as const;
 

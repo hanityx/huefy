@@ -21,6 +21,7 @@ const renderPanel = (includeMultiTarget = false) =>
       onExportTerminalBundle={() => {}}
       onExportGhostty={() => {}}
       onExportCmux={() => {}}
+      onExportWezTerm={() => {}}
       onExportJetBrains={() => {}}
     />,
   );
@@ -40,10 +41,11 @@ describe("ExportPanel", () => {
     const markup = renderPanel(true);
     expect(markup).toContain('value="ghostty"');
     expect(markup).toContain('value="cmux"');
+    expect(markup).toContain('value="wezterm"');
     expect(markup).toContain('value="jetbrains"');
     expect(markup).toContain('aria-label="Export format"');
-    expect(markup.match(/<option\b/g)).toHaveLength(10);
-    expect(markup).toContain("Export format · 10");
+    expect(markup.match(/<option\b/g)).toHaveLength(11);
+    expect(markup).toContain("Export format · 11");
     expect(markup).toContain("Destination · Editor");
     expect(markup).toContain(">Save</span>");
     expect(markup).not.toContain("Browser mode");
