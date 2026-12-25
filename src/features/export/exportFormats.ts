@@ -4,6 +4,7 @@ export type ExportFormat =
   | "vscodejson"
   | "settings"
   | "jetbrains"
+  | "zed"
   | "iterm2"
   | "windowsterminal"
   | "alacritty"
@@ -28,6 +29,7 @@ export type ExportHandlers = {
   onExportGhostty?: () => void;
   onExportCmux?: () => void;
   onExportJetBrains?: () => void;
+  onExportZed?: () => void;
 };
 
 export const EXPORT_FORMAT_STORAGE_KEY = "huefy:export-format:v1";
@@ -36,6 +38,7 @@ export const FORMAT_KEYS = Object.freeze<Record<ExportFormat, MessageKey>>({
   vscodejson: "export.format.vscodejson",
   settings: "export.format.settings",
   jetbrains: "export.format.jetbrains",
+  zed: "export.format.zed",
   iterm2: "export.format.iterm2",
   windowsterminal: "export.format.windowsterminal",
   alacritty: "export.format.alacritty",
@@ -54,6 +57,7 @@ export const FORMAT_CATEGORY = Object.freeze<Record<ExportFormat, ExportCategory
   vscodejson: "editor",
   settings: "editor",
   jetbrains: "editor",
+  zed: "editor",
   iterm2: "terminal",
   windowsterminal: "terminal",
   alacritty: "terminal",
@@ -67,6 +71,7 @@ export const FORMAT_HELPER_KEYS = Object.freeze<Record<ExportFormat, MessageKey>
   vscodejson: "export.helper.vscodejson",
   settings: "export.helper.settings",
   jetbrains: "export.helper.jetbrains",
+  zed: "export.helper.zed",
   iterm2: "export.helper.iterm2",
   windowsterminal: "export.helper.windowsterminal",
   alacritty: "export.helper.alacritty",
@@ -80,6 +85,7 @@ export const FORMAT_PRIMARY_LABEL_KEYS = Object.freeze<Record<ExportFormat, Mess
   vscodejson: "export.primary.vscodejson",
   settings: "export.primary.settings",
   jetbrains: "export.primary.jetbrains",
+  zed: "export.primary.zed",
   iterm2: "export.primary.iterm2",
   windowsterminal: "export.primary.windowsterminal",
   alacritty: "export.primary.alacritty",
@@ -93,6 +99,7 @@ export const FORMAT_ACTION_HELPER_KEYS = Object.freeze<Record<ExportFormat, Mess
   vscodejson: "export.actionHelper.vscodejson",
   settings: "export.actionHelper.settings",
   jetbrains: "export.actionHelper.jetbrains",
+  zed: "export.actionHelper.zed",
   iterm2: "export.actionHelper.iterm2",
   windowsterminal: "export.actionHelper.windowsterminal",
   alacritty: "export.actionHelper.alacritty",
@@ -106,6 +113,7 @@ export const FORMAT_PRIMARY_ACTION = Object.freeze<Record<ExportFormat, ExportPr
   vscodejson: "download",
   settings: "copy",
   jetbrains: "download",
+  zed: "download",
   iterm2: "download",
   windowsterminal: "download",
   alacritty: "download",
@@ -119,6 +127,7 @@ export const EXPORT_FORMATS = Object.freeze<ExportFormat[]>([
   "vscodejson",
   "settings",
   "jetbrains",
+  "zed",
   "iterm2",
   "windowsterminal",
   "alacritty",
@@ -135,6 +144,7 @@ export const PRODUCT_EXPORT_FORMATS = Object.freeze<ProductExportFormat[]>([
 
 export const MULTI_TARGET_EXPORT_FORMATS = Object.freeze<ExportFormat[]>([
   "jetbrains",
+  "zed",
   "iterm2",
   "windowsterminal",
   "alacritty",
@@ -203,6 +213,9 @@ export const triggerExportByFormat = (format: ExportFormat, handlers: ExportHand
       return;
     case "jetbrains":
       handlers.onExportJetBrains?.();
+      return;
+    case "zed":
+      handlers.onExportZed?.();
       return;
     case "iterm2":
       handlers.onExportIterm2();

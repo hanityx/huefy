@@ -1,3 +1,4 @@
+import { buildZedThemeJson } from "@/shared/targets/zed";
 import { buildVsCodeThemeJson } from "@/shared/infra/vscodePayload";
 import { toFileBaseName } from "@/shared/infra/fileName";
 import { buildAlacrittyToml } from "@/shared/infra/terminal/alacritty";
@@ -50,6 +51,15 @@ const targets = [
     mimeType: "application/xml;charset=utf-8",
     filename: getJetBrainsFilename,
     render: buildJetBrainsIcls,
+  },
+  {
+    id: "zed",
+    label: "Zed .json",
+    category: "editor",
+    extension: ".json",
+    mimeType: "application/json",
+    filename: withSuffix("-zed.json"),
+    render: buildZedThemeJson,
   },
   {
     id: "iterm2",

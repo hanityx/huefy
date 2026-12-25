@@ -101,6 +101,34 @@ describe("multi-target exporters (Ghostty, cmux, JetBrains .icls)", () => {
     }
   });
 
+  it("exports Zed families with every palette role and all 16 ANSI colors", () => {
+    for (const appearance of ["dark", "light"] as const) {
+      const theme =
+        appearance === "light"
+          ? generatePairedTheme(defaultTheme, "light")
+          : cloneTheme(defaultTheme);
+      theme.name = 'Slate "Pro"';
+      const file = exportThemeTarget(theme, "zed");
+      expect(file.filename).toBe("slate-pro-zed.json");
+      expect(file.mimeType).toBe("application/json");
+      expect(buildFormatFiles(theme, "zed")[0]?.content).toBe(file.content);
+      const family = JSON.parse(file.content);
+      expect(family.name).toBe(theme.name);
+      expect(family.themes).toHaveLength(1);
+      const [variant] = family.themes;
+      expect(variant).toMatchObject({ name: theme.name, appearance });
+      const style = variant.style;
+      expect(style["editor.background"]).toBe(theme.ui.background);
+      expect(style["editor.foreground"]).toBe(theme.ui.foreground);
+      expect(style["editor.active_line.background"]).toBe(theme.ui.activeLine);
+      expect(style.players[0].selection).toBe(theme.ui.selection);
+      for (const [key, token] of Object.entries(theme.tokens)) {
+        expect(style.syntax[key].color).toBe(token.color);
+      }
+      expect(Object.keys(style).filter((key) => key.startsWith("terminal.ansi."))).toHaveLength(16);
+    }
+  });
+
   it("generates valid JetBrains .icls XML with XML escaping, Darcula/Default parent, colors, and all 10 token mappings", () => {
     const dark = cloneTheme(defaultTheme);
     dark.name = `Slate & <"Obsidian"> 'Pro'`;
@@ -148,6 +176,7 @@ describe("multi-target exporters (Ghostty, cmux, JetBrains .icls)", () => {
 
     expect(allTargets.map((t) => t.id)).toEqual([
       "jetbrains",
+      "zed",
       "iterm2",
       "windowsterminal",
       "alacritty",
@@ -155,7 +184,7 @@ describe("multi-target exporters (Ghostty, cmux, JetBrains .icls)", () => {
       "ghostty",
       "cmux",
     ]);
-    expect(editorTargets.map((t) => t.id)).toEqual(["jetbrains"]);
+    expect(editorTargets.map((t) => t.id)).toEqual(["jetbrains", "zed"]);
     expect(terminalTargets.map((t) => t.id)).toEqual([...TERMINAL_TARGET_IDS]);
 
     const ghostty = exportThemeTarget(defaultTheme, "ghostty");
@@ -244,13 +273,14 @@ describe("multi-target exporters (Ghostty, cmux, JetBrains .icls)", () => {
       exportsApi?.exportGhostty?.();
       exportsApi?.exportCmux?.();
       exportsApi?.exportJetBrains?.();
+      exportsApi?.exportZed?.();
     } finally {
       globalObj.document = prevDocument;
       globalObj.window = prevWindow;
     }
 
-    expect(createObjectURLSpy).toHaveBeenCalledTimes(9);
-    expect(revokeObjectURLSpy).toHaveBeenCalledTimes(9);
+    expect(createObjectURLSpy).toHaveBeenCalledTimes(10);
+    expect(revokeObjectURLSpy).toHaveBeenCalledTimes(10);
     expect(clickedDownloads).toEqual([
       "huefy-terminal-bundle.json",
       "huefy-color-theme.json",
@@ -261,6 +291,7 @@ describe("multi-target exporters (Ghostty, cmux, JetBrains .icls)", () => {
       "huefy-ghostty.conf",
       "huefy-cmux.conf",
       "huefy.icls",
+      "huefy-zed.json",
     ]);
   });
 
@@ -276,6 +307,7 @@ describe("multi-target exporters (Ghostty, cmux, JetBrains .icls)", () => {
     expect(FORMAT_KEYS.jetbrains).toBe("export.format.jetbrains");
     expect(MULTI_TARGET_EXPORT_FORMATS).toEqual([
       "jetbrains",
+      "zed",
       "iterm2",
       "windowsterminal",
       "alacritty",
@@ -346,7 +378,7 @@ describe("multi-target exporters (Ghostty, cmux, JetBrains .icls)", () => {
     expect(vscodeFiles[0]?.filename).toBe("huefy-color-theme.json");
 
     const allFiles = buildFormatFiles(defaultTheme, "all");
-    expect(allFiles).toHaveLength(8);
+    expect(allFiles).toHaveLength(9);
     expect(allFiles.map((f) => f.filename)).toContain("huefy-color-theme.json");
   });
 

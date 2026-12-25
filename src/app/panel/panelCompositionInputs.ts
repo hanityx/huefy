@@ -110,6 +110,7 @@ export const createPanelCompositionParams = ({
   onExportGhostty: builder.exports.exportGhostty,
   onExportCmux: builder.exports.exportCmux,
   onExportJetBrains: builder.exports.exportJetBrains,
+  onExportZed: builder.exports.exportZed,
   onLoadReferenceJson: builder.reference.loadReferenceJson,
   onDiscardPalette: builder.reference.discardPalette,
 });
