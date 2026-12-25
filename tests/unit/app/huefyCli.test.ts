@@ -134,6 +134,7 @@ describe("huefy install CLI", () => {
       "coral-pulse-kitty.conf",
       "coral-pulse-ghostty.conf",
       "coral-pulse-cmux.conf",
+      "coral-pulse-warp.yaml",
     ]);
     expect(files[3].content).toContain("foreground #");
     const archive = JSON.parse(
@@ -539,7 +540,7 @@ describe("huefy standalone VS Code theme conversion", () => {
       await writeFile(source, "\ufeff" + jsonc);
       await runCli(["export", source, "--format", "all", "--out", out]);
       const files = await readdir(out);
-      expect(files).toHaveLength(8);
+      expect(files).toHaveLength(9);
       const vscode = JSON.parse(
         await readFile(path.join(out, "mercury-editorial-color-theme.json"), "utf8"),
       );

@@ -31,6 +31,7 @@ const createHandlers = () => ({
   onExportKittyConf: vi.fn(),
   onExportGhostty: vi.fn(),
   onExportCmux: vi.fn(),
+  onExportWarp: vi.fn(),
   onExportJetBrains: vi.fn(),
   onExportTerminalBundle: vi.fn(),
 });
@@ -45,6 +46,7 @@ const HANDLER_BY_FORMAT: Record<ExportFormat, keyof ExportHandlers> = {
   jetbrains: "onExportJetBrains",
   ghostty: "onExportGhostty",
   cmux: "onExportCmux",
+  warp: "onExportWarp",
   terminalbundle: "onExportTerminalBundle",
 };
 
@@ -121,7 +123,7 @@ describe("exportFormats", () => {
     expect(() => {
       (FORMAT_ACTION_HELPER_KEYS as Record<ExportFormat, string>).vscodejson = "mutated";
     }).toThrow();
-    expect(EXPORT_FORMATS).toHaveLength(10);
+    expect(EXPORT_FORMATS).toHaveLength(11);
     expect(PRODUCT_EXPORT_FORMATS).toEqual(["vscodejson", "settings"]);
     expect(FORMAT_KEYS.vscodejson).toBe("export.format.vscodejson");
     expect(FORMAT_PRIMARY_LABEL_KEYS.iterm2).toBe("export.primary.iterm2");

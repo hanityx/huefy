@@ -1,3 +1,4 @@
+import { buildWarpYaml } from "@/shared/targets/warp";
 import { buildVsCodeThemeJson } from "@/shared/infra/vscodePayload";
 import { toFileBaseName } from "@/shared/infra/fileName";
 import { buildAlacrittyToml } from "@/shared/infra/terminal/alacritty";
@@ -104,6 +105,15 @@ const targets = [
     mimeType: "text/plain;charset=utf-8",
     filename: getCmuxFilename,
     render: buildCmuxConfig,
+  },
+  {
+    id: "warp",
+    label: "Warp YAML",
+    category: "terminal",
+    extension: ".yaml",
+    mimeType: "application/yaml",
+    filename: withSuffix("-warp.yaml"),
+    render: buildWarpYaml,
   },
 ] as const;
 

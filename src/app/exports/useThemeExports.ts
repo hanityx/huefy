@@ -29,6 +29,7 @@ export type ThemeExports = {
   exportTerminalBundle: () => void;
   exportGhostty?: () => void;
   exportCmux?: () => void;
+  exportWarp?: () => void;
   exportJetBrains?: () => void;
   exportTarget?: (targetId: ExportTargetId) => void;
 };
@@ -40,6 +41,7 @@ const TARGET_TOAST_KEYS: Readonly<Record<ExportTargetId, MessageKey>> = Object.f
   kitty: "toast.kittyDownloaded",
   ghostty: "export.actionHelper.ghostty",
   cmux: "export.actionHelper.cmux",
+  warp: "export.actionHelper.warp",
   jetbrains: "export.actionHelper.jetbrains",
 });
 
@@ -97,6 +99,7 @@ export const useThemeExports = ({
       exportTerminalBundle,
       exportGhostty: () => exportTarget("ghostty"),
       exportCmux: () => exportTarget("cmux"),
+      exportWarp: () => exportTarget("warp"),
       exportJetBrains: () => exportTarget("jetbrains"),
       exportTarget,
     }),

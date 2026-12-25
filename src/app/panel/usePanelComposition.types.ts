@@ -75,6 +75,7 @@ type PanelExportActions = {
   onExportTerminalBundle: () => void;
   onExportGhostty?: () => void;
   onExportCmux?: () => void;
+  onExportWarp?: () => void;
   onExportJetBrains?: () => void;
 };
 
