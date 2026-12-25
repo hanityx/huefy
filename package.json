@@ -35,6 +35,7 @@
     "test:api": "PLAYWRIGHT_NO_WEBSERVER=1 playwright test tests/api",
     "test:extension": "npm run extension:compile && node ./extensions/vscode/test/runTest.mjs",
     "cli:build": "vite build --config cli/vite.config.ts",
+    "install:nvim": "npm run cli:build && node dist-cli/huefy.mjs install-nvim",
     "extension:install": "npm --prefix extensions/vscode install",
     "extension:compile": "npm --prefix extensions/vscode run compile",
     "extension:package": "npm run build && npm run extension:compile && node ./scripts/sync-extension-webview-dist.mjs && node -e \"const cp=require('node:child_process'),p=require('node:path');cp.execFileSync(process.execPath,[p.resolve('node_modules/@vscode/vsce/vsce'),'package'],{cwd:p.resolve('extensions/vscode'),stdio:'inherit'});\"",

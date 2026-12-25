@@ -32,6 +32,8 @@ const createHandlers = () => ({
   onExportGhostty: vi.fn(),
   onExportCmux: vi.fn(),
   onExportJetBrains: vi.fn(),
+  onExportNvim: vi.fn(),
+  onExportNvimInstaller: vi.fn(),
   onExportTerminalBundle: vi.fn(),
 });
 
@@ -43,6 +45,8 @@ const HANDLER_BY_FORMAT: Record<ExportFormat, keyof ExportHandlers> = {
   alacritty: "onExportAlacrittyToml",
   kitty: "onExportKittyConf",
   jetbrains: "onExportJetBrains",
+  nvim: "onExportNvim",
+  nvimInstaller: "onExportNvimInstaller",
   ghostty: "onExportGhostty",
   cmux: "onExportCmux",
   terminalbundle: "onExportTerminalBundle",
@@ -121,7 +125,7 @@ describe("exportFormats", () => {
     expect(() => {
       (FORMAT_ACTION_HELPER_KEYS as Record<ExportFormat, string>).vscodejson = "mutated";
     }).toThrow();
-    expect(EXPORT_FORMATS).toHaveLength(10);
+    expect(EXPORT_FORMATS).toHaveLength(12);
     expect(PRODUCT_EXPORT_FORMATS).toEqual(["vscodejson", "settings"]);
     expect(FORMAT_KEYS.vscodejson).toBe("export.format.vscodejson");
     expect(FORMAT_PRIMARY_LABEL_KEYS.iterm2).toBe("export.primary.iterm2");

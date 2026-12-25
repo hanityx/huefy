@@ -41,9 +41,11 @@ describe("ExportPanel", () => {
     expect(markup).toContain('value="ghostty"');
     expect(markup).toContain('value="cmux"');
     expect(markup).toContain('value="jetbrains"');
+    expect(markup).toContain('value="nvim"');
+    expect(markup).toContain('value="nvimInstaller"');
     expect(markup).toContain('aria-label="Export format"');
-    expect(markup.match(/<option\b/g)).toHaveLength(10);
-    expect(markup).toContain("Export format · 10");
+    expect(markup.match(/<option\b/g)).toHaveLength(12);
+    expect(markup).toContain("Export format · 12");
     expect(markup).toContain("Destination · Editor");
     expect(markup).toContain(">Save</span>");
     expect(markup).not.toContain("Browser mode");
