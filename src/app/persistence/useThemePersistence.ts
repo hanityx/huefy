@@ -121,6 +121,10 @@ export const useThemePersistence = ({
   useEffect(() => {
     latest.current = { theme, replacements, pauseThemePersistence };
     if (pauseThemePersistence) return;
+    if (replacements !== lastSavedReplacements.current) {
+      saveUnderLock();
+      return;
+    }
     const timer = setTimeout(saveUnderLock, 180);
     return () => clearTimeout(timer);
   }, [theme, replacements, pauseThemePersistence, saveUnderLock]);

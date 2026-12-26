@@ -283,4 +283,61 @@ describe("previous-draft preservation on replace", () => {
     expect(show(edited)).toEqual({ failed: false, stored: "#ff8800" });
     expect(loadPreviousDraft()?.tokens.keyword.color).toBe("#e05297");
   });
+
+  it("persists explicit replacements immediately while keeping edits debounced", async () => {
+    setupStorage();
+    window.addEventListener = () => {};
+    vi.stubGlobal("document", { addEventListener: () => {} });
+    vi.useFakeTimers();
+
+    const cells: unknown[] = [];
+    let cell = 0;
+    const cleanups: Array<() => void> = [];
+    vi.resetModules();
+    vi.doMock("react", () => ({
+      useState: (initial: unknown) => {
+        const index = cell++;
+        if (!(index in cells)) cells[index] = initial;
+        return [cells[index], (next: unknown) => (cells[index] = next)];
+      },
+      useRef: (current: unknown) => (cells[cell++] ??= { current }),
+      useCallback: (callback: unknown) => callback,
+      useEffect: (effect: () => void | (() => void)) => {
+        const cleanup = effect();
+        if (typeof cleanup === "function") cleanups.push(cleanup);
+      },
+    }));
+    const mod = await import("../../../src/app/persistence/useThemePersistence");
+    const initial = withPaletteBase(cloneTheme(defaultTheme));
+    expect(saveTheme(initial)).toBe(true);
+
+    const render = (theme: Theme, replacements: number) => {
+      cell = 0;
+      mod.useThemePersistence({
+        initial,
+        theme,
+        replacements,
+        setPins: () => {},
+        pauseThemePersistence: false,
+      });
+    };
+
+    render(initial, 0);
+
+    const edited = withPaletteBase(cloneTheme(defaultTheme));
+    edited.tokens.keyword.color = "#e05297";
+    render(edited, 0);
+    expect(readStoredTheme()?.tokens.keyword.color).toBe(defaultTheme.tokens.keyword.color);
+    vi.advanceTimersByTime(180);
+    expect(readStoredTheme()?.tokens.keyword.color).toBe("#e05297");
+
+    const sharedBase = cloneTheme(defaultTheme);
+    sharedBase.name = "Shared Link Theme";
+    sharedBase.tokens.keyword.color = "#81c1e6";
+    const shared = withPaletteBase(sharedBase);
+    render(shared, 1);
+    expect(readStoredTheme()?.tokens.keyword.color).toBe("#81c1e6");
+    expect(loadPreviousDraft()?.tokens.keyword.color).toBe("#e05297");
+    cleanups.length = 0;
+  });
 });
