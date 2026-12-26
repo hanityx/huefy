@@ -32,7 +32,6 @@ describe("ColorComposer appearance styling", () => {
     expect(css).toContain('.color-composer[data-appearance="light"] .color-composer-head strong');
     expect(css).toContain('.color-composer[data-appearance="light"] .composer-hex-row input');
     expect(css).toContain('.color-composer[data-appearance="light"] .composer-tokens span b');
-    expect(css).toContain('.color-composer[data-appearance="light"] .composer-preset-name');
     expect(dockCss).toContain('.layout-dock .color-composer[data-appearance="light"]');
     expect(dockCss).toContain(
       '.layout-dock .color-composer[data-appearance="light"] .composer-inline-vscode',

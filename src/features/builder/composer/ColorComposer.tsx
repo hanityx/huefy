@@ -1,16 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/shared/ui";
-import { readStorageItem, writeStorageItem } from "@/shared/infra/storage";
 import { buildVsCodeApplyDeeplink } from "@/shared/infra/vscodeDeeplink";
 import type { ThemeAppearance } from "@/shared/model/models";
-import { ColorComposerActions } from "@/features/builder/composer/ColorComposerActions";
 import { HueOrb } from "@/features/builder/composer/HueOrb";
 import type { ColorComposerProps } from "@/features/builder/composer/ColorComposer.types";
 import { useComposerPalette } from "./useComposerPalette";
 import { buildComposerRecipe } from "@/features/builder/composer/colorComposerRecipe";
 import { composerClass, composerClasses } from "@/features/builder/composer/colorComposerStyles";
 import { getComposerDisplayName } from "@/features/builder/composer/colorComposerDisplayName";
-import { getQuickSwatches } from "@/features/builder/composer/colorComposerLogic";
 import {
   copyTextToClipboard,
   useColorComposerShortcuts,
@@ -73,7 +70,6 @@ export function ColorComposer(props: ColorComposerProps) {
   const copySeqRef = useRef(0);
   const [copiedHex, setCopiedHex] = useState<{ value: string } | null>(null);
   const [hexDraft, setHexDraft] = useState<string | null>(null);
-  const [validationIntentSubmitted, setValidationIntentSubmitted] = useState(false);
 
   useEffect(() => {
     if (!copiedHex) return;
@@ -83,14 +79,6 @@ export function ColorComposer(props: ColorComposerProps) {
     }, 1600);
     return () => window.clearTimeout(timer);
   }, [copiedHex]);
-
-  const [isExpanded, setIsExpanded] = useState(
-    () => readStorageItem("huefy.composer.expanded") === "1",
-  );
-
-  useEffect(() => {
-    writeStorageItem("huefy.composer.expanded", isExpanded ? "1" : "0");
-  }, [isExpanded]);
 
   const role = deriveComposerRoleState({
     activePalette,
@@ -128,10 +116,6 @@ export function ColorComposer(props: ColorComposerProps) {
     onPreviewActiveChange: props.onPreviewActiveChange,
   });
 
-  const quickItems = useMemo(
-    () => items.map((item) => ({ ...item, quickSwatches: getQuickSwatches(item.swatches) })),
-    [items],
-  );
   const activeItemLabel =
     props.displayNameOverride ?? (items.find((item) => item.active) ?? items[0])?.label;
   const composerDisplayName =
@@ -183,18 +167,14 @@ export function ColorComposer(props: ColorComposerProps) {
   });
 
   const currentRecipe = buildCurrentRecipe();
-  const { openPublish, shareRecipe, copyPalette, openFullControls } = useComposerSessionEffects({
+  const { openPublish, openFullControls } = useComposerSessionEffects({
     props,
     paletteState,
     currentRecipe,
     buildRecipeForPoint: buildCurrentRecipe,
-    composerDisplayName,
     activePalette,
     isDragging: wheel.isDragging,
     previewActiveRef: wheel.previewActiveRef,
-    mountedRef,
-    onExpand: () => setIsExpanded(true),
-    flashToast,
     clearToast,
   });
 
@@ -207,12 +187,7 @@ export function ColorComposer(props: ColorComposerProps) {
     <>
       <div
         ref={composerRootRef}
-        className={composerClasses(
-          "color-composer",
-          variant === "extension" && "color-composer-extension",
-          wheel.isDragging && "color-composer-dragging",
-          isExpanded && "color-composer-expanded",
-        )}
+        className={composerClasses("color-composer", wheel.isDragging && "color-composer-dragging")}
         data-appearance={appearance}
         aria-label={t("composer.ariaLabel")}
         style={buildComposerCssVars(
@@ -337,24 +312,7 @@ export function ColorComposer(props: ColorComposerProps) {
           onPublish={props.publish ? openPublish : undefined}
           vscodeDeeplinkHref={vscodeDeeplinkHref}
           vscodeApplyLabel={vscodeApplyLabel}
-          quickItems={quickItems}
-          renderSwatch={renderSwatch}
           t={t}
-        />
-
-        <ColorComposerActions
-          show={showShowcaseActions && !props.customActionsSlot}
-          validationIntentSubmitted={validationIntentSubmitted}
-          vscodeHref={vscodeDeeplinkHref}
-          vscodeLabel={vscodeApplyLabel}
-          t={t}
-          onShareRecipe={shareRecipe}
-          onCopyPalette={copyPalette}
-          onMarkUsable={() => {
-            setValidationIntentSubmitted(true);
-            flashToast(t("composer.intentRecorded"));
-          }}
-          onPublish={props.publish ? openPublish : undefined}
         />
       </div>
       {toast && (

@@ -125,14 +125,6 @@
   display: none;
 }
 
-.layout-dock .composer-showcase-actions {
-  display: none;
-}
-
-.layout-dock .composer-presets {
-  display: none;
-}
-
 /* Floating capsule dock */
 .layout-dock .color-composer {
   position: fixed;

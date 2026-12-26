@@ -31,16 +31,8 @@
   color: var(--cb-text);
 }
 
-.color-composer[data-appearance="light"] .composer-preset-name {
-  color: var(--cb-text);
-}
-
 .color-composer-dragging {
   user-select: none;
-}
-
-.color-composer-expanded {
-  gap: var(--cb-space-3-5);
 }
 
 .color-composer-head {
@@ -664,57 +656,6 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.composer-presets {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--cb-space-1-5);
-}
-
-.composer-preset {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--cb-space-2);
-  padding: var(--cb-pad-pill-sm);
-  border-radius: var(--cb-radius-sm);
-  border: 0;
-  background: var(--cb-control-subtle);
-  justify-content: flex-start;
-  min-width: 0;
-}
-
-.composer-preset-active {
-  background: var(--cb-control-hover);
-}
-
-.composer-preset-swatches {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--cb-space-half);
-  flex: 0 0 auto;
-}
-
-.composer-preset-swatches i {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  forced-color-adjust: none;
-}
-
-.composer-preset-name {
-  font-size: var(--cb-text-12);
-  font-weight: 500;
-  color: var(--cb-text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.composer-showcase-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--cb-space-1-5);
 }
 
 @keyframes composer-hud-in {

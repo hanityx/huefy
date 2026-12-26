@@ -70,16 +70,17 @@ describe("BuilderPanel", () => {
     expect(markup).toContain('role="toolbar"');
     expect(markup).not.toContain("Terminal bundle");
     expect(markup).toContain('aria-label="Color composer"');
-    expect(markup).toContain("Copy palette JSON");
-    expect(markup).toContain("Record usage intent");
+    expect(markup).toContain("Apply in VS Code");
+    expect(markup).not.toContain("Copy palette JSON");
+    expect(markup).not.toContain("Record usage intent");
     expect(markup).not.toContain('aria-label="File name"');
   });
 
-  it("keeps source theme actions inside composer presets", () => {
+  it("omits hidden legacy composer presets from the dock", () => {
     const markup = renderPanel();
 
-    expect(markup).toContain('aria-label="Apply VS Code Dark+"');
-    expect(markup).toContain('aria-label="Apply Dracula"');
+    expect(markup).not.toContain('aria-label="Apply VS Code Dark+"');
+    expect(markup).not.toContain('aria-label="Apply Dracula"');
     expect(markup).not.toContain("<span>Loaded</span>");
   });
 

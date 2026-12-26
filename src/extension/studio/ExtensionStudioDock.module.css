@@ -116,25 +116,32 @@
   display: none;
 }
 
-/* Fixed-width Live toggle (84px) prevents dock reflow on state change */
-.liveFixedBtn {
-  width: 84px;
+.liveFixedBtn,
+.secondaryAction,
+.primaryAction {
   height: 32px;
   min-height: 32px;
-  padding: 0;
-  justify-content: center;
-  gap: var(--cb-space-2);
+  padding: var(--cb-pad-btn-sm);
   border-radius: var(--cb-radius-btn);
   border: 0;
-  background: var(--huefy-webview-secondary-bg);
   box-shadow: var(--cb-btn-shadow);
   color: var(--cb-text);
   font-size: var(--cb-text-13);
   font-weight: 500;
+}
+
+/* Fixed-width Live toggle (84px) prevents dock reflow on state change */
+.liveFixedBtn {
+  width: 84px;
+  padding: 0;
+  justify-content: center;
+  gap: var(--cb-space-2);
+  background: var(--huefy-webview-secondary-bg);
   flex: 0 0 84px;
 }
 
-.liveFixedBtn:hover {
+.liveFixedBtn:hover,
+.secondaryAction:hover {
   background: var(--cb-control-hover);
   color: var(--cb-text-strong);
 }
@@ -174,21 +181,7 @@
 }
 
 .secondaryAction {
-  height: 32px;
-  min-height: 32px;
-  padding: var(--cb-pad-btn-sm);
-  border-radius: var(--cb-radius-btn);
-  border: 0;
   background: var(--cb-control-bg);
-  box-shadow: var(--cb-btn-shadow);
-  color: var(--cb-text);
-  font-size: var(--cb-text-13);
-  font-weight: 500;
-}
-
-.secondaryAction:hover {
-  background: var(--cb-control-hover);
-  color: var(--cb-text-strong);
 }
 
 .primaryAction {
@@ -196,15 +189,9 @@
   align-items: center;
   justify-content: center;
   gap: var(--cb-space-2);
-  height: 32px;
-  min-height: 32px;
-  padding: var(--cb-pad-btn-sm);
-  border-radius: var(--cb-radius-btn);
-  border: 0;
   background: var(--huefy-webview-primary-bg);
   color: var(--huefy-webview-primary-fg);
   box-shadow: var(--cb-cta-shadow);
-  font-size: var(--cb-text-13);
   font-weight: 600;
 }
 
@@ -250,11 +237,6 @@
 }
 
 @media (max-width: 1180px) {
-  .dockMount > :global([class*="color-composer"]:not([class*="color-composer-toast"])) {
-    gap: var(--cb-space-3);
-    padding: var(--cb-pad-dock-compact);
-  }
-
   .dockMount > :global([class*="color-composer"]) > :global([class*="color-composer-head"]) {
     display: flex;
     flex-direction: column;

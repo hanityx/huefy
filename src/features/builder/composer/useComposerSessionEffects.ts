@@ -138,7 +138,6 @@ type UseComposerSessionEffectsOptions = {
     | "publishRef"
     | "copyRecipeRef"
     | "applyExternalPaletteRef"
-    | "t"
   >;
   paletteState: Pick<
     ReturnType<typeof useComposerPalette>,
@@ -146,13 +145,9 @@ type UseComposerSessionEffectsOptions = {
   >;
   currentRecipe: ThemeRecipe;
   buildRecipeForPoint: (point: { hue: number; radius: number }) => ThemeRecipe;
-  composerDisplayName: string;
   activePalette: ComposerPalette;
   isDragging: boolean;
   previewActiveRef: RefObject<boolean>;
-  mountedRef: RefObject<boolean>;
-  onExpand: () => void;
-  flashToast: (text: string) => void;
   clearToast: () => void;
 };
 
@@ -166,18 +161,13 @@ export function useComposerSessionEffects({
     publishRef,
     copyRecipeRef,
     applyExternalPaletteRef,
-    t,
   },
   paletteState: { appearance, lockedColors, remixSource, remixReady, applyToolPalette },
   currentRecipe,
   buildRecipeForPoint,
-  composerDisplayName,
   activePalette,
   isDragging,
   previewActiveRef,
-  mountedRef,
-  onExpand,
-  flashToast,
   clearToast,
 }: UseComposerSessionEffectsOptions) {
   useEffect(() => {
@@ -223,29 +213,12 @@ export function useComposerSessionEffects({
     }).catch(() => false);
   };
 
-  const shareRecipe = async () => {
-    const copied = await copyRecipe();
-    if (mountedRef.current) {
-      flashToast(copied ? t("composer.recipeLinkCopied") : t("composer.copyFailed"));
-    }
-  };
-
   // The mobile action reports its own result in the button, outside the dock.
   useImperativeHandle(copyRecipeRef, () => () => {
     clearToast();
     return copyRecipe();
   });
   useImperativeHandle(applyExternalPaletteRef, () => applyToolPalette);
-
-  const copyPalette = () => {
-    const json = JSON.stringify({ name: composerDisplayName, palette: activePalette }, null, 2);
-    void copyTextToClipboard(json, {
-      preferVsCodeBridge: variant === "extension",
-    }).then((copied) => {
-      if (!mountedRef.current) return;
-      flashToast(copied ? t("composer.paletteJsonCopied") : t("composer.copyFailed"));
-    });
-  };
 
   const openFullControls = () => {
     if (typeof window === "undefined") return;
@@ -260,8 +233,7 @@ export function useComposerSessionEffects({
     if (!window.dispatchEvent(openComposerEvent)) return;
 
     window.dispatchEvent(new CustomEvent("huefy:open-dock", { detail: "adjust" }));
-    onExpand();
   };
 
-  return { openPublish, shareRecipe, copyPalette, openFullControls };
+  return { openPublish, openFullControls };
 }

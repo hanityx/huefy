@@ -12,13 +12,6 @@ import type { ComposerPalette } from "@/shared/domain/composerPalette";
 import { tokenMessageKey, type MessageKey } from "@/shared/model/i18n";
 import type { ThemeAppearance } from "@/shared/model/models";
 
-export const getQuickSwatches = (swatches: string[]) => [
-  swatches[0],
-  swatches[1] ?? swatches[0],
-  swatches[2] ?? swatches[0],
-  swatches[3] ?? swatches[1] ?? swatches[0],
-];
-
 export const wcagContrast = getContrastRatio;
 
 export type WcagMilestone = "AAA" | "AA" | "Large" | "Fail";
