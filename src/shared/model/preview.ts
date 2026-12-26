@@ -22,17 +22,6 @@ export type PreviewPreset = {
   code: string;
 };
 
-type TerminalPreviewLine = {
-  kind: "command" | "info" | "success" | "warning" | "error" | "muted";
-  text: string;
-};
-
-export type TerminalPreviewScenario = {
-  tabLabel: string;
-  cwd: string;
-  lines: readonly TerminalPreviewLine[];
-};
-
 export const previewPresets = Object.freeze<PreviewPreset[]>([
   {
     id: "js",
@@ -334,15 +323,6 @@ const FILE_NAME_TO_LANGUAGE: Record<string, PreviewLanguage> = {
   text: "text",
 };
 
-export const resolvePreviewFileName = (
-  fileName: string,
-  fallbackPresetId: PreviewPresetId = defaultPreviewPresetId,
-) => {
-  const trimmed = fileName.trim();
-  if (trimmed.length > 0) return trimmed;
-  return findPreviewPreset(fallbackPresetId).fileName;
-};
-
 export const resolvePreviewLanguageForFileName = (
   fileName: string,
   fallbackLanguage: PreviewLanguage,
@@ -350,115 +330,4 @@ export const resolvePreviewLanguageForFileName = (
   const trimmed = fileName.trim().toLowerCase();
   const extension = trimmed.includes(".") ? (trimmed.split(".").pop() ?? "") : "";
   return FILE_NAME_TO_LANGUAGE[extension] ?? fallbackLanguage;
-};
-
-export const createTerminalPreviewScenario = (
-  language: PreviewLanguage,
-  fileName: string,
-): TerminalPreviewScenario => {
-  const normalizedFileName = resolvePreviewFileName(fileName, language);
-
-  switch (language) {
-    case "js":
-    case "jsx":
-    case "ts":
-    case "tsx":
-    case "html":
-    case "css":
-      return {
-        tabLabel: "theme preview",
-        cwd: "~/Huefy/theme",
-        lines: [
-          { kind: "command", text: "huefy preview Aurora-Night" },
-          { kind: "info", text: `sample ${normalizedFileName}` },
-          { kind: "success", text: "editor palette synced" },
-          { kind: "info", text: "terminal palette synced" },
-          { kind: "success", text: "contrast check passed" },
-          { kind: "muted", text: "export target: VS Code + terminal" },
-        ],
-      };
-    case "python":
-      return {
-        tabLabel: "python sample",
-        cwd: "~/Huefy/theme",
-        lines: [
-          { kind: "command", text: `huefy preview ${normalizedFileName}` },
-          { kind: "info", text: "python tokens mapped" },
-          { kind: "success", text: "semantic accents synced" },
-          { kind: "muted", text: "comments softened" },
-          { kind: "info", text: "function and string colors separated" },
-          { kind: "success", text: "contrast check passed" },
-        ],
-      };
-    case "json":
-      return {
-        tabLabel: "json sample",
-        cwd: "~/Huefy/theme",
-        lines: [
-          { kind: "command", text: `huefy inspect ${normalizedFileName}` },
-          { kind: "muted", text: "[" },
-          { kind: "info", text: '  "editor.background",' },
-          { kind: "info", text: '  "editor.foreground",' },
-          { kind: "info", text: '  "editorCursor.foreground"' },
-          { kind: "muted", text: "]" },
-        ],
-      };
-    case "markdown":
-      return {
-        tabLabel: "markdown sample",
-        cwd: "~/Huefy/theme",
-        lines: [
-          { kind: "command", text: `huefy preview ${normalizedFileName}` },
-          { kind: "success", text: "heading color synced" },
-          { kind: "muted", text: "quote and list tokens checked" },
-          { kind: "info", text: "link accents separated" },
-          { kind: "success", text: "readability check passed" },
-        ],
-      };
-    case "shell":
-      return {
-        tabLabel: "shell sample",
-        cwd: "~/Huefy/theme",
-        lines: [
-          { kind: "command", text: `huefy preview ${normalizedFileName}` },
-          { kind: "muted", text: "terminal ANSI palette checked" },
-          { kind: "success", text: "command color synced" },
-          { kind: "success", text: "prompt and output colors separated" },
-        ],
-      };
-    case "yaml":
-      return {
-        tabLabel: "yaml sample",
-        cwd: "~/Huefy/theme",
-        lines: [
-          { kind: "command", text: `huefy preview ${normalizedFileName}` },
-          { kind: "success", text: "keys and values separated" },
-          { kind: "info", text: "punctuation contrast checked" },
-          { kind: "muted", text: "nested blocks stay readable" },
-        ],
-      };
-    case "sql":
-      return {
-        tabLabel: "sql sample",
-        cwd: "~/Huefy/theme",
-        lines: [
-          { kind: "command", text: `huefy preview ${normalizedFileName}` },
-          { kind: "info", text: "keyword color synced" },
-          { kind: "muted", text: "table aliases stay muted" },
-          { kind: "success", text: "string and number colors separated" },
-          { kind: "warning", text: "error color reserved" },
-        ],
-      };
-    case "text":
-      return {
-        tabLabel: "text sample",
-        cwd: "~/Huefy/theme",
-        lines: [
-          { kind: "command", text: `huefy preview ${normalizedFileName}` },
-          { kind: "muted", text: "plain text foreground checked" },
-          { kind: "info", text: "selection color synced" },
-          { kind: "success", text: "editor and terminal samples aligned" },
-        ],
-      };
-  }
 };

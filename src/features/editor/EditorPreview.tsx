@@ -315,14 +315,15 @@ function EditorPreview({
       ?.setAttribute("aria-label", keyboardLabel);
   }, [status, readOnly, keyboardLabel]);
 
-  useEffect(() => {
+  // Before paint, not after: letters typed in between would be overwritten by the older value.
+  useLayoutEffect(() => {
     valueRef.current = value;
     const model = modelRef.current;
     if (!model || model.getValue() === value) return;
     model.setValue(value);
   }, [value]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     languageRef.current = language;
     const model = modelRef.current;
     const monacoTools = monacoModuleRef.current;

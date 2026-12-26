@@ -387,17 +387,18 @@ const shouldRestoreKey = (
   return false;
 };
 
-const buildThemeApplyPlan = ({
+export const buildApplyPlan = ({
   appliedState,
   current,
   payload,
-  includeSettings,
+  colorsOnly = false,
 }: {
   appliedState: AppliedState | null;
   current: ThemeStateSnapshot;
   payload: ThemePayload;
-  includeSettings: boolean;
+  colorsOnly?: boolean;
 }): ThemeApplyPlan => {
+  const includeSettings = !colorsOnly;
   const nextAppliedState = cloneAppliedState(appliedState);
   nextAppliedState.version = JOURNAL_VERSION;
   delete nextAppliedState.pendingOwnedTextMateRules;
@@ -537,40 +538,6 @@ const buildThemeApplyPlan = ({
     settings,
   };
 };
-
-export const buildApplyPlan = ({
-  appliedState,
-  current,
-  payload,
-  colorsOnly = false,
-}: {
-  appliedState: AppliedState | null;
-  current: ThemeStateSnapshot;
-  payload: ThemePayload;
-  colorsOnly?: boolean;
-}): ThemeApplyPlan =>
-  buildThemeApplyPlan({
-    appliedState,
-    current,
-    payload,
-    includeSettings: !colorsOnly,
-  });
-
-export const buildLiveApplyPlan = ({
-  appliedState,
-  current,
-  payload,
-}: {
-  appliedState: AppliedState | null;
-  current: ThemeStateSnapshot;
-  payload: ThemePayload;
-}): ThemeApplyPlan =>
-  buildThemeApplyPlan({
-    appliedState,
-    current,
-    payload,
-    includeSettings: false,
-  });
 
 const readNestedSemanticValue = (
   root: Record<string, unknown>,

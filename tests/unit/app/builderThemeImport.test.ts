@@ -6,7 +6,7 @@ import {
 } from "../../../src/features/builder/builderThemeImport";
 import { buildPreservedVsCodeDocument } from "../../../src/shared/infra/portableVsCodeTheme";
 import { defaultTheme } from "../../../src/shared/model/models";
-import { serializeStudioDraftExport } from "../../../src/shared/infra/studioDraftPayload";
+import { serializeStudioDraftExport } from "../../../src/extension/drafts/studioDraftPayload";
 
 type ImportTarget = Parameters<
   ReturnType<typeof createBuilderThemeImportFlow>["importThemeText"]

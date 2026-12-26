@@ -11,10 +11,11 @@ import {
   hasAppliedEntries,
   reconcilePendingAppliedState,
 } from "../themeArtifacts/themeApply";
+import type { HostToWebviewMessage } from "../protocol/messages";
 import type { AppliedState } from "../protocol/stateGuards";
 import { buildCurrentThemeSnapshot as buildCurrentThemeSnapshotPayload } from "../themeArtifacts/themeSnapshot";
 
-export type PanelPoster = (message: unknown) => Promise<boolean>;
+export type PanelPoster = (message: HostToWebviewMessage) => Promise<boolean>;
 
 const collectInstalledThemeExtensions = (): InstalledThemeExtensionSource[] =>
   vscode.extensions.all.map((extension) => {

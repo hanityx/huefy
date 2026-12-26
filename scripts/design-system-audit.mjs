@@ -40,16 +40,15 @@ const rawColorAllowlist = new Set([
 
 // 3D Spherical Hue Orb and editor preview simulation are the only places optical/colorful gradients live.
 const gradientFullAllowlist = new Set([
-  "src/features/builder/HueOrb.module.css",
+  "src/features/builder/composer/HueOrb.module.css",
   "src/shared/ui/VscodePreviewShell.module.css",
 ]);
 
 const inlineStyleAllowlist = [
   // Dynamic theme color swatches are allowed; product chrome is not.
-  "src/features/builder/ColorComposer.tsx",
-  "src/features/builder/TerminalLivePreview.tsx",
-  "src/product/ExtensionExplore.tsx",
-  "src/product/components/FeedFilterBar.tsx",
+  "src/features/builder/composer/ColorComposer.tsx",
+  "src/extension/ExtensionExplore.tsx",
+  "src/features/gallery/components/FeedFilterBar.tsx",
   "src/shared/ui/PaletteStrip.tsx",
   "src/shared/ui/PreviewFrame.tsx",
   "src/shared/ui/VscodePreviewShell.tsx",
@@ -58,12 +57,12 @@ const inlineStyleAllowlist = [
 // Dynamic theme bindings move with their swatches. Bound each component so
 // a new inline style can't slip through merely because a swatch moved.
 const studioStyleBudget = new Map([
-  ["src/features/builder/BuilderPanel.tsx", 1],
+  ["src/features/builder/BuilderSourcesSheet.tsx", 1],
   ["src/features/builder/BuilderPaletteTools.tsx", 7],
-  ["src/features/builder/BuilderStudioDock.tsx", 1],
-  ["src/product/ExtensionStudio.tsx", 4],
-  ["src/product/ExtensionSourcePicker.tsx", 4],
-  ["src/product/CodePreviewCanvas.tsx", 1],
+  ["src/features/builder/BuilderPinTray.tsx", 1],
+  ["src/extension/studio/ExtensionStudioToolsSheet.tsx", 4],
+  ["src/extension/ExtensionSourcePicker.tsx", 4],
+  ["src/extension/CodePreviewCanvas.tsx", 1],
 ]);
 
 const nativeControlAllowlist = new Map([
@@ -75,7 +74,6 @@ const nativeControlAllowlist = new Map([
   ["src/shared/ui/ColorInputField.tsx", { input: 2 }],
   ["src/shared/ui/TextAreaField.tsx", { textarea: 1 }],
   ["src/shared/ui/FileField.tsx", { input: 1 }],
-  ["src/shared/ui/Disclosure.tsx", { button: 1 }],
 ]);
 
 const requiredDesignSystemTokens = [
@@ -374,7 +372,8 @@ export const runDesignSystemAudit = () => {
   ).length;
   const productComponentFiles = files.filter(
     (filePath) =>
-      filePath.startsWith(path.join(srcRoot, "product/components")) && filePath.endsWith(".tsx"),
+      filePath.startsWith(path.join(srcRoot, "features/gallery/components")) &&
+      filePath.endsWith(".tsx"),
   ).length;
 
   const denominator = cbTokenRefs + nonAllowlistedRawColors;

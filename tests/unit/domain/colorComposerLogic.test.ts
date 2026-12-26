@@ -6,12 +6,12 @@ import {
   hueToComposerPoint,
   stepRoleWheel,
   inferAppearanceFromPalette,
-} from "../../../src/features/builder/colorComposerLogic";
+} from "../../../src/features/builder/composer/colorComposerLogic";
 import {
   isInteractiveControlTarget,
   isShortcutEditableTarget,
   resolveStudioShortcut,
-} from "../../../src/features/builder/colorComposerShortcuts";
+} from "../../../src/features/builder/composer/colorComposerShortcuts";
 import { inferColorScheme } from "../../../src/shared/infra/colorMode";
 import type { ComposerPalette } from "../../../src/shared/domain/composerPalette";
 
@@ -171,9 +171,15 @@ describe("color composer Studio keyboard shortcuts", () => {
   });
 
   it("exposes enabled gate, accessible active role lock, forced-colors swatches, and VS Code host copy bridge", () => {
-    const shortcutsSrc = readFileSync("src/features/builder/colorComposerShortcuts.ts", "utf8");
-    const composerSrc = readFileSync("src/features/builder/ColorComposer.tsx", "utf8");
-    const composerCss = readFileSync("src/features/builder/ColorComposer.module.css", "utf8");
+    const shortcutsSrc = readFileSync(
+      "src/features/builder/composer/colorComposerShortcuts.ts",
+      "utf8",
+    );
+    const composerSrc = readFileSync("src/features/builder/composer/ColorComposer.tsx", "utf8");
+    const composerCss = readFileSync(
+      "src/features/builder/composer/ColorComposer.module.css",
+      "utf8",
+    );
 
     expect(shortcutsSrc).toContain("enabled = true");
     expect(shortcutsSrc).toContain("copyTextViaVsCode");

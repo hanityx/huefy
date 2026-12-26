@@ -1,5 +1,6 @@
 import {
   defaultTheme,
+  lockedRolesOf,
   MAX_PIN_COUNT,
   resolveTokenKey,
   tokenKeys,
@@ -33,6 +34,7 @@ export const LOCALE_STORAGE_KEY = buildStorageKey("locale");
 export const PREVIEW_STORAGE_KEY = buildStorageKey("preview");
 export const FAMOUS_THEME_STORAGE_KEY = buildStorageKey("famous-theme");
 export const STORAGE_MIGRATION_BACKUP_KEY = buildStorageKey("migration-backup");
+export const PREVIOUS_DRAFT_KEY = buildStorageKey("previous-draft");
 
 export const ALL_STORAGE_KEYS = [
   THEME_STORAGE_KEY,
@@ -183,6 +185,16 @@ export const saveTheme = (theme: StoredTheme): boolean => {
   return safeStorageSetItem(THEME_STORAGE_KEY, JSON.stringify(snapshot));
 };
 
+export const loadPreviousDraft = (): Theme | null => {
+  const raw = isBrowser() ? safeStorageGetItem(PREVIOUS_DRAFT_KEY) : null;
+  return raw === null ? null : normalizeTheme(raw);
+};
+
+export const savePreviousDraft = (theme: Theme): boolean => {
+  if (!isBrowser() || hasPendingStorageMigration()) return false;
+  return safeStorageSetItem(PREVIOUS_DRAFT_KEY, JSON.stringify(sanitizeTheme(theme, defaultTheme)));
+};
+
 // Keep a small projected comparison snapshot, never the imported source text.
 const PORTABLE_BASELINE_KEY = "huefy:portable-source-baseline:v1";
 const portableId = (id: string) => /^[0-9a-f]{64}$/.test(id);
@@ -269,14 +281,11 @@ const fnv1a32 = (input: string, seed: number): string => {
 };
 
 const canonicalLegacyPinSignature = (theme: Theme): string => {
-  const uiPart = [
-    theme.ui.background,
-    theme.ui.foreground,
-    theme.ui.selection,
-    theme.ui.activeLine,
-  ].join("|");
+  const { background, foreground, selection, activeLine } = theme.ui;
+  const uiPart = [background, foreground, selection, activeLine].join("|");
+  const locks = lockedRolesOf(theme);
   const tokensPart = tokenKeys
-    .map((key) => `${key}:${theme.tokens[key].color}:${theme.tokens[key].locked ? "1" : "0"}`)
+    .map((key) => `${key}:${theme.tokens[key].color}:${locks.includes(key) ? "1" : "0"}`)
     .join("|");
   const typo = theme.typography;
   const typoPart = [
@@ -384,36 +393,6 @@ export const loadPins = (): Theme[] => {
   ensureStorageMigrated();
   if (!isBrowser()) return [];
   return readLiveAtomicPins().slice(0, MAX_PIN_COUNT);
-};
-
-export const savePins = (pins: Theme[]): boolean => {
-  if (!isBrowser()) return false;
-  const safePins = pins.slice(-MAX_PIN_COUNT).map((theme) => sanitizeTheme(theme, defaultTheme));
-  const ok = safeStorageSetItem(PINS_STORAGE_KEY, JSON.stringify(safePins));
-  if (!ok) return false;
-
-  const keepIds = new Set(
-    safePins.map((pin) => pin.meta.pinId).filter((id): id is string => Boolean(id)),
-  );
-  for (const key of listLocalStorageKeys()) {
-    if (key.startsWith(PIN_ITEM_KEY_PREFIX)) {
-      const id = key.slice(PIN_ITEM_KEY_PREFIX.length);
-      if (!keepIds.has(id)) {
-        safeStorageRemoveItem(key);
-      }
-    } else if (key.startsWith(PIN_DELETE_TOMBSTONE_PREFIX)) {
-      const id = key.slice(PIN_DELETE_TOMBSTONE_PREFIX.length);
-      if (keepIds.has(id)) {
-        safeStorageRemoveItem(key);
-      }
-    }
-  }
-  for (const pin of safePins) {
-    if (pin.meta.pinId) {
-      safeStorageSetItem(`${PIN_ITEM_KEY_PREFIX}${pin.meta.pinId}`, JSON.stringify(pin));
-    }
-  }
-  return true;
 };
 
 /**
@@ -551,52 +530,6 @@ export const removeStoredPin = (
   const nextPins = current.filter((_, idx) => idx !== removeIndex);
   const ok = safeStorageSetItem(PINS_STORAGE_KEY, JSON.stringify(nextPins));
   return { ok, pins: ok ? nextPins : current, removed: ok };
-};
-
-/**
- * Merge tab-local pins onto the freshest shared localStorage pins by stable pinId,
- * respecting delete tombstones so deleted pins are never resurrected.
- */
-export const mergeAndSavePins = (localPins: Theme[], cap = MAX_PIN_COUNT): boolean => {
-  ensureStorageMigrated();
-  if (!isBrowser() || isBlocked(PINS_STORAGE_KEY)) return false;
-  migrateLegacyPinsToAtomicKeys();
-  const deletedIds = readDeletedPinIds();
-  let allOk = true;
-
-  for (const pin of localPins) {
-    const id = pin.meta.pinId;
-    if (id) {
-      if (deletedIds.has(id)) continue;
-      if (!safeStorageGetItem(`${PIN_ITEM_KEY_PREFIX}${id}`)) {
-        const currentLive = readLiveAtomicPins();
-        if (currentLive.length >= cap) {
-          // Never recreate over-cap keys from a stale sibling flush; tombstone so future flushes skip it too.
-          safeStorageSetItem(`${PIN_DELETE_TOMBSTONE_PREFIX}${id}`, String(Date.now()));
-          continue;
-        }
-        const wrote = safeStorageSetItem(
-          `${PIN_ITEM_KEY_PREFIX}${id}`,
-          JSON.stringify(sanitizeTheme(pin, defaultTheme)),
-        );
-        if (!wrote) allOk = false;
-      }
-    }
-  }
-
-  const allLive = readLiveAtomicPins();
-  const accepted = allLive.slice(0, cap);
-  if (allLive.length > cap) {
-    const pruneTs = String(Date.now());
-    for (const extraPin of allLive.slice(cap)) {
-      if (extraPin.meta.pinId) {
-        safeStorageSetItem(`${PIN_DELETE_TOMBSTONE_PREFIX}${extraPin.meta.pinId}`, pruneTs);
-        safeStorageRemoveItem(`${PIN_ITEM_KEY_PREFIX}${extraPin.meta.pinId}`);
-      }
-    }
-  }
-  const mirrorOk = safeStorageSetItem(PINS_STORAGE_KEY, JSON.stringify(accepted));
-  return allOk && mirrorOk;
 };
 
 const safeWindowPathname = (): string | null => {

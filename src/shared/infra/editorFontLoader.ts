@@ -569,11 +569,6 @@ export const subscribeEditorFontStatus = (listener: () => void): (() => void) =>
   };
 };
 
-export const isEditorFontCached = (family: string): boolean => {
-  const canonical = findEditorFontOption(family)?.family ?? family.trim();
-  return loadedFonts.has(canonical);
-};
-
 export const resetEditorFontLoaderForTests = (): void => {
   loadedFonts.clear();
   inFlightFontLoads.clear();

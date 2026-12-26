@@ -1,7 +1,7 @@
 import React from "react";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ColorComposer } from "../../../src/features/builder/ColorComposer";
+import { ColorComposer } from "../../../src/features/builder/composer/ColorComposer";
 import {
   chipActionKey,
   chipAriaState,
@@ -9,7 +9,7 @@ import {
   isForceToggleLock,
   resolveChipActivation,
   type ChipContext,
-} from "../../../src/features/builder/colorComposerChips";
+} from "../../../src/features/builder/composer/colorComposerChips";
 import type { RecipeRole } from "../../../src/shared/domain/themeRecipe";
 import { themeToComposerPalette } from "../../../src/shared/domain/composerPalette";
 import { defaultTheme } from "../../../src/shared/model/models";
@@ -113,12 +113,16 @@ describe("color composer swatch labels", () => {
 
 describe("color composer swatch markup", () => {
   const palette = themeToComposerPalette(defaultTheme);
-  const render = (onSelectRole?: (role: RecipeRole | null) => void) =>
+  const render = (
+    onSelectRole?: (role: RecipeRole | null) => void,
+    lockedRoles?: readonly RecipeRole[],
+  ) =>
     renderToStaticMarkup(
       <ColorComposer
         items={[]}
         paletteOverride={palette}
         activeRoleKey="keyword"
+        lockedRoles={lockedRoles}
         onSelectRole={onSelectRole}
         onPreviewPalette={() => {}}
         onCommitThemePreview={() => {}}
@@ -132,6 +136,16 @@ describe("color composer swatch markup", () => {
     if (!tag) throw new Error(`No ${label} chip in markup`);
     return tag;
   };
+
+  it("renders controlled lockedRoles directly on chips", () => {
+    const markup = render(() => {}, ["keyword", "string"]);
+    const keyword = chipTag(markup, "Keyword");
+    const string = chipTag(markup, "String");
+    expect(keyword).toContain('aria-pressed="true"');
+    expect(keyword).toContain('data-locked="true"');
+    expect(string).toContain('aria-pressed="true"');
+    expect(string).toContain('data-locked="true"');
+  });
 
   it("renders selection with aria-current and lock state with aria-pressed only", () => {
     const markup = render(() => {});

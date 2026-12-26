@@ -1,5 +1,5 @@
 import type { Theme, ThemeAppearance, TokenKey } from "@/shared/model/models";
-import { cloneTheme, tokenKeys } from "@/shared/model/models";
+import { cloneTheme, lockedRolesOf, tokenKeys } from "@/shared/model/models";
 import {
   clampHue,
   hexToOklch,
@@ -14,7 +14,7 @@ import {
 } from "@/shared/domain/wcagAutoFix";
 
 export type GeneratePairedThemeOptions = {
-  /** When true, locked syntax tokens (`token.locked`) and `lockedRoles` are kept unchanged. Defaults to true. */
+  /** When true, locked roles (`theme.meta.lockedRoles` and `lockedRoles`) are kept unchanged. Defaults to true. */
   respectLocks?: boolean;
   /** Explicitly locked roles (for example from ColorComposer), covering UI and syntax roles. */
   lockedRoles?: Iterable<PaletteLockRole>;
@@ -171,10 +171,12 @@ export const generatePairedTheme = (
   const resolvedTarget: ThemeAppearance =
     targetAppearance ?? (sourceAppearance === "dark" ? "light" : "dark");
   const respectLocks = options?.respectLocks ?? true;
-  const lockedRoles = new Set<PaletteLockRole>(options?.lockedRoles ?? []);
+  const lockedRoles = new Set<PaletteLockRole>([
+    ...lockedRolesOf(theme),
+    ...(options?.lockedRoles ?? []),
+  ]);
   const isUiLocked = (role: keyof Theme["ui"]) => respectLocks && lockedRoles.has(role);
-  const isTokenLocked = (key: TokenKey) =>
-    respectLocks && (Boolean(theme.tokens[key].locked) || lockedRoles.has(key));
+  const isTokenLocked = (key: TokenKey) => respectLocks && lockedRoles.has(key);
 
   const next = cloneTheme(theme);
   next.name = isUiLocked("background") ? theme.name : buildPairedName(theme.name, resolvedTarget);
@@ -228,6 +230,6 @@ export const generatePairedTheme = (
       7.0,
     );
   }
-  contrasted.theme.meta = { ...theme.meta, updatedAt: Date.now() };
+  contrasted.theme.meta = { ...contrasted.theme.meta, updatedAt: Date.now() };
   return contrasted.theme;
 };

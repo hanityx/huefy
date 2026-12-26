@@ -4,7 +4,7 @@ import {
   PENDING_PUBLISH_RECIPE_KEY,
   savePendingPublishRecipe,
   takePendingPublishRecipe,
-} from "../../../src/features/builder/ColorComposerPublishIntent";
+} from "../../../src/features/builder/composer/ColorComposerPublishIntent";
 
 const makeSessionStorage = () => {
   const store = new Map<string, string>();

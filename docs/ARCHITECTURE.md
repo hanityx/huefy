@@ -4,7 +4,7 @@ A [`ThemeRecipe`](../src/shared/domain/themeRecipe.ts) stores a hue, mood, seed,
 
 ## From a drag to a file
 
-1. [Studio](../src/features/builder/ColorComposer.tsx) edits a palette of 14 colors. The site’s menus and buttons use separate `--cb-*` tokens so changing the palette keeps the controls readable.
+1. [Studio](../src/features/builder/composer/ColorComposer.tsx) edits a palette of 14 colors. The site’s menus and buttons use separate `--cb-*` tokens so changing the palette keeps the controls readable.
 2. [Monaco preview](../src/features/editor/monacoLivePreview.ts) updates the code, gutter, and minimap together as you drag. Releasing the pointer adds one edit to the undo history.
 3. The web app and [CLI](../cli/huefy.ts) share the [VS Code exporter](../src/shared/infra/vscodePayload.ts) and [target registry](../src/shared/targets/index.ts).
 
@@ -12,15 +12,17 @@ The CLI builds `vscode` separately. The registry handles `jetbrains`, `iterm2`, 
 
 ## Inside VS Code
 
-The [webview](../src/product/ExtensionStudio.tsx) sends edits to the [extension host](../extensions/vscode/src/controllers/applyController.ts). During a drag, the [queue](../extensions/vscode/src/host/liveApplyQueue.ts) keeps only the newest pending preview. Revert clears pending previews before restoring colors.
+The [webview](../src/extension/ExtensionStudio.tsx) sends edits to the [extension host](../extensions/vscode/src/controllers/applyController.ts). During a drag, the [queue](../extensions/vscode/src/host/liveApplyQueue.ts) keeps only the newest pending preview. Revert clears pending previews before restoring colors.
 
 The host records the old and applied values under a profile lock. It writes `applied-state.v1.json` first, then updates `globalState`. Revert reads the file first and preserves later manual edits. Font changes have a separate restore action.
 
 ## Where code belongs
 
-- `src/app` wires up routes, history, and state. `src/product` holds the gallery and extension screens.
-- `src/features` groups the builder, editor, and export tools. Put code used by multiple features in `shared`.
-- Keep `src/shared/domain` independent of React, the DOM, and I/O. Storage, network calls, and the VS Code bridge live in `src/shared/infra`.
+- `src/app` wires up routes, history, and state. Only `src/app/LandingRoot.tsx` lazy-loads `src/extension`.
+- `src/extension` holds the VS Code webview screens, locale catalogs (`studio-locales`), and extension-only draft persistence (`drafts`).
+- `src/features` groups `builder`, `editor`, `export`, and `gallery`. Gallery does not import `builder`, and features do not import `app` or `extension`.
+- `src/shared` holds cross-feature code: pure types and constants in `model`, pure color and palette logic in `domain`, browser/network/VS Code bridge helpers in `infra`, exporter implementations in `targets`, and reusable controls in `ui`.
+- `extensions/vscode/src/protocol` is the only host folder shared with `src`, `cli`, and `api`.
 
 ## Backend
 

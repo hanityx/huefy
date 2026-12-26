@@ -10,12 +10,10 @@ import {
   readHeader,
   resolveLikeIpSecret,
   sendJson,
-  type ApiHeaders,
   type ApiRequest,
   type ApiResponse,
 } from "./_lib/requestGuard.js";
 
-export type LikeApiHeaders = ApiHeaders;
 export type LikeApiRequest = ApiRequest;
 export type LikeApiResponse = ApiResponse;
 

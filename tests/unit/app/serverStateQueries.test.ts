@@ -6,7 +6,7 @@ import {
   profileQueryKey,
   themeQueryKey,
   reflectDeletedTheme,
-} from "../../../src/product/serverStateQueryClient";
+} from "../../../src/features/gallery/serverStateQueryClient";
 
 describe("server state query contract", () => {
   it("uses explicit cache defaults instead of TanStack Query refetch defaults", () => {

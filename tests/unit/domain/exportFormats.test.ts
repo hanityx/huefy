@@ -3,7 +3,6 @@ import {
   CATEGORY_KEYS,
   EXPORT_FORMAT_STORAGE_KEY,
   EXPORT_FORMATS,
-  FORMAT_ACTION_HELPER_KEYS,
   FORMAT_CATEGORY,
   FORMAT_HELPER_KEYS,
   FORMAT_KEYS,
@@ -84,7 +83,6 @@ describe("exportFormats", () => {
 
         expect(FORMAT_HELPER_KEYS[format]).toMatch(/^export\.helper\./);
         expect(FORMAT_PRIMARY_LABEL_KEYS[format]).toMatch(/^export\.primary\./);
-        expect(FORMAT_ACTION_HELPER_KEYS[format]).toMatch(/^export\.actionHelper\./);
         expect(FORMAT_PRIMARY_ACTION[format]).toMatch(/^(copy|download)$/);
         return acc;
       },
@@ -106,7 +104,6 @@ describe("exportFormats", () => {
     expect(Object.isFrozen(FORMAT_CATEGORY)).toBe(true);
     expect(Object.isFrozen(FORMAT_HELPER_KEYS)).toBe(true);
     expect(Object.isFrozen(FORMAT_PRIMARY_LABEL_KEYS)).toBe(true);
-    expect(Object.isFrozen(FORMAT_ACTION_HELPER_KEYS)).toBe(true);
     expect(Object.isFrozen(FORMAT_PRIMARY_ACTION)).toBe(true);
     expect(Object.isFrozen(CATEGORY_KEYS)).toBe(true);
     expect(() => {
@@ -118,14 +115,10 @@ describe("exportFormats", () => {
     expect(() => {
       (FORMAT_PRIMARY_LABEL_KEYS as Record<ExportFormat, string>).vscodejson = "mutated";
     }).toThrow();
-    expect(() => {
-      (FORMAT_ACTION_HELPER_KEYS as Record<ExportFormat, string>).vscodejson = "mutated";
-    }).toThrow();
     expect(EXPORT_FORMATS).toHaveLength(10);
     expect(PRODUCT_EXPORT_FORMATS).toEqual(["vscodejson", "settings"]);
     expect(FORMAT_KEYS.vscodejson).toBe("export.format.vscodejson");
     expect(FORMAT_PRIMARY_LABEL_KEYS.iterm2).toBe("export.primary.iterm2");
-    expect(FORMAT_ACTION_HELPER_KEYS.terminalbundle).toBe("export.actionHelper.terminalbundle");
   });
 
   it("resolves invalid format input to vscodejson", () => {

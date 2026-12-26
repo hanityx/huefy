@@ -1,0 +1,325 @@
+/* Sources sheet (3 columns, fixed desktop height, internal pin scroll) */
+.dock-theme-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 0.92fr);
+  gap: 0;
+  align-items: stretch;
+  flex: 1 1 0%;
+  min-height: 0;
+  height: 100%;
+}
+
+.dock-theme-panel .dock-panel-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cb-space-2);
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+}
+
+.dock-theme-panel > .dock-panel-section:first-child {
+  padding: 0 var(--cb-space-5) 0 0;
+}
+
+.dock-theme-panel > .dock-panel-section:nth-child(2) {
+  padding: 0 var(--cb-space-5);
+  border-left: 1px solid var(--cb-divider);
+}
+
+.dock-theme-panel > .dock-panel-section:last-child {
+  padding: 0 0 0 var(--cb-space-5);
+  border-left: 1px solid var(--cb-divider);
+}
+
+.dock-theme-panel .dock-sources-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cb-space-2);
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.dock-theme-panel .dock-sources-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cb-space-half);
+  padding: var(--cb-space-half);
+  border-radius: var(--cb-radius-xs);
+  background: var(--cb-control-subtle);
+  flex: 0 0 auto;
+}
+
+.dock-theme-panel .dock-sources-filter-btn {
+  height: 20px;
+  min-height: 20px;
+  padding: var(--cb-pad-pill-xs);
+  border-radius: var(--cb-radius-2xs);
+  border: 0;
+  background: transparent;
+  color: var(--cb-muted);
+  font-size: var(--cb-text-10);
+  font-weight: 600;
+}
+
+.dock-theme-panel .dock-sources-filter-btn:hover:not(:disabled) {
+  color: var(--cb-text-strong);
+  background: var(--cb-control-hover);
+}
+
+.dock-theme-panel .dock-sources-filter-btn-active {
+  background: var(--cb-control-active);
+  color: var(--cb-text-strong);
+}
+
+.dock-theme-panel .dock-theme-search {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.dock-theme-panel .dock-theme-search-field {
+  flex: 1 1 auto;
+  gap: 0;
+  min-width: 0;
+}
+
+.dock-theme-panel .dock-theme-search-input {
+  height: 28px;
+  min-height: 28px;
+  padding: var(--cb-pad-pill-sm);
+  border-radius: var(--cb-radius-xs);
+  border: 1px solid var(--cb-border-subtle);
+  background: var(--cb-control-subtle);
+  color: var(--cb-text-strong);
+  font-size: var(--cb-text-12);
+}
+
+.dock-theme-panel .dock-theme-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: max-content;
+  gap: var(--cb-space-1-5);
+  flex: 1 1 0%;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: var(--cb-space-1);
+  align-content: start;
+}
+
+.dock-theme-panel .dock-theme-empty {
+  grid-column: 1 / -1;
+  padding: var(--cb-space-2) var(--cb-space-0);
+}
+
+.dock-theme-panel .dock-theme-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cb-space-2);
+  padding: var(--cb-pad-row);
+  height: auto;
+  min-height: 52px;
+  align-self: stretch;
+  border-radius: var(--cb-radius-sm);
+  border: 0;
+  background: var(--cb-control-subtle);
+  text-align: left;
+  min-width: 0;
+  white-space: normal;
+}
+
+.dock-theme-panel .dock-theme-item:hover:not(:disabled) {
+  background: var(--cb-control-hover);
+}
+
+.dock-theme-panel .dock-theme-item-active {
+  background: var(--cb-control-active);
+}
+
+.dock-theme-panel .dock-import-apply {
+  margin-top: auto;
+  height: 34px;
+  min-height: 34px;
+}
+
+.dock-theme-panel .dock-theme-item-copy {
+  display: grid;
+  gap: var(--cb-space-half);
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.dock-theme-panel .dock-theme-item-copy strong {
+  font-size: var(--cb-text-12);
+  font-weight: 600;
+  color: var(--cb-text-strong);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dock-theme-panel .dock-theme-item-copy small {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: normal;
+  font-size: var(--cb-text-11);
+  color: var(--cb-muted);
+  line-height: 1.3;
+}
+
+.dock-theme-panel .dock-theme-swatches {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cb-space-half);
+  flex: 0 0 auto;
+}
+
+.dock-theme-panel .dock-theme-swatches span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  box-shadow: var(--cb-swatch-inset-border);
+}
+
+.dock-theme-panel .dock-pins-section {
+  flex: 1 1 0%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--cb-space-2);
+}
+
+.dock-theme-panel .dock-pin-list {
+  flex: 1 1 0%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--cb-space-1);
+  overflow-y: auto;
+  padding-right: var(--cb-space-1);
+}
+
+.dock-theme-panel .dock-pin-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cb-space-1-5);
+  padding: var(--cb-space-0-75) var(--cb-space-1) var(--cb-space-0-75) var(--cb-space-2);
+  border-radius: var(--cb-radius-sm);
+  background: var(--cb-control-subtle);
+  flex: 0 0 auto;
+}
+
+.dock-theme-panel .dock-pin-name {
+  flex: 1 1 auto;
+  justify-content: flex-start;
+  min-width: 0;
+  height: 24px;
+  min-height: 24px;
+  padding: 0;
+  background: transparent;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dock-theme-panel .dock-pin-actions {
+  flex: 0 0 auto;
+}
+
+.dock-theme-panel .dock-pin-delete {
+  height: 24px;
+  min-height: 24px;
+  padding: var(--cb-pad-pill-xs);
+  border-radius: var(--cb-radius-xs);
+  background: var(--cb-control-bg);
+  color: var(--cb-text-secondary);
+  font-size: var(--cb-text-11);
+}
+
+.dock-theme-panel .dock-pin-delete:hover:not(:disabled) {
+  background: var(--cb-control-hover);
+  color: var(--cb-text-strong);
+}
+
+.dock-theme-panel .dock-samples-section {
+  flex: 0 0 auto;
+  padding-top: var(--cb-space-2-5);
+  border-top: 1px solid var(--cb-divider);
+  display: flex;
+  flex-direction: column;
+  gap: var(--cb-space-1-5);
+}
+
+.dock-theme-panel .dock-samples-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--cb-space-2);
+  align-items: center;
+}
+
+.dock-theme-panel .dock-samples-controls select {
+  height: 34px;
+  min-height: 34px;
+}
+
+.dock-theme-panel .dock-samples-reset {
+  height: 34px;
+  min-height: 34px;
+  white-space: nowrap;
+}
+
+.dock-theme-panel .dock-select-row {
+  width: 100%;
+}
+
+.dock-theme-panel .dock-secondary-action {
+  background: var(--cb-control-bg);
+  border-radius: var(--cb-radius-sm);
+  color: var(--cb-text);
+  box-shadow: var(--cb-btn-shadow);
+}
+
+@media (max-width: 1140px) {
+  .dock-theme-panel {
+    flex: 0 0 auto;
+    height: auto;
+    gap: var(--cb-space-4);
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dock-theme-panel .dock-panel-section,
+  .dock-theme-panel .dock-pins-section,
+  .dock-theme-panel .dock-pin-list {
+    flex: 0 0 auto;
+    height: auto;
+  }
+
+  .dock-theme-panel .dock-theme-list {
+    flex: 0 0 auto;
+    min-height: 160px;
+    max-height: 220px;
+    overflow-y: auto;
+  }
+
+  .dock-theme-panel .dock-pin-list {
+    max-height: 156px;
+  }
+
+  .dock-theme-panel > .dock-panel-section:first-child,
+  .dock-theme-panel > .dock-panel-section:nth-child(2),
+  .dock-theme-panel > .dock-panel-section:last-child {
+    padding: var(--cb-space-2) var(--cb-space-0);
+    border-left: 0;
+  }
+
+  .dock-theme-panel > .dock-panel-section:nth-child(2),
+  .dock-theme-panel > .dock-panel-section:last-child {
+    border-top: 1px solid var(--cb-divider);
+    padding-top: var(--cb-space-3);
+  }
+}

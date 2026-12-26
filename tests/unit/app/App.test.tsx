@@ -5,25 +5,28 @@ import { defaultTheme } from "../../../src/shared/model/models";
 
 vi.mock("../../../src/app/controller/useAppController", () => ({
   useAppController: () => ({
-    toast: { visible: true, message: "Saved theme" },
     t: (key: string) => key,
     toolbarProps: {
       locale: "en",
       t: (key: string) => key,
       onSetLocale: () => {},
     },
-    builderPanelPropsBase: {
-      theme: defaultTheme,
-      onSetPreviewText: () => {},
-      onSetTypographyValue: () => {},
+    builder: {
+      themeState: {
+        theme: defaultTheme,
+        toast: { visible: true, message: "Saved theme" },
+      },
+      reference: { theme: defaultTheme },
+      history: { canUndo: false, canRedo: false, undo: () => {}, redo: () => {} },
+      previewSession: { isPreviewActive: false },
+      exports: { exportThemeJson: () => {} },
     },
-    builderPreviewInput: {
-      theme: defaultTheme,
+    preview: {
       previewText: "const status = 'ok';",
-      previewLanguage: "ts",
+      selectedPreviewLanguage: "ts",
       previewFileName: "preview.ts",
+      setPreviewText: () => {},
     },
-    referenceTheme: defaultTheme,
   }),
 }));
 

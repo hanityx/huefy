@@ -6,28 +6,28 @@ import {
   PRODUCT_ROUTE_CHANGE_EVENT,
   readProductRoute,
   resolveLegacyFeedCanonicalHref,
-} from "@/product/productRoute";
+} from "@/shared/infra/productRoute";
 import { ErrorBoundary } from "@/shared/ui";
 import { revalidatePreloadedAssets, withPreloadRecovery } from "@/app/revalidatePreloadedAssets";
 
 const App = lazy(withPreloadRecovery(() => import("@/app/App")));
 const FeedLanding = lazy(
   withPreloadRecovery(() =>
-    import("@/product/FeedLanding").then((module) => ({ default: module.FeedLanding })),
+    import("@/features/gallery/FeedLanding").then((module) => ({ default: module.FeedLanding })),
   ),
 );
 const ProfilePage = lazy(
   withPreloadRecovery(() =>
-    import("@/product/ProfilePage").then((module) => ({ default: module.ProfilePage })),
+    import("@/features/gallery/ProfilePage").then((module) => ({ default: module.ProfilePage })),
   ),
 );
 const ThemeDetail = lazy(
   withPreloadRecovery(() =>
-    import("@/product/ThemeDetail").then((module) => ({ default: module.ThemeDetail })),
+    import("@/features/gallery/ThemeDetail").then((module) => ({ default: module.ThemeDetail })),
   ),
 );
 const WebviewShell = lazy(() =>
-  import("@/product/WebviewShell").then((module) => ({ default: module.WebviewShell })),
+  import("@/extension/WebviewShell").then((module) => ({ default: module.WebviewShell })),
 );
 
 export function LandingRoot() {

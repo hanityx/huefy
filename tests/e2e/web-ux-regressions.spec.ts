@@ -156,6 +156,28 @@ test.describe("web UX regressions", () => {
     expect(await readScrollTop()).toBe(0);
   });
 
+  test("Feed keeps the search after Studio -> Back when the browser's page start time drifts", async ({
+    page,
+  }) => {
+    // Safari recalculates timeOrigin. Here every read differs, so the failure is not left to chance.
+    await page.addInitScript(() => {
+      const start = performance.timeOrigin;
+      let reads = 0;
+      Object.defineProperty(performance, "timeOrigin", { get: () => start + ++reads });
+    });
+    await forceLocalCatalog(page);
+    await page.goto("/themes", { waitUntil: "domcontentloaded" });
+    const search = page.getByPlaceholder("Search themes or @handle");
+    await search.fill("@huefy");
+    const card = page.locator("article").first();
+    await card.hover();
+    await card.getByRole("link", { name: /^Open in Studio:/ }).click();
+    await expect(page.getByTestId("editor-font-trigger")).toBeVisible();
+
+    await page.goBack();
+    await expect(search).toHaveValue("@huefy");
+  });
+
   test("English browser navigating from /ko/themes to author profile keeps Korean locale", async ({
     page,
   }) => {

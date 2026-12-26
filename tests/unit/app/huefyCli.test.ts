@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defaultTheme } from "../../../src/shared/model/models";
-import { serializeStudioDraftExport } from "../../../src/shared/infra/studioDraftPayload";
+import { serializeStudioDraftExport } from "../../../src/extension/drafts/studioDraftPayload";
 import {
   CLI_VERSION,
   buildFormatFiles,

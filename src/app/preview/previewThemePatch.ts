@@ -1,61 +1,53 @@
 import type { ComposerPalette } from "@/shared/domain/composerPalette";
-import type { Theme, TokenKey } from "@/shared/model/models";
+import { recipeToPalette, type ThemeRecipe } from "@/shared/domain/themeRecipe";
+import {
+  appearanceHint,
+  defaultTheme,
+  lockedRolesOf,
+  tokenKeys,
+  withLockedRoles,
+  withPaletteBase,
+  withoutPortableSource,
+  type Theme,
+  type ThemeRole,
+} from "@/shared/model/models";
 
-const buildUnlockedTokenPreview = (
-  theme: Theme,
-  key: TokenKey,
-  color: string,
-): Theme["tokens"][TokenKey] => {
-  const current = theme.tokens[key];
+export const buildPreviewPaletteThemePatch = (theme: Theme, palette: ComposerPalette): Theme => {
+  const locked = new Set(lockedRolesOf(theme));
   return {
-    ...current,
-    color: current.locked ? current.color : color,
+    ...theme,
+    ui: {
+      background: locked.has("background") ? theme.ui.background : palette.background,
+      foreground: locked.has("foreground") ? theme.ui.foreground : palette.foreground,
+      selection: locked.has("selection") ? theme.ui.selection : palette.selection,
+      activeLine: locked.has("activeLine") ? theme.ui.activeLine : palette.activeLine,
+    },
+    tokens: tokenKeys.reduce(
+      (acc, key) => {
+        acc[key] = { color: locked.has(key) ? theme.tokens[key].color : palette[key] };
+        return acc;
+      },
+      {} as Theme["tokens"],
+    ),
   };
 };
 
-export const buildPreviewUiThemePatch = (
-  theme: Theme,
-  key: keyof Theme["ui"],
-  color: string,
-): Theme => ({
-  ...theme,
-  ui: {
-    ...theme.ui,
-    [key]: color,
-  },
-});
-
-export const buildPreviewTokenThemePatch = (theme: Theme, key: TokenKey, color: string): Theme => ({
-  ...theme,
-  tokens: {
-    ...theme.tokens,
-    [key]: {
-      ...theme.tokens[key],
-      color,
-    },
-  },
-});
-
-export const buildPreviewPaletteThemePatch = (theme: Theme, palette: ComposerPalette): Theme => ({
-  ...theme,
-  ui: {
-    ...theme.ui,
-    background: palette.background,
-    foreground: palette.foreground,
-    selection: palette.selection,
-    activeLine: palette.activeLine,
-  },
-  tokens: {
-    ...theme.tokens,
-    keyword: buildUnlockedTokenPreview(theme, "keyword", palette.keyword),
-    function: buildUnlockedTokenPreview(theme, "function", palette.function),
-    string: buildUnlockedTokenPreview(theme, "string", palette.string),
-    number: buildUnlockedTokenPreview(theme, "number", palette.number),
-    comment: buildUnlockedTokenPreview(theme, "comment", palette.comment),
-    type: buildUnlockedTokenPreview(theme, "type", palette.type),
-    variable: buildUnlockedTokenPreview(theme, "variable", palette.variable),
-    operator: buildUnlockedTokenPreview(theme, "operator", palette.operator),
-    property: buildUnlockedTokenPreview(theme, "property", palette.property),
-    error: buildUnlockedTokenPreview(theme, "error", palette.error),
-  },
-});
+// The link replaces the source, not the user's typography. Keep the previous
+// draft (including locks) untouched in the existing Undo transaction.
+export const buildPreviewRemixThemePatch = (
+  draft: Theme,
+  palette: ComposerPalette,
+  source: ThemeRecipe,
+  lockedRoles: readonly ThemeRole[] = [],
+): Theme => {
+  const clean = withLockedRoles(withoutPortableSource(draft), []);
+  delete clean.meta.pinId;
+  clean.name = source.name?.trim() || defaultTheme.name;
+  const sourcePalette = recipeToPalette(source);
+  clean.appearanceHint = appearanceHint(source.appearance, sourcePalette.background);
+  const original = buildPreviewPaletteThemePatch(clean, sourcePalette);
+  return withLockedRoles(
+    withPaletteBase(buildPreviewPaletteThemePatch(clean, palette), original),
+    lockedRoles,
+  );
+};

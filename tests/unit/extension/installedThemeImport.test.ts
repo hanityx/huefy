@@ -12,7 +12,7 @@ import { createStudioDraftStorage } from "../../../extensions/vscode/src/host/st
 import {
   createWebviewMessageHandler,
   parseThemeMessage,
-} from "../../../extensions/vscode/src/protocol/messageHandler";
+} from "../../../extensions/vscode/src/host/messageHandler";
 import { parseVsCodeThemeValue } from "../../../src/shared/infra/vscode";
 import { cloneTheme, defaultTheme } from "../../../src/shared/model/models";
 

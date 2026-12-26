@@ -12,7 +12,7 @@ import {
   buildTerminalCssVariables,
   resolveCursorTextColor,
 } from "../../../src/shared/ui/terminalPreviewVars";
-import { CodePreviewCanvas } from "../../../src/product/CodePreviewCanvas";
+import { CodePreviewCanvas } from "../../../src/extension/CodePreviewCanvas";
 
 const SHELL_LABELS = {
   explorer: "Explorer",

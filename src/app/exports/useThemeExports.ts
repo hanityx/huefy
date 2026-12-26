@@ -1,4 +1,4 @@
-import { useCallback, useMemo, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useMemo } from "react";
 import { downloadContent } from "@/shared/infra/downloadContent";
 import { buildSettingsSnippet } from "@/shared/infra/vscode";
 import {
@@ -16,7 +16,6 @@ type UseThemeExportsParams = {
   theme: Theme;
   t: Translator;
   showToast: (message: string) => void;
-  setStatus: Dispatch<SetStateAction<string>>;
 };
 
 export type ThemeExports = {
@@ -45,24 +44,17 @@ const TARGET_TOAST_KEYS: Readonly<Record<ExportTargetId, MessageKey>> = Object.f
 
 export { downloadContent };
 
-export const useThemeExports = ({
-  theme,
-  t,
-  showToast,
-  setStatus,
-}: UseThemeExportsParams): ThemeExports => {
+export const useThemeExports = ({ theme, t, showToast }: UseThemeExportsParams): ThemeExports => {
   const copyConfig = useCallback(async () => {
     const snippet = buildSettingsSnippet(theme);
 
     try {
       await navigator.clipboard.writeText(snippet);
-      setStatus(t("status.configCopied"));
       showToast(t("toast.snippetCopied"));
     } catch {
-      setStatus(t("status.clipboardUnavailable"));
       showToast(t("toast.clipboardUnavailable"));
     }
-  }, [setStatus, showToast, t, theme]);
+  }, [showToast, t, theme]);
 
   const exportThemeJson = useCallback(() => {
     const file = buildVsCodeTargetFile(theme);
@@ -82,9 +74,8 @@ export const useThemeExports = ({
   const exportTerminalBundle = useCallback(() => {
     const archive = buildTerminalBundleArchive(theme);
     downloadContent(archive.filename, archive.content, archive.mimeType);
-    setStatus(t("status.terminalBundleExported"));
     showToast(t("toast.terminalBundleDownloaded"));
-  }, [setStatus, showToast, t, theme]);
+  }, [showToast, t, theme]);
 
   return useMemo(
     () => ({

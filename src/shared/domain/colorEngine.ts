@@ -5,19 +5,16 @@ export {
   clampHue,
   enforceContrast,
   getContrastRatio,
-  getWcagLevel,
   hexToOklch,
   hexToRgb01,
   isDarkColor,
+  mutedForeground,
   normalizeHex,
   oklchDistance,
   oklchToHex,
   rgb01ToHex,
 } from "@/shared/domain/colorMath";
-export { clampPercent } from "@/shared/domain/composerPalette";
-export { applyGlobalAdjust, randomizeThemeWithHarmony } from "@/shared/domain/colorRandom";
-export type { ReferenceSuggestionId } from "@/shared/domain/colorSuggestions";
-export { buildReferenceSuggestionTheme } from "@/shared/domain/colorSuggestions";
+export { applyGlobalAdjust } from "@/shared/domain/colorRandom";
 export { autoFixThemeContrast, findMinimalContrastHex } from "@/shared/domain/wcagAutoFix";
 export type { WcagTargetLevel } from "@/shared/domain/wcagAutoFix";
 export {
@@ -26,7 +23,6 @@ export {
 } from "@/shared/domain/syntaxConflictCheck";
 export { detectThemeAppearance, generatePairedTheme } from "@/shared/domain/themePairGenerator";
 export {
-  COLOR_BLIND_MODES,
   analyzeColorBlindConflicts,
   simulateColorBlindHex,
   simulateColorBlindTheme,

@@ -1,32 +1,18 @@
 import { isSameHexColor } from "@/shared/model/hexUtils";
-import { cloneTheme, tokenKeys, type PortableSourceRole, type Theme } from "@/shared/model/models";
+import {
+  defaultTheme,
+  lockedRolesOf,
+  sameLocks,
+  tokenKeys,
+  type PortableSourceRole,
+  type Theme,
+} from "@/shared/model/models";
 
 export const PORTABLE_SOURCE_ROLES: readonly PortableSourceRole[] = [
   "background",
   "selection",
   "comment",
 ];
-
-export type ThemeMutationInput = Theme | ((current: Theme) => Theme);
-export type ThemePreviewMutation = (current: Theme) => Theme;
-
-export const pushWithCap = <T>(items: T[], nextItem: T, cap: number): T[] => {
-  const next = [...items, nextItem];
-  if (cap <= 0) return [];
-  if (next.length <= cap) return next;
-  return next.slice(next.length - cap);
-};
-
-export const resolveThemeMutation = (current: Theme, nextInput: ThemeMutationInput): Theme => {
-  return typeof nextInput === "function" ? nextInput(cloneTheme(current)) : cloneTheme(nextInput);
-};
-
-export const resolveThemePreviewMutation = (
-  current: Theme,
-  buildNextTheme: ThemePreviewMutation,
-): Theme => {
-  return buildNextTheme(cloneTheme(current));
-};
 
 type PaletteBase = NonNullable<Theme["meta"]["paletteBase"]>;
 
@@ -48,7 +34,6 @@ export const samePaletteBase = (left?: PaletteBase, right?: PaletteBase) => {
   if (!samePaletteColor(left.ui.activeLine, right.ui.activeLine)) return false;
   for (const key of tokenKeys) {
     if (!samePaletteColor(left.tokens[key].color, right.tokens[key].color)) return false;
-    if ((left.tokens[key].locked ?? false) !== (right.tokens[key].locked ?? false)) return false;
   }
 
   return true;
@@ -56,6 +41,7 @@ export const samePaletteBase = (left?: PaletteBase, right?: PaletteBase) => {
 
 export const isThemeVisualEqual = (left: Theme, right: Theme) => {
   if (!samePaletteBase(left, right)) return false;
+  if (!sameLocks(left, right)) return false;
   if (left.typography.editorFontFamily !== right.typography.editorFontFamily) return false;
   if (left.typography.editorFontSize !== right.typography.editorFontSize) return false;
   if (left.typography.editorLineHeight !== right.typography.editorLineHeight) return false;
@@ -83,3 +69,12 @@ export const isThemeSnapshotEqual = (left: Theme, right: Theme): boolean =>
   isThemeVisualEqual(left, right) &&
   samePaletteBase(left.meta.paletteBase, right.meta.paletteBase) &&
   isPortableSourceEqual(left.meta.portableSource, right.meta.portableSource);
+
+export const hasOwnEdits = (theme: Theme): boolean =>
+  lockedRolesOf(theme).length > 0 ||
+  !isThemeVisualEqual(theme, {
+    ...theme,
+    typography: defaultTheme.typography,
+    ...theme.meta.paletteBase,
+  }) ||
+  Object.keys(theme.meta.portableSource?.edits ?? {}).length > 0;

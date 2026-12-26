@@ -1,36 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { ComposerPalette } from "@/shared/domain/composerPalette";
 import {
   findPreviewPreset,
   resolvePreviewLanguageForFileName,
   type PreviewPresetId,
   type PreviewPreset,
 } from "@/shared/model/preview";
-import {
-  appearanceHint,
-  defaultTheme,
-  withPaletteBase,
-  withoutPortableSource,
-  type Theme,
-  type TokenKey,
-} from "@/shared/model/models";
-import { recipeToPalette, type ThemeRecipe } from "@/shared/domain/themeRecipe";
+import type { TokenKey } from "@/shared/model/models";
 import {
   loadPersistedPreviewState,
   persistPreviewState,
   resolvePreviewPresetDraft,
 } from "@/app/preview/previewState";
-import {
-  buildPreviewPaletteThemePatch,
-  buildPreviewTokenThemePatch,
-  buildPreviewUiThemePatch,
-} from "@/app/preview/previewThemePatch";
 
-type UsePreviewControlsParams = {
-  setThemePreview: (buildNextTheme: (current: Theme) => Theme) => void;
-};
-
-export const usePreviewControls = ({ setThemePreview }: UsePreviewControlsParams) => {
+export const usePreviewControls = () => {
   const [initialPreviewState] = useState(loadPersistedPreviewState);
   const [previewPresetId, setPreviewPresetId] = useState<PreviewPresetId>(
     initialPreviewState.presetId,
@@ -62,39 +44,6 @@ export const usePreviewControls = ({ setThemePreview }: UsePreviewControlsParams
     setPreviewText(selectedPreviewPreset.code);
   }, [selectedPreviewPreset.code]);
 
-  const previewUiColor = useCallback(
-    (key: keyof Theme["ui"], color: string) => {
-      setThemePreview((current) => buildPreviewUiThemePatch(current, key, color));
-    },
-    [setThemePreview],
-  );
-
-  const previewTokenColor = useCallback(
-    (key: TokenKey, color: string) => {
-      setThemePreview((current) => buildPreviewTokenThemePatch(current, key, color));
-    },
-    [setThemePreview],
-  );
-
-  const previewPalette = useCallback(
-    (palette: ComposerPalette, source?: ThemeRecipe) => {
-      setThemePreview((draft) => {
-        if (!source) return buildPreviewPaletteThemePatch(draft, palette);
-        // The link replaces the source, not the user's typography. Keep the previous
-        // draft (including legacy locks) untouched in the existing Undo transaction.
-        const clean = withoutPortableSource(draft);
-        delete clean.meta.pinId;
-        for (const token of Object.values(clean.tokens)) delete token.locked;
-        clean.name = source.name?.trim() || defaultTheme.name;
-        const sourcePalette = recipeToPalette(source);
-        clean.appearanceHint = appearanceHint(source.appearance, sourcePalette.background);
-        const original = buildPreviewPaletteThemePatch(clean, sourcePalette);
-        return withPaletteBase(buildPreviewPaletteThemePatch(clean, palette), original);
-      });
-    },
-    [setThemePreview],
-  );
-
   const [previewSaveError, setPreviewSaveError] = useState(false);
   const savePreview = useCallback(() => {
     const saved = persistPreviewState(
@@ -115,15 +64,11 @@ export const usePreviewControls = ({ setThemePreview }: UsePreviewControlsParams
     previewPresetId,
     previewFileName,
     previewText,
-    activeTokenKey,
     selectedPreviewPreset,
     selectedPreviewLanguage,
     setPreviewText,
     setActiveTokenKey,
     switchPreviewPreset,
     resetPreviewText,
-    previewUiColor,
-    previewTokenColor,
-    previewPalette,
   };
 };

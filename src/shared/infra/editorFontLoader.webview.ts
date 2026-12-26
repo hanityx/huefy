@@ -22,6 +22,4 @@ export const getEditorFontStatus: (family: string) => EditorFontLoadStatus = () 
 
 export const subscribeEditorFontStatus: (listener: () => void) => () => void = () => () => {};
 
-export const isEditorFontCached: (family: string) => boolean = () => false;
-
 export const resetEditorFontLoaderForTests = (): void => {};

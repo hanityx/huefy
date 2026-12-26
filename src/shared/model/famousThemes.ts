@@ -860,9 +860,6 @@ export const famousThemes = Object.freeze<FamousTheme[]>([
 
 export const defaultFamousThemeId = famousThemes[0].id;
 
-export const findFamousTheme = (id: FamousThemeId) =>
-  famousThemes.find((theme) => theme.id === id) ?? famousThemes[0];
-
 export const isFamousThemeId = (input: string): input is FamousThemeId =>
   famousThemes.some((theme) => theme.id === input);
 

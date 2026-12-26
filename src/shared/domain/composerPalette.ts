@@ -33,5 +33,3 @@ export const themeToComposerPalette = (theme: Pick<Theme, "ui" | "tokens">): Com
   property: theme.tokens.property.color,
   error: theme.tokens.error.color,
 });
-
-export const clampPercent = (value: number) => Math.min(100, Math.max(0, value));

@@ -15,6 +15,7 @@ import {
 } from "../host/layout";
 import type { StudioDraftStorage } from "../host/studioDraftStorage";
 import { getDistFsPath, getWebviewHtml as loadWebviewHtml } from "../host/webviewPanel";
+import type { HostToWebviewMessage } from "../protocol/messages";
 import type { AppliedState, ApplyPayload } from "../protocol/stateGuards";
 import { registerWebviewMessageController } from "./messageController";
 
@@ -52,7 +53,7 @@ export const createPanelController = ({
   // One controller per extension host so font writes stay serialized across panel instances.
   const editorFontController = createEditorFontController({ getStore: getEditorFontStore });
   type ActivePanelRegistration = {
-    postToPanel: (message: unknown) => Promise<boolean>;
+    postToPanel: (message: HostToWebviewMessage) => Promise<boolean>;
     liveApplyQueue: ReturnType<typeof registerWebviewMessageController>["liveApplyQueue"];
   };
   const activePanels = new Set<ActivePanelRegistration>();
@@ -137,7 +138,8 @@ export const createPanelController = ({
       return;
     }
     const { commandId, recipe } = state.pendingApplyRecipe;
-    await state.panel.webview.postMessage({ type: "load-recipe", recipe, commandId });
+    const message: HostToWebviewMessage = { type: "load-recipe", recipe, commandId };
+    await state.panel.webview.postMessage(message);
   };
 
   const acknowledgePendingApplyRecipe = (commandId: string) => {
@@ -198,7 +200,7 @@ export const createPanelController = ({
     let heartbeat: NodeJS.Timeout | undefined;
 
     // Panel ID isolation: completions from a disposed or replaced panel never leak to a new panel.
-    const postToPanel = async (message: unknown): Promise<boolean> => {
+    const postToPanel = async (message: HostToWebviewMessage): Promise<boolean> => {
       if (isPanelDisposed || state.panel !== panel || state.panelId !== panelId) {
         return false;
       }
@@ -411,7 +413,7 @@ export const createPanelController = ({
   };
 
   const notifyHostReverted = async (reverted = true) => {
-    const message = {
+    const message: HostToWebviewMessage = {
       type: "host-reverted",
       reverted,
       revertedAt: Date.now(),

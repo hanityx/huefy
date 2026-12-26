@@ -7,7 +7,7 @@ import {
   buildSitemapXml,
   renderLocalizedHtml,
 } from "../../../scripts/build-seo-pages.mjs";
-import { applyPageMeta } from "../../../src/product/pageMeta";
+import { applyPageMeta } from "../../../src/features/gallery/pageMeta";
 import {
   loadDisplayLocale,
   loadLocale,

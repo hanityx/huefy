@@ -13,15 +13,34 @@ const walkFiles = (dir: string): string[] =>
   });
 
 describe("layer boundaries", () => {
-  it("keeps product screens from importing app internals", () => {
-    const productDir = path.join(repoRoot, "src/product");
-    const offenders = walkFiles(productDir)
+  it("keeps extension and gallery screens from importing app internals", () => {
+    const dirs = [
+      path.join(repoRoot, "src/extension"),
+      path.join(repoRoot, "src/features/gallery"),
+    ];
+    const offenders = dirs.flatMap((dir) =>
+      walkFiles(dir)
+        .filter((filePath) => /\.(ts|tsx)$/.test(filePath))
+        .flatMap((filePath) => {
+          const source = readFileSync(filePath, "utf8");
+          const relative = path.relative(repoRoot, filePath);
+          const directAppImport = source.match(/from\s+["']@\/app\//);
+          return directAppImport ? [`${relative}: ${directAppImport[0]}`] : [];
+        }),
+    );
+
+    expect(offenders).toEqual([]);
+  });
+
+  it("keeps gallery from importing builder internals", () => {
+    const galleryDir = path.join(repoRoot, "src/features/gallery");
+    const offenders = walkFiles(galleryDir)
       .filter((filePath) => /\.(ts|tsx)$/.test(filePath))
       .flatMap((filePath) => {
         const source = readFileSync(filePath, "utf8");
         const relative = path.relative(repoRoot, filePath);
-        const directAppImport = source.match(/from\s+["']@\/app\//);
-        return directAppImport ? [`${relative}: ${directAppImport[0]}`] : [];
+        const directBuilderImport = source.match(/from\s+["']@\/features\/builder\//);
+        return directBuilderImport ? [`${relative}: ${directBuilderImport[0]}`] : [];
       });
 
     expect(offenders).toEqual([]);

@@ -156,14 +156,7 @@ export const EDITOR_FONT_OPTIONS: readonly EditorFontOption[] = Object.freeze([
   }),
 ]);
 
-export const EDITOR_FONT_FAMILIES: readonly string[] = Object.freeze(
-  EDITOR_FONT_OPTIONS.map((option) => option.family),
-);
-
 export const findEditorFontOption = (family: string): EditorFontOption | undefined => {
   const normalized = family.trim().toLowerCase();
   return EDITOR_FONT_OPTIONS.find((option) => option.family.toLowerCase() === normalized);
 };
-
-export const isOnDemandEditorFont = (family: string): boolean =>
-  findEditorFontOption(family)?.source === "on-demand";

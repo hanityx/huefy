@@ -7,6 +7,7 @@ import { hostColorScheme } from "@/shared/infra/colorMode";
 import {
   appearanceHint,
   cloneTheme,
+  lockedRolesOf,
   touchTheme,
   type Theme,
   type TokenKey,
@@ -199,8 +200,8 @@ const compositeColorOverBackground = (
 
 // Always bind directly by explicit TokenKey — never reverse-map by RGB/HEX color value.
 const applyImportedTokenColor = (next: Theme, key: TokenKey, foreground: string) => {
+  if (lockedRolesOf(next).includes(key)) return;
   const current = next.tokens[key];
-  if (current.locked) return;
   next.tokens[key] = {
     ...current,
     color: compositeColorOverBackground(foreground, next.ui.background, current.color),
@@ -209,8 +210,9 @@ const applyImportedTokenColor = (next: Theme, key: TokenKey, foreground: string)
 
 // Always bind directly by explicit UI role key — never reverse-map by RGB/HEX color value.
 const applyUiColors = (next: Theme, parsed: ParsedVsCodeTheme) => {
+  const locks = lockedRolesOf(next);
   const incomingBg = readStringRecordField(parsed.colors, UI_COLOR_KEY_BY_ROLE.background);
-  if (incomingBg !== undefined) {
+  if (incomingBg !== undefined && !locks.includes("background")) {
     next.ui.background = normalizeHex(incomingBg, next.ui.background);
   }
 
@@ -221,6 +223,7 @@ const applyUiColors = (next: Theme, parsed: ParsedVsCodeTheme) => {
   ];
 
   for (const roleKey of overlayRoles) {
+    if (locks.includes(roleKey)) continue;
     const vsCodeColorKey = UI_COLOR_KEY_BY_ROLE[roleKey];
     const incoming = readStringRecordField(parsed.colors, vsCodeColorKey);
     if (incoming === undefined) continue;

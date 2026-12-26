@@ -1,0 +1,51 @@
+name: Production Check
+
+on:
+  deployment_status:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-check-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify-production:
+    name: Verify live site
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.deployment_status.state == 'success' &&
+      github.event.deployment_status.environment == 'Production')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CI: "true"
+      HUEFY_QA_URL: https://huefy.tech
+      PLAYWRIGHT_NO_WEBSERVER: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright browsers (Chromium + WebKit)
+        run: npx playwright install --with-deps chromium webkit
+
+      - name: Verify production draft and lock journeys
+        run: >-
+          npx playwright test tests/e2e/journeys/draft-and-lock-journeys.spec.ts
+          --project=chromium-desktop
+          --project=webkit-mobile
+          --grep "locked color persists across reload|same-tab shared link keeps local draft|other-tab shared link keeps draft"

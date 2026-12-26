@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseStudioDraftStateMessage } from "../../../src/shared/infra/vscodeBridgeMessages";
-import { validateStudioDraftPayload } from "../../../src/shared/infra/studioDraftPayload";
+import { validateStudioDraftPayload } from "../../../src/extension/drafts/studioDraftPayload";
 import {
   MAX_STUDIO_DRAFT_BYTES,
   MAX_STUDIO_SAVED_VARIANTS,
@@ -85,6 +85,46 @@ describe("host studioDraftStorage (serial cross-panel globalState)", () => {
     expect(decoded).not.toHaveProperty("editId");
     expect(decoded?.editingTheme.ui.background).toBe("#ff00aa");
     expect(validateStudioDraft(decoded)).toEqual({ ok: true, draft: decoded });
+  });
+
+  it("preserves meta.lockedRoles, rejects invalid lockedRoles, and migrates legacy token.locked on host draft validation", () => {
+    const lockedDraft = makeDraft();
+    lockedDraft.editingTheme.meta = {
+      ...lockedDraft.editingTheme.meta,
+      lockedRoles: ["keyword", "background", "keyword"],
+    };
+    const valid = validateStudioDraft(lockedDraft);
+    expect(valid.ok).toBe(true);
+    if (valid.ok) {
+      expect(valid.draft.editingTheme.meta.lockedRoles).toEqual(["background", "keyword"]);
+    }
+
+    const badRoleDraft = {
+      ...makeDraft(),
+      editingTheme: {
+        ...makeTheme("Bad lock"),
+        meta: { createdAt: 1, updatedAt: 2, lockedRoles: ["not-a-role"] },
+      },
+    };
+    expect(validateStudioDraft(badRoleDraft).ok).toBe(false);
+
+    const legacyDraft = {
+      ...makeDraft(),
+      editingTheme: {
+        ...makeTheme("Legacy lock"),
+        tokens: {
+          ...makeTheme("Legacy lock").tokens,
+          keyword: { color: "#7cd4c6", locked: true },
+          string: { color: "#a8dadc", locked: false },
+        },
+      },
+    };
+    const migrated = validateStudioDraft(legacyDraft);
+    expect(migrated.ok).toBe(true);
+    if (migrated.ok) {
+      expect(migrated.draft.editingTheme.meta.lockedRoles).toEqual(["keyword"]);
+      expect("locked" in migrated.draft.editingTheme.tokens.keyword).toBe(false);
+    }
   });
 
   it("serializes cross-panel writes so an older slow save never overwrites a newer save", async () => {

@@ -1,5 +1,5 @@
 import { parseVsCodeJsonc, parseVsCodeThemeValue } from "@/shared/infra/vscode";
-import { tokenKeys, type Theme } from "@/shared/model/models";
+import { tokenKeys, withLockedRoles, type Theme } from "@/shared/model/models";
 
 export const parseReferenceTheme = (raw: string, fallback: Theme): Theme | null => {
   let parsedRaw: unknown;
@@ -11,7 +11,7 @@ export const parseReferenceTheme = (raw: string, fallback: Theme): Theme | null 
   if (!parsedRaw || typeof parsedRaw !== "object" || Array.isArray(parsedRaw)) {
     return null;
   }
-  return parseVsCodeThemeValue(parsedRaw, fallback);
+  return parseVsCodeThemeValue(parsedRaw, withLockedRoles(fallback, []));
 };
 
 // A valid import can still be a no-op. Preserve the current Original in that case.

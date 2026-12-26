@@ -11,12 +11,13 @@ import { loadPortableSourceBaseline, savePortableSourceBaseline } from "@/shared
 import { parseVsCodeThemeValue } from "@/shared/infra/vscodeParser";
 import {
   tokenKeys,
+  withLockedRoles,
   withPaletteBase,
   withoutPortableSource,
   type PortableSourceRole,
   type Theme,
 } from "@/shared/model/models";
-import type { PortableSourceEditor } from "@/shared/ui/panelContracts";
+import type { PortableSourceEditor } from "@/features/builder/BuilderPanel.types";
 
 type PortableBaseline = { id: string; theme: Theme };
 type Session = {
@@ -31,12 +32,7 @@ type Session = {
 let tabSourceSession: Session | null = null;
 
 const projectOriginal = (document: Record<string, unknown>, fallback: Theme) =>
-  parseVsCodeThemeValue(document, {
-    ...fallback,
-    tokens: Object.fromEntries(
-      tokenKeys.map((key) => [key, { ...fallback.tokens[key], locked: false }]),
-    ) as Theme["tokens"],
-  });
+  parseVsCodeThemeValue(document, withLockedRoles(fallback, []));
 
 const samePaletteAndTypography = (a: Theme, b: Theme): boolean =>
   (Object.keys(a.ui) as Array<keyof Theme["ui"]>).every((key) => a.ui[key] === b.ui[key]) &&
@@ -141,12 +137,6 @@ export const usePortableThemeSource = ({
       const projected = projectOriginal(nextDocument, current.base.theme);
       pushTheme({
         ...projected,
-        tokens: Object.fromEntries(
-          tokenKeys.map((key) => [
-            key,
-            { ...projected.tokens[key], locked: theme.tokens[key].locked },
-          ]),
-        ) as Theme["tokens"],
         meta: { ...theme.meta, portableSource: { id: pointer.id, edits } },
       });
       return true;
@@ -159,12 +149,6 @@ export const usePortableThemeSource = ({
     setSessionObservedCleanId(current.base.id);
     pushTheme({
       ...planned.theme,
-      tokens: Object.fromEntries(
-        tokenKeys.map((key) => [
-          key,
-          { ...planned.theme.tokens[key], locked: theme.tokens[key].locked },
-        ]),
-      ) as Theme["tokens"],
       meta: { ...theme.meta, portableSource: { id: pointer.id, edits: pointer.edits } },
     });
     return true;

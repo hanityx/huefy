@@ -1,0 +1,112 @@
+/* Explore (Packs) view inside the VS Code webview. */
+
+.explore {
+  width: min(var(--cb-feed-max-width), 100%);
+  margin-inline: auto;
+  padding: var(--cb-space-5) var(--cb-space-6);
+  display: grid;
+  gap: var(--cb-space-4);
+}
+
+.exploreHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cb-space-3);
+}
+
+.exploreHeader h1 {
+  font-size: var(--cb-text-20);
+  font-weight: 600;
+  color: var(--cb-text-strong);
+}
+
+.errorBannerActions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cb-space-1-5);
+  flex: 0 0 auto;
+}
+
+.status {
+  font-size: var(--cb-text-12);
+  color: var(--cb-muted-readable);
+}
+
+.exploreList {
+  display: grid;
+  gap: var(--cb-space-2);
+}
+
+.themeRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cb-space-3);
+  padding: var(--cb-space-3) var(--cb-space-3-5);
+  border-radius: var(--cb-radius-md);
+  background: var(--cb-card-bg);
+  box-shadow: var(--cb-card-shadow);
+}
+
+.themeName {
+  display: flex;
+  align-items: center;
+  gap: var(--cb-space-3);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.themeName strong {
+  color: var(--cb-text-strong);
+  font-size: var(--cb-text-14);
+  font-weight: 500;
+}
+
+.themeName span {
+  color: var(--cb-muted-readable);
+  font-size: var(--cb-text-12);
+}
+
+.themeSwatches {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cb-space-1);
+}
+
+.exploreSwatchDot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--swatch-color);
+  box-shadow: var(--cb-swatch-inset-border);
+}
+
+.secondaryAction {
+  height: 32px;
+  min-height: 32px;
+  padding: var(--cb-pad-btn-sm);
+  border-radius: var(--cb-radius-btn);
+  border: 0;
+  background: var(--cb-control-bg);
+  box-shadow: var(--cb-btn-shadow);
+  color: var(--cb-text);
+  font-size: var(--cb-text-13);
+  font-weight: 500;
+}
+
+.secondaryAction:hover {
+  background: var(--cb-control-hover);
+  color: var(--cb-text-strong);
+}
+
+@media (max-width: 340px) {
+  .explore {
+    padding: var(--cb-space-3);
+  }
+
+  .exploreHeader,
+  .themeRow {
+    flex-wrap: wrap;
+  }
+}

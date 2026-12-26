@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  COLOR_BLIND_MODES,
   analyzeColorBlindConflicts,
   oklchDistance,
   simulateColorBlindHex,
@@ -9,8 +8,7 @@ import {
 import { cloneTheme, defaultTheme } from "../../../src/shared/model/models";
 
 describe("colorBlindSim (D5)", () => {
-  it("exports all four standard simulation modes and keeps mode='none' lossless", () => {
-    expect(COLOR_BLIND_MODES).toEqual(["none", "protanopia", "deuteranopia", "tritanopia"]);
+  it("keeps mode='none' lossless and ignores invalid hex inputs", () => {
     expect(simulateColorBlindHex("#7CD4C6", "none")).toBe("#7cd4c6");
     expect(simulateColorBlindHex("#abc", "none")).toBe("#aabbcc");
     expect(simulateColorBlindHex("invalid", "deuteranopia")).toBe("invalid");

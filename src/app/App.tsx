@@ -1,8 +1,8 @@
 import { useLayoutEffect } from "react";
 import { useAppController } from "@/app/controller/useAppController";
 import { AppShell } from "@/app/shell/AppShell";
-import { applyPageMeta } from "@/product/pageMeta";
-import { readProductRoute } from "@/product/productRoute";
+import { applyPageMeta } from "@/features/gallery/pageMeta";
+import { readProductRoute } from "@/shared/infra/productRoute";
 import { isRunningInVsCodeWebview } from "@/shared/infra/vscodeBridge";
 import { DEFAULT_SITE_URL, getSeoLocaleMeta } from "@/shared/model/seoMeta";
 

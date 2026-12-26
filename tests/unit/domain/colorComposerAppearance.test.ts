@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { getComposerDisplayName } from "../../../src/features/builder/colorComposerDisplayName";
+import { getComposerDisplayName } from "../../../src/features/builder/composer/colorComposerDisplayName";
 
 describe("ColorComposer appearance styling", () => {
   it("uses an appearance-safe generated name instead of showing a mismatched base theme", () => {
@@ -11,7 +11,7 @@ describe("ColorComposer appearance styling", () => {
   });
 
   it("renders and exports the imported name before falling back to a generated one", () => {
-    const source = readFileSync("src/features/builder/ColorComposer.tsx", "utf8");
+    const source = readFileSync("src/features/builder/composer/ColorComposer.tsx", "utf8");
 
     expect(source).toMatch(/portableSourceName\s*\?\?\s*getComposerDisplayName\(/);
     expect(source).toContain("<strong>{composerDisplayName}</strong>");
@@ -19,13 +19,13 @@ describe("ColorComposer appearance styling", () => {
   });
 
   it("exposes the active appearance on the composer root for theme-specific chrome", () => {
-    const source = readFileSync("src/features/builder/ColorComposer.tsx", "utf8");
+    const source = readFileSync("src/features/builder/composer/ColorComposer.tsx", "utf8");
 
     expect(source).toContain("data-appearance={appearance}");
   });
 
   it("uses a light composer chrome when light appearance is active", () => {
-    const css = readFileSync("src/features/builder/ColorComposer.module.css", "utf8");
+    const css = readFileSync("src/features/builder/composer/ColorComposer.module.css", "utf8");
     const dockCss = readFileSync("src/features/builder/BuilderPanel.module.css", "utf8");
 
     expect(css).toContain('.color-composer[data-appearance="light"]');

@@ -94,15 +94,6 @@ describe("i18n", () => {
     }
   });
 
-  it("explains browser export artifacts instead of implying direct VS Code apply", () => {
-    expect(translate("en", "export.environment.browserHint")).toBe(
-      "Save a VS Code theme file or copy a settings snippet.",
-    );
-    expect(translate("ko", "export.environment.browserHint")).toBe(
-      "VS Code 테마 파일을 저장하거나 settings 스니펫을 복사하세요.",
-    );
-  });
-
   it("uses native developer UI terminology across zh-CN, es, pt-BR, and ja", () => {
     expect(translate("zh-CN", "browserExplorer.samples")).toBe("代码示例");
     expect(translate("zh-CN", "token.keyword")).toBe("关键字");

@@ -1,10 +1,10 @@
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { FeedLanding } from "../../../src/product/FeedLanding";
-import { ProductStatePanel } from "../../../src/product/ProductStatePanel";
-import { ProfilePage } from "../../../src/product/ProfilePage";
-import { ThemeDetail } from "../../../src/product/ThemeDetail";
+import { FeedLanding } from "../../../src/features/gallery/FeedLanding";
+import { ProductStatePanel } from "../../../src/features/gallery/ProductStatePanel";
+import { ProfilePage } from "../../../src/features/gallery/ProfilePage";
+import { ThemeDetail } from "../../../src/features/gallery/ThemeDetail";
 
 const stubWindow = (language = "en-US") => {
   vi.stubGlobal("window", {

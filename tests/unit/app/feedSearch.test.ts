@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { normalizeFeedSearchQuery } from "../../../src/product/feedSearch";
-import { matchesFilters, SAMPLE, type FeedItem } from "../../../src/product/feedSamples";
+import { normalizeFeedSearchQuery } from "../../../src/features/gallery/feedSearch";
+import { matchesFilters, SAMPLE, type FeedItem } from "../../../src/features/gallery/feedSamples";
 
 const VIOLET_RIVER_ITEM: FeedItem = {
   id: "violet-dusk",

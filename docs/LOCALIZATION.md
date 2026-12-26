@@ -4,7 +4,7 @@ The web app starts with the browser language. VS Code uses its display language.
 
 1. Add the language tag to `Locale`, `LOCALE_OPTIONS`, and `EXTENSION_DISPLAY_LOCALES` in [types.ts](../src/shared/model/i18n/types.ts).
 2. Translate the web app’s [English messages](../src/shared/model/i18n/en.ts) in a sibling file and register it in [catalogs.ts](../src/shared/model/i18n/catalogs.ts).
-3. Translate [Studio and Packs](../src/product/studio-locales/en.ts) and register the file in [extensionStudioCopy.ts](../src/product/extensionStudioCopy.ts).
+3. Translate [Studio and Packs](../src/extension/studio-locales/en.ts) and register the file in [extensionStudioCopy.ts](../src/extension/extensionStudioCopy.ts).
 4. In `extensions/vscode/`, add `package.nls.<tag>.json` for commands and settings and `l10n/bundle.l10n.<tag>.json` for notifications.
 5. Add the locale and expected labels to `examples` in [portable-locales.spec.ts](../tests/e2e/portable-locales.spec.ts) and [webview-locales.spec.ts](../tests/e2e/webview-locales.spec.ts).
 

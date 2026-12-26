@@ -1,0 +1,288 @@
+/* Floating bottom capsule dock layout, host action buttons, and wide breakpoints. */
+
+/* Floating Bottom Capsule Dock sharing exact glossy 3D Hue Orb */
+.dockMount > :global([class*="color-composer"]:not([class*="color-composer-toast"])) {
+  position: fixed;
+  left: 50%;
+  bottom: var(--cb-dock-bottom);
+  transform: translateX(-50%);
+  z-index: 40;
+  width: min(var(--cb-studio-workbench-width), calc(100vw - 48px));
+  min-height: var(--cb-dock-height);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cb-dock-gap);
+  padding: var(--cb-pad-dock);
+  border-radius: var(--cb-radius-dock);
+  border: 0;
+  background: var(--cb-dock-surface);
+  backdrop-filter: var(--cb-dock-blur);
+  -webkit-backdrop-filter: var(--cb-dock-blur);
+  box-shadow: var(--cb-dock-shadow);
+  overflow: visible;
+}
+
+.dockMount :global([class*="hue-orb-seat"]) {
+  align-self: flex-start;
+  margin-top: var(--cb-orb-proud-offset);
+}
+
+.dockMount :global([class*="color-field"]) {
+  inline-size: var(--cb-orb-size-dock);
+  block-size: var(--cb-orb-size-dock);
+  aspect-ratio: 1 / 1;
+}
+
+.dockMount > :global([class*="color-composer"]) > :global([class*="color-composer-head"]) {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  grid-template-rows: auto auto;
+  justify-items: start;
+  align-items: center;
+  column-gap: var(--cb-space-1-5);
+  row-gap: var(--cb-space-2);
+  width: 178px;
+  flex: 0 0 178px;
+}
+
+.dockMount :global([class*="color-composer-title"]) {
+  grid-column: 1 / -1;
+  width: 100%;
+}
+
+.dockMount > :global([class*="color-composer"]) > :global([class*="composer-meta"]) {
+  min-width: 130px;
+  flex: 0 0 130px;
+}
+
+.dockMount > :global([class*="color-composer"]) > :global([class*="composer-tune"]) {
+  display: none;
+}
+
+.dockMount > :global([class*="color-composer"]) > :global([class*="composer-seed-deck"]) {
+  width: 264px;
+  flex: 0 0 264px;
+}
+
+.dockMount :global([class*="composer-seed-row"]) {
+  height: 42px;
+  align-items: center;
+}
+
+.dockMount :global([class*="composer-seed-row"]) > button {
+  height: 28px;
+  min-height: 28px;
+}
+
+.dockMount :global([class*="composer-seed-swatches"]) {
+  gap: var(--cb-space-0-75);
+}
+
+.dockMount :global([class*="composer-seed-swatches"]) i {
+  width: 4px;
+  height: 12px;
+}
+
+.dockMount > :global([class*="color-composer"]) > :global([class*="composer-roles-group"]) {
+  width: 162px;
+  flex: 0 0 162px;
+}
+
+.dockMount :global([class*="composer-tokens"]) {
+  display: grid;
+  grid-template-columns: repeat(7, 18px);
+  grid-auto-rows: 18px;
+  gap: var(--cb-space-1-5);
+  flex: 0 0 auto;
+}
+
+.dockMount :global([class*="composer-tokens"] span) {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: var(--cb-radius-2xs);
+  justify-content: center;
+}
+
+.dockMount :global([class*="composer-tokens"] span i) {
+  width: 100%;
+  height: 100%;
+  flex: 1 1 auto;
+  border: 0;
+}
+
+.dockMount :global([class*="composer-tokens"] span b) {
+  display: none;
+}
+
+/* Fixed-width Live toggle (84px) prevents dock reflow on state change */
+.liveFixedBtn {
+  width: 84px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0;
+  justify-content: center;
+  gap: var(--cb-space-2);
+  border-radius: var(--cb-radius-btn);
+  border: 0;
+  background: var(--huefy-webview-secondary-bg);
+  box-shadow: var(--cb-btn-shadow);
+  color: var(--cb-text);
+  font-size: var(--cb-text-13);
+  font-weight: 500;
+  flex: 0 0 84px;
+}
+
+.liveFixedBtn:hover {
+  background: var(--cb-control-hover);
+  color: var(--cb-text-strong);
+}
+
+.liveFixedBtnOn {
+  background: var(--cb-control-hover);
+  color: var(--cb-text-strong);
+  font-weight: 600;
+}
+
+.liveSwitchTrack {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 20px;
+  height: 12px;
+  padding: var(--cb-space-half);
+  border-radius: var(--cb-radius-pill);
+  background: var(--cb-control-active);
+  transition: background-color 140ms ease;
+}
+
+.liveSwitchTrackOn {
+  background: var(--cb-status-live);
+}
+
+.liveSwitchThumb {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--cb-text-strong);
+  transition: transform 140ms ease;
+}
+
+.liveSwitchTrackOn .liveSwitchThumb {
+  transform: translateX(8px);
+}
+
+.secondaryAction {
+  height: 32px;
+  min-height: 32px;
+  padding: var(--cb-pad-btn-sm);
+  border-radius: var(--cb-radius-btn);
+  border: 0;
+  background: var(--cb-control-bg);
+  box-shadow: var(--cb-btn-shadow);
+  color: var(--cb-text);
+  font-size: var(--cb-text-13);
+  font-weight: 500;
+}
+
+.secondaryAction:hover {
+  background: var(--cb-control-hover);
+  color: var(--cb-text-strong);
+}
+
+.primaryAction {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--cb-space-2);
+  height: 32px;
+  min-height: 32px;
+  padding: var(--cb-pad-btn-sm);
+  border-radius: var(--cb-radius-btn);
+  border: 0;
+  background: var(--huefy-webview-primary-bg);
+  color: var(--huefy-webview-primary-fg);
+  box-shadow: var(--cb-cta-shadow);
+  font-size: var(--cb-text-13);
+  font-weight: 600;
+}
+
+.dockMount > :global([class*="color-composer-toast"]) {
+  position: fixed;
+  left: 50%;
+  right: auto;
+  top: auto;
+  bottom: 198px;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(380px, calc(100vw - 32px));
+  white-space: normal;
+}
+
+:global([data-route="extension-studio"][data-dock-sheet="open"])
+  .dockMount
+  > :global([class*="color-composer-toast"]) {
+  top: 64px;
+  bottom: auto;
+}
+
+@media (max-width: 1280px) {
+  .dockMount > :global([class*="color-composer"]:not([class*="color-composer-toast"])) {
+    gap: var(--cb-space-3);
+    padding: var(--cb-pad-dock-compact);
+  }
+
+  .dockMount > :global([class*="color-composer"]) > :global([class*="color-composer-head"]) {
+    width: 156px;
+    flex: 0 0 156px;
+  }
+
+  .dockMount > :global([class*="color-composer"]) > :global([class*="composer-meta"]) {
+    min-width: 118px;
+    flex: 0 0 118px;
+  }
+
+  .dockMount > :global([class*="color-composer"]) > :global([class*="composer-seed-deck"]) {
+    width: 204px;
+    flex: 0 0 204px;
+  }
+}
+
+@media (max-width: 1180px) {
+  .dockMount > :global([class*="color-composer"]:not([class*="color-composer-toast"])) {
+    gap: var(--cb-space-3);
+    padding: var(--cb-pad-dock-compact);
+  }
+
+  .dockMount > :global([class*="color-composer"]) > :global([class*="color-composer-head"]) {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: auto;
+    flex: 0 0 auto;
+  }
+
+  .dockMount :global([class*="color-composer-title"]) {
+    display: none;
+  }
+
+  .dockMount :global([class*="composer-roles-group"]),
+  .dockMount :global([class*="composer-tokens"]) {
+    display: none;
+  }
+}
+
+@media (max-width: 1180px), (max-height: 300px) {
+  :global([data-route="extension-studio"][data-composer-layout="dock"])
+    .dockMount
+    :global([class*="composer-meta-kicker"]) {
+    display: none;
+  }
+
+  :global([data-route="extension-studio"][data-composer-layout="dock"])
+    .dockMount
+    :global([class*="composer-role-picker"]) {
+    display: grid;
+  }
+}

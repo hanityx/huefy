@@ -12,7 +12,7 @@ import {
 import {
   createWebviewMessageHandler,
   parseThemeMessage,
-} from "../../../extensions/vscode/src/protocol/messageHandler";
+} from "../../../extensions/vscode/src/host/messageHandler";
 import {
   buildListInstalledFontsMessage,
   buildSetEditorFontMessage,

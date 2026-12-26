@@ -8,8 +8,10 @@ import {
 import {
   cloneTheme,
   defaultTheme,
+  lockedRolesOf,
   referenceSeed,
   tokenKeys,
+  withLockedRoles,
 } from "../../../src/shared/model/models";
 
 const angularHueDelta = (h1: number, h2: number) => Math.abs(((h1 - h2 + 540) % 360) - 180);
@@ -70,14 +72,14 @@ describe("themePairGenerator (D4)", () => {
     }
   });
 
-  it("preserves typography and token lock flags when generating paired themes", () => {
-    const source = cloneTheme(defaultTheme);
-    source.tokens.keyword.locked = true;
+  it("preserves typography and lockedRoles when generating paired themes", () => {
+    const source = withLockedRoles(cloneTheme(defaultTheme), ["keyword"]);
     source.typography.editorFontSize = 16;
 
     const paired = generatePairedTheme(source, "light");
 
-    expect(paired.tokens.keyword.locked).toBe(true);
+    expect(lockedRolesOf(paired)).toEqual(["keyword"]);
+    expect(paired.tokens.keyword.color).toBe(source.tokens.keyword.color);
     expect(paired.typography.editorFontSize).toBe(16);
   });
 

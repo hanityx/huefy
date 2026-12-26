@@ -1,7 +1,7 @@
-import { normalizeHex } from "@/shared/domain/colorMath";
+import { mutedForeground, normalizeHex } from "@/shared/domain/colorMath";
 import { detectThemeAppearance } from "@/shared/domain/themePairGenerator";
 import { toFileBaseName } from "@/shared/infra/fileName";
-import { mutedForeground, type Theme } from "@/shared/model/models";
+import type { Theme } from "@/shared/model/models";
 
 const stripIllegalXml10Chars = (input: string, collapseWhitespace = false): string => {
   let cleaned = "";

@@ -2,10 +2,10 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const copyFileCandidates = [
-  "src/product/extensionStudioCopy.ts",
-  ...readdirSync("src/product/studio-locales")
+  "src/extension/extensionStudioCopy.ts",
+  ...readdirSync("src/extension/studio-locales")
     .filter((f) => f.endsWith(".ts"))
-    .map((f) => "src/product/studio-locales/" + f),
+    .map((f) => "src/extension/studio-locales/" + f),
   ...readdirSync("extensions/vscode")
     .filter((f) => /^package\.nls.*\.json$/.test(f))
     .map((f) => "extensions/vscode/" + f),

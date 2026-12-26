@@ -9,7 +9,7 @@ import { parseBridgeResultMessage } from "../../../src/shared/infra/vscodeBridge
 import {
   createStudioDraftStore,
   type StudioDraftTransport,
-} from "../../../src/shared/infra/studioDraftStore";
+} from "../../../src/extension/drafts/studioDraftStore";
 import type {
   BridgeResultMessage,
   CurrentThemeSnapshotMessage,
@@ -19,7 +19,7 @@ import type {
 } from "../../../src/shared/infra/vscodeBridge";
 import { cloneTheme, defaultTheme } from "../../../src/shared/model/models";
 import { createStudioDraftStorage } from "../../../extensions/vscode/src/host/studioDraftStorage";
-import { createWebviewMessageHandler } from "../../../extensions/vscode/src/protocol/messageHandler";
+import { createWebviewMessageHandler } from "../../../extensions/vscode/src/host/messageHandler";
 import type { ThemePayload } from "../../../extensions/vscode/src/protocol/stateGuards";
 
 const config = vi.hoisted(() => ({
@@ -1131,8 +1131,8 @@ describe("VS Code host theme mismatch safety, installed-theme restore, and deepl
     store.dispose();
 
     // Verify WebviewShell tracks consumed commandIds above ErrorBoundary and posts recipe-consumed.
-    const webviewShellSrc = readFileSync("src/product/WebviewShell.tsx", "utf8");
-    const extensionStudioSrc = readFileSync("src/product/ExtensionStudio.tsx", "utf8");
+    const webviewShellSrc = readFileSync("src/extension/WebviewShell.tsx", "utf8");
+    const extensionStudioSrc = readFileSync("src/extension/ExtensionStudio.tsx", "utf8");
     expect(webviewShellSrc).toContain("consumedRecipeCommandsRef");
     expect(webviewShellSrc).toContain("postRecipeConsumedToVsCode");
     expect(webviewShellSrc).toContain("onConsumeDeeplinkRecipe={handleConsumeDeeplinkRecipe}");

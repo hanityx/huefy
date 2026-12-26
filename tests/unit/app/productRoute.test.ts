@@ -12,7 +12,7 @@ import {
   parseProductRoute,
   replaceLocaleInPathname,
   resolveLegacyFeedCanonicalHref,
-} from "../../../src/product/productRoute";
+} from "../../../src/shared/infra/productRoute";
 
 describe("product route parser", () => {
   afterEach(() => {

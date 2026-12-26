@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { cloneTheme, defaultTheme } from "../../../src/shared/model/models";
+import {
+  cloneTheme,
+  defaultTheme,
+  lockedRolesOf,
+  withLockedRoles,
+} from "../../../src/shared/model/models";
 import {
   buildPreviewStorageSnapshot,
   loadPersistedPreviewState,
@@ -7,10 +12,14 @@ import {
   resolvePreviewPresetDraft,
 } from "../../../src/app/preview/previewState";
 import {
+  buildTokenColorThemePatch as buildPreviewTokenThemePatch,
+  buildUiColorThemePatch as buildPreviewUiThemePatch,
+} from "../../../src/app/mutations/themeMutationHelpers";
+import {
   buildPreviewPaletteThemePatch,
-  buildPreviewTokenThemePatch,
-  buildPreviewUiThemePatch,
+  buildPreviewRemixThemePatch,
 } from "../../../src/app/preview/previewThemePatch";
+import { DEFAULT_RECIPE, recipeToPalette } from "../../../src/shared/domain/themeRecipe";
 import { PREVIEW_STORAGE_KEY } from "../../../src/shared/infra/storage";
 
 type MockWindow = {
@@ -129,12 +138,11 @@ describe("preview helpers", () => {
     expect(nextTheme.tokens.error.color).toBe("#ff3355");
   });
 
-  it("keeps locked token colors when applying a full composer palette patch", () => {
-    const theme = cloneTheme(defaultTheme);
+  it("keeps locked UI and token colors when applying a full composer palette patch", () => {
+    const theme = withLockedRoles(cloneTheme(defaultTheme), ["background", "keyword", "error"]);
+    const lockedBackground = theme.ui.background;
     const lockedKeyword = theme.tokens.keyword.color;
     const lockedError = theme.tokens.error.color;
-    theme.tokens.keyword.locked = true;
-    theme.tokens.error.locked = true;
 
     const nextTheme = buildPreviewPaletteThemePatch(theme, {
       background: "#101010",
@@ -153,11 +161,35 @@ describe("preview helpers", () => {
       error: "#ff3355",
     });
 
+    expect(nextTheme.ui.background).toBe(lockedBackground);
     expect(nextTheme.tokens.keyword.color).toBe(lockedKeyword);
-    expect(nextTheme.tokens.keyword.locked).toBe(true);
     expect(nextTheme.tokens.error.color).toBe(lockedError);
-    expect(nextTheme.tokens.error.locked).toBe(true);
+    expect(lockedRolesOf(nextTheme)).toEqual(["background", "keyword", "error"]);
     expect(nextTheme.tokens.string.color).toBe("#0000ff");
-    expect(nextTheme.ui.background).toBe("#101010");
+    expect(nextTheme.ui.foreground).toBe("#f0f0f0");
+  });
+
+  it("starts a fresh source from a shared link and keeps only the user's typography", () => {
+    const draft = withLockedRoles(cloneTheme(defaultTheme), ["keyword"]);
+    draft.meta.pinId = "pin-of-the-previous-draft";
+    draft.typography.editorFontFamily = "Fira Code";
+    const source = { ...DEFAULT_RECIPE, appearance: "light" as const, name: "Shared one" };
+    const original = recipeToPalette(source);
+    const edited = { ...original, string: "#0000ff" };
+
+    const next = buildPreviewRemixThemePatch(draft, edited, source, ["string"]);
+
+    expect(next.name).toBe("Shared one");
+    expect(next.meta.pinId).toBeUndefined();
+    expect(next.typography.editorFontFamily).toBe("Fira Code");
+    expect(next.appearanceHint).toEqual({
+      mode: "light",
+      background: original.background.toLowerCase(),
+    });
+    expect(next.tokens.keyword.color).toBe(original.keyword);
+    expect(next.tokens.string.color).toBe("#0000ff");
+    expect(next.meta.paletteBase?.tokens.string.color).toBe(original.string);
+    expect(lockedRolesOf(next)).toEqual(["string"]);
+    expect(lockedRolesOf(draft)).toEqual(["keyword"]);
   });
 });

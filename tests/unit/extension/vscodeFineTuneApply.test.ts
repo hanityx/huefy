@@ -8,7 +8,6 @@ import { cloneTheme, defaultTheme, scopeMap } from "../../../src/shared/model/mo
 import { sanitizeThemePayload } from "../../../extensions/vscode/src/protocol/stateGuards";
 import {
   buildApplyPlan,
-  buildLiveApplyPlan,
   buildRevertPlan,
 } from "../../../extensions/vscode/src/themeArtifacts/themeApply";
 
@@ -204,10 +203,11 @@ describe("extension overlay preservation of user TextMate, semantic styles, and 
       settings: { "editor.fontFamily": "JetBrains Mono" },
     };
 
-    const plan2 = buildLiveApplyPlan({
+    const plan2 = buildApplyPlan({
       appliedState: plan1.appliedState,
       current: currentAfterUserAdd,
       payload: patch2,
+      colorsOnly: true,
     });
 
     expect(plan2.token.textMateRules).toEqual([

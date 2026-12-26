@@ -10,11 +10,7 @@ import {
   tokenKeys,
   touchTheme,
 } from "../../../src/shared/model/models";
-import {
-  getSurfaceDefaults,
-  normalizeUnlockedSurfaceUi,
-  SURFACE_DEFAULTS,
-} from "../../../src/shared/model/surfaceDefaults";
+import { getSurfaceDefaults, SURFACE_DEFAULTS } from "../../../src/shared/model/surfaceDefaults";
 
 describe("model helpers", () => {
   it("cloneTheme returns a deep-enough copy for ui and tokens", () => {
@@ -81,13 +77,6 @@ describe("model helpers", () => {
     expect(getSurfaceDefaults("light")).toEqual(SURFACE_DEFAULTS.light);
     expect(defaultTheme.typography.editorFontFamily).toBe("Geist Mono");
     expect(defaultTheme.typography.terminalFontFamily).toBe("Geist Mono");
-
-    expect(normalizeUnlockedSurfaceUi("light", { background: "#f0f4f8" })).toEqual({
-      background: "#f0f4f8",
-      foreground: SURFACE_DEFAULTS.light.foreground,
-      selection: SURFACE_DEFAULTS.light.selection,
-      activeLine: SURFACE_DEFAULTS.light.activeLine,
-    });
   });
 
   it("keeps default Dark theme comments WCAG AA (>= 4.5:1) on background, activeLine, and selection", () => {

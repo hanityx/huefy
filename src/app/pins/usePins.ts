@@ -9,7 +9,7 @@ import {
 } from "react";
 import type { MessageKey } from "@/shared/model/i18n";
 import type { Theme } from "@/shared/model/models";
-import type { ThemeMutationInput } from "@/app/history/history";
+import type { ThemeMutationInput } from "@/app/history/useThemeHistory";
 import { planPinApply, toPinLabelParams } from "@/app/pins/pinPlans";
 import {
   appendStoredPin,
@@ -27,20 +27,11 @@ type UsePinsParams = {
   pins: Theme[];
   setPins: Dispatch<SetStateAction<Theme[]>>;
   pushHistory: (next: ThemeMutationInput) => void;
-  setStatus: Dispatch<SetStateAction<string>>;
   showToast: (message: string) => void;
   t: Translator;
 };
 
-export const usePins = ({
-  theme,
-  pins,
-  setPins,
-  pushHistory,
-  setStatus,
-  showToast,
-  t,
-}: UsePinsParams) => {
+export const usePins = ({ theme, pins, setPins, pushHistory, showToast, t }: UsePinsParams) => {
   const pinsRef = useRef(pins);
   // Selecting the same pin again still replaces the whole shared draft.
   const [pinApplication, markPinApplied] = useReducer((count: number) => count + 1, 0);
@@ -100,10 +91,9 @@ export const usePins = ({
       const pin = plan.nextTheme;
       markPinApplied();
       pushHistory(pin.meta.paletteBase ? pin : withPaletteBase(pin));
-      setStatus(t("status.appliedPin", plan.labelParams));
       showToast(t("status.appliedPin", plan.labelParams));
     },
-    [pushHistory, setStatus, showToast, t],
+    [pushHistory, showToast, t],
   );
 
   const removePin = useCallback(
@@ -118,10 +108,9 @@ export const usePins = ({
       }
       if (!result.removed) return;
       const labelParams = toPinLabelParams(index);
-      setStatus(t("status.removedPin", labelParams));
       showToast(t("toast.removedPin", labelParams));
     },
-    [commitPins, setStatus, showToast, t],
+    [commitPins, showToast, t],
   );
 
   return {

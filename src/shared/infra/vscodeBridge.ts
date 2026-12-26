@@ -6,6 +6,7 @@ import {
 } from "@/shared/infra/vscodeBridgeApi";
 import {
   buildApplyThemeMessage,
+  buildCheckpointStudioDraftMessage,
   buildClearLiveApplyMessage,
   buildClearStudioDraftMessage,
   buildCopyTextMessage,
@@ -39,7 +40,6 @@ import type {
   InstalledThemesMessage,
   LoadRecipeMessage,
   StudioDraftPayload,
-  StudioDraftSourceKind,
   StudioDraftStateMessage,
   StudioDraftVariant,
   VsCodeApplyPayload,
@@ -57,7 +57,6 @@ export type {
   InstalledThemesMessage,
   LoadRecipeMessage,
   StudioDraftPayload,
-  StudioDraftSourceKind,
   StudioDraftStateMessage,
   StudioDraftVariant,
   VsCodeApplyPayload,
@@ -122,7 +121,7 @@ export const requestStudioDraft = (requestId?: string, cached?: StudioDraftPaylo
   postVsCodeBridgeMessage(buildRequestStudioDraftMessage(requestId, cached));
 
 export const checkpointStudioDraft = (draft: StudioDraftPayload): boolean =>
-  postVsCodeBridgeMessage({ type: "checkpoint-studio-draft", draft });
+  postVsCodeBridgeMessage(buildCheckpointStudioDraftMessage(draft));
 
 export const saveStudioDraft = (draft: StudioDraftPayload, requestId: string): boolean =>
   postVsCodeBridgeMessage(buildSaveStudioDraftMessage(draft, requestId));

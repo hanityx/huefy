@@ -89,19 +89,6 @@ export const FORMAT_PRIMARY_LABEL_KEYS = Object.freeze<Record<ExportFormat, Mess
   terminalbundle: "export.primary.terminalbundle",
 });
 
-export const FORMAT_ACTION_HELPER_KEYS = Object.freeze<Record<ExportFormat, MessageKey>>({
-  vscodejson: "export.actionHelper.vscodejson",
-  settings: "export.actionHelper.settings",
-  jetbrains: "export.actionHelper.jetbrains",
-  iterm2: "export.actionHelper.iterm2",
-  windowsterminal: "export.actionHelper.windowsterminal",
-  alacritty: "export.actionHelper.alacritty",
-  kitty: "export.actionHelper.kitty",
-  ghostty: "export.actionHelper.ghostty",
-  cmux: "export.actionHelper.cmux",
-  terminalbundle: "export.actionHelper.terminalbundle",
-});
-
 export const FORMAT_PRIMARY_ACTION = Object.freeze<Record<ExportFormat, ExportPrimaryAction>>({
   vscodejson: "download",
   settings: "copy",
@@ -131,17 +118,6 @@ export const EXPORT_FORMATS = Object.freeze<ExportFormat[]>([
 export const PRODUCT_EXPORT_FORMATS = Object.freeze<ProductExportFormat[]>([
   "vscodejson",
   "settings",
-]);
-
-export const MULTI_TARGET_EXPORT_FORMATS = Object.freeze<ExportFormat[]>([
-  "jetbrains",
-  "iterm2",
-  "windowsterminal",
-  "alacritty",
-  "kitty",
-  "ghostty",
-  "cmux",
-  "terminalbundle",
 ]);
 
 export const resolveExportFormat = (input: string): ExportFormat =>

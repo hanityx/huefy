@@ -7,8 +7,6 @@ export type SurfaceUiPalette = {
   activeLine: string;
 };
 
-export type SurfaceUiKey = keyof SurfaceUiPalette;
-
 /**
  * Default editor surface colors for dark and light appearances.
  */
@@ -31,16 +29,3 @@ export const SURFACE_DEFAULTS: Readonly<Record<SurfaceAppearance, Readonly<Surfa
 export const getSurfaceDefaults = (appearance: SurfaceAppearance): SurfaceUiPalette => ({
   ...SURFACE_DEFAULTS[appearance],
 });
-
-export const normalizeUnlockedSurfaceUi = (
-  appearance: SurfaceAppearance,
-  lockedColors: Partial<Record<SurfaceUiKey, string | undefined>> = {},
-): SurfaceUiPalette => {
-  const defaults = SURFACE_DEFAULTS[appearance];
-  return {
-    background: lockedColors.background ?? defaults.background,
-    foreground: lockedColors.foreground ?? defaults.foreground,
-    selection: lockedColors.selection ?? defaults.selection,
-    activeLine: lockedColors.activeLine ?? defaults.activeLine,
-  };
-};

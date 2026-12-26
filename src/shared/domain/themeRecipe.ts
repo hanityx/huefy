@@ -68,7 +68,7 @@ const MAX_RECIPE_TEXT_CHARS = 96;
 const BASE_THEME = {
   tokens: tokenKeys.reduce(
     (acc, key) => {
-      acc[key] = { color: "#808080", locked: false };
+      acc[key] = { color: "#808080" };
       return acc;
     },
     {} as Theme["tokens"],

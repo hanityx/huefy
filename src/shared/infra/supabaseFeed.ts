@@ -235,11 +235,6 @@ export async function fetchThemePage({
   );
 }
 
-/** Read shared themes. Returns [] when not configured so callers can fall back. */
-export async function fetchThemes(sort: FeedSort = "Recent"): Promise<ThemeRow[]> {
-  return (await fetchThemePage({ sort, limit: 60 })).items;
-}
-
 /** Fetch a single published theme by id (theme detail page). */
 export async function fetchThemeById(id: string): Promise<ThemeRow | null> {
   if (!supabaseConfigured) return null;

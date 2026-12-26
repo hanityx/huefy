@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { translateExtensionStudio } from "../../../src/product/extensionStudioCopy";
+import { translateExtensionStudio } from "../../../src/extension/extensionStudioCopy";
 import type { Locale } from "../../../src/shared/model/i18n";
 
 describe("ExtensionStudio copy & unified store wiring", () => {

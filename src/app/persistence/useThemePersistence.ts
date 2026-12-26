@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { isThemeSnapshotEqual } from "@/app/history/history";
+import { hasOwnEdits, isThemeSnapshotEqual } from "@/app/history/history";
 import { planThemeSave } from "@/app/persistence/persistence";
 import {
   loadPins,
   normalizeTheme,
   readStoredTheme,
+  savePreviousDraft,
   saveRecoveryPin,
   saveTheme,
   THEME_STORAGE_KEY,
@@ -12,10 +13,22 @@ import {
 } from "@/shared/infra/storage";
 import type { Theme } from "@/shared/model/models";
 
+// False means the replaced draft has no copy yet, so it must stay stored.
+export const preserveReplacedDraft = (
+  plan: ReturnType<typeof planThemeSave>,
+  stored: StoredTheme | null,
+): boolean =>
+  plan.kind !== "replace" ||
+  !stored ||
+  isThemeSnapshotEqual(stored, plan.theme) ||
+  !hasOwnEdits(stored) ||
+  savePreviousDraft(stored);
+
 type UseThemePersistenceParams = {
   initial: StoredTheme;
   theme: Theme;
-  pinApplication: number;
+  /** Grows each time a pin or a shared link replaces the draft, even from the same source. */
+  replacements: number;
   setPins: (pins: Theme[]) => void;
   pauseThemePersistence: boolean;
 };
@@ -23,13 +36,13 @@ type UseThemePersistenceParams = {
 export const useThemePersistence = ({
   initial,
   theme,
-  pinApplication,
+  replacements,
   setPins,
   pauseThemePersistence,
 }: UseThemePersistenceParams) => {
   const [storageError, setStorageError] = useState(false);
-  const latest = useRef({ theme, pinApplication, pauseThemePersistence });
-  const lastSavedPinApplication = useRef(pinApplication);
+  const latest = useRef({ theme, replacements, pauseThemePersistence });
+  const lastSavedReplacements = useRef(replacements);
   const base = useRef<StoredTheme>({
     ...theme,
     revision: initial.revision,
@@ -39,21 +52,17 @@ export const useThemePersistence = ({
   const lastWrite = useRef<{
     before: StoredTheme;
     saved: StoredTheme;
-    pinApplication: number;
+    replacements: number;
   } | null>(null);
 
   const persist = useCallback(() => {
-    const {
-      theme: local,
-      pinApplication: selection,
-      pauseThemePersistence: paused,
-    } = latest.current;
+    const { theme: local, replacements: selection, pauseThemePersistence: paused } = latest.current;
     if (paused) return true;
-    const pinApplied = selection !== lastSavedPinApplication.current;
+    const replaced = selection !== lastSavedReplacements.current;
     const stored = readStoredTheme();
-    if (!pinApplied && stored && isThemeSnapshotEqual(base.current, local)) return true;
+    if (!replaced && stored && isThemeSnapshotEqual(base.current, local)) return true;
 
-    const plan = planThemeSave(base.current, local, stored, pinApplied);
+    const plan = planThemeSave(base.current, local, stored, replaced);
     if (plan.kind === "recover" || (recoveryId.current && plan.kind !== "replace")) {
       const id = saveRecoveryPin(local, recoveryId.current);
       if (!id) return false;
@@ -78,6 +87,7 @@ export const useThemePersistence = ({
         setPins(loadPins());
       }
     }
+    if (!preserveReplacedDraft(plan, stored)) return false;
     const revision = (stored?.revision ?? 0) + 1;
     const sourceRevision = plan.kind === "replace" ? revision : (stored?.sourceRevision ?? 0);
     const saved = { ...plan.theme, revision, sourceRevision };
@@ -85,10 +95,10 @@ export const useThemePersistence = ({
     lastWrite.current = {
       before: base.current,
       saved,
-      pinApplication: lastSavedPinApplication.current,
+      replacements: lastSavedReplacements.current,
     };
     recoveryId.current = undefined;
-    lastSavedPinApplication.current = selection;
+    lastSavedReplacements.current = selection;
     // A merge can contain sibling edits that this tab never displayed. Only
     // acknowledge a shared revision when the visible draft matches it.
     base.current = {
@@ -109,11 +119,11 @@ export const useThemePersistence = ({
   }, [retryPersistence]);
 
   useEffect(() => {
-    latest.current = { theme, pinApplication, pauseThemePersistence };
+    latest.current = { theme, replacements, pauseThemePersistence };
     if (pauseThemePersistence) return;
     const timer = setTimeout(saveUnderLock, 180);
     return () => clearTimeout(timer);
-  }, [theme, pinApplication, pauseThemePersistence, saveUnderLock]);
+  }, [theme, replacements, pauseThemePersistence, saveUnderLock]);
 
   useEffect(() => {
     // Two WebKit tabs can read the same revision even under a Web Lock.
@@ -132,7 +142,7 @@ export const useThemePersistence = ({
         return;
       lastWrite.current = null;
       base.current = write.before;
-      lastSavedPinApplication.current = write.pinApplication;
+      lastSavedReplacements.current = write.replacements;
       saveUnderLock();
     };
     window.addEventListener("storage", onStorage);

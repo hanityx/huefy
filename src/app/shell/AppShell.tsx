@@ -7,7 +7,7 @@ import {
   buildHomeHref,
   buildStudioHref,
   navigateProductHref,
-} from "@/product/productRoute";
+} from "@/shared/infra/productRoute";
 import { revalidatePreloadedAssets, withPreloadRecovery } from "@/app/revalidatePreloadedAssets";
 import {
   detectThemeAppearance,
@@ -96,36 +96,34 @@ const renderPreview = (
 );
 
 export function AppShell({
-  toast,
-  invalidRecipeNotice,
   persistence,
-  isPreviewActive = false,
   t,
   toolbarProps,
-  builderPanelPropsBase,
-  builderPreviewInput,
-  referenceTheme,
+  builder,
+  preview,
+  exportSlot,
 }: AppShellProps) {
+  const { theme, toast } = builder.themeState;
+  const { invalidRecipeNotice } = builder;
+  const referenceTheme = builder.reference.theme;
   const [compareMode, setCompareMode] = useState<"edited" | "original">("edited");
   const [colorBlindMode, setColorBlindMode] = useState<ColorBlindMode>("none");
   const [appearanceOverride, setAppearanceOverride] = useState<ThemeAppearance | null>(null);
   const [isComposerPreviewActive, setIsComposerPreviewActive] = useState(false);
 
-  const detectedAppearance = detectThemeAppearance(builderPreviewInput.theme);
-  const activeAppearance = appearanceOverride ?? detectedAppearance;
+  const activeAppearance = appearanceOverride ?? detectThemeAppearance(theme);
 
   const changedRoleCount = useMemo(
-    () => getChangedFineTuneRoles(referenceTheme, builderPreviewInput.theme).length,
-    [builderPreviewInput.theme, referenceTheme],
+    () => getChangedFineTuneRoles(referenceTheme, theme).length,
+    [theme, referenceTheme],
   );
 
   const activePreviewTheme = useMemo(() => {
-    const base = compareMode === "original" ? referenceTheme : builderPreviewInput.theme;
+    const base = compareMode === "original" ? referenceTheme : theme;
     return colorBlindMode === "none" ? base : simulateColorBlindTheme(base, colorBlindMode);
-  }, [builderPreviewInput.theme, colorBlindMode, compareMode, referenceTheme]);
+  }, [theme, colorBlindMode, compareMode, referenceTheme]);
 
   const openSourcesSheet = (event: MouseEvent<HTMLButtonElement>) => {
-    if (typeof window === "undefined") return;
     window.dispatchEvent(
       new CustomEvent("huefy:open-dock", {
         detail: { target: "themes", opener: event.currentTarget, keyboard: event.detail === 0 },
@@ -135,26 +133,25 @@ export function AppShell({
 
   const builderPreview = renderPreview(
     activePreviewTheme,
-    builderPreviewInput.previewText,
-    builderPreviewInput.previewLanguage,
-    builderPreviewInput.previewFileName,
+    preview.previewText,
+    preview.selectedPreviewLanguage,
+    preview.previewFileName,
     t("preview.loading"),
     activePreviewTheme.name,
     t,
     {
       editable: compareMode === "edited",
-      isLivePreview: compareMode === "edited" && (isPreviewActive || isComposerPreviewActive),
-      onChange: builderPanelPropsBase.onSetPreviewText,
+      isLivePreview:
+        compareMode === "edited" &&
+        (builder.previewSession.isPreviewActive || isComposerPreviewActive),
+      onChange: preview.setPreviewText,
       onSelectEditorFont: (fontFamily) =>
-        builderPanelPropsBase.onSetTypographyValue("editorFontFamily", fontFamily),
+        builder.mutations.setTypographyValue("editorFontFamily", fontFamily),
       enableTerminalView: true,
       subtitle: "",
       editorAriaLabel: t("preview.builderTitle"),
     },
   );
-
-  const historyCount = builderPanelPropsBase.historyCount ?? 0;
-  const futureCount = builderPanelPropsBase.futureCount ?? 0;
 
   const topbarLeftExtra = (
     <Button
@@ -183,10 +180,10 @@ export function AppShell({
       <div className={styles["topbar-history"]}>
         <HistoryButtons
           t={t}
-          canUndo={historyCount > 0}
-          canRedo={futureCount > 0}
-          onUndo={builderPanelPropsBase.onUndo}
-          onRedo={builderPanelPropsBase.onRedo}
+          canUndo={builder.history.canUndo}
+          canRedo={builder.history.canRedo}
+          onUndo={builder.history.undo}
+          onRedo={builder.history.redo}
           className={styles["icon-btn"]}
         />
       </div>
@@ -276,11 +273,7 @@ export function AppShell({
               <Button variant="secondary" size="sm" onClick={persistence.retryPersistence}>
                 {t("studio.actionRetry")}
               </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={builderPanelPropsBase.onExportThemeJson}
-              >
+              <Button variant="secondary" size="sm" onClick={builder.exports.exportThemeJson}>
                 {t("studio.actionExportJson")}
               </Button>
             </div>
@@ -290,8 +283,12 @@ export function AppShell({
         <main className={styles["grid-browser"]}>
           <Suspense fallback={null}>
             <BuilderPanel
-              {...builderPanelPropsBase}
-              referenceTheme={referenceTheme}
+              {...builder}
+              t={t}
+              theme={theme}
+              samples={preview}
+              exportSlot={exportSlot}
+              onExportThemeJson={builder.exports.exportThemeJson}
               comparingOriginal={compareMode === "original"}
               colorBlindMode={colorBlindMode}
               onSetColorBlindMode={setColorBlindMode}

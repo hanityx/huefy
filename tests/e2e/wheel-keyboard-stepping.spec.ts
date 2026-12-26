@@ -138,47 +138,61 @@ async function brightestChannelAt(page: Page, x: number, y: number) {
   }, pixel.toString("base64"));
 }
 
+async function assertLockedBackgroundGovernsGeneration(
+  scope: Locator,
+  hex: string,
+  mode: "Light" | "Dark",
+  opposite: "Light" | "Dark",
+) {
+  const button = (name: string) => scope.getByRole("button", { name, exact: true });
+  const background = scope.getByRole("button", { name: /^Background color / });
+  const lock = scope.getByTestId("composer-active-lock");
+  const field = scope.locator('[class*="composer-hex-row"] input');
+  const wheel = scope.getByRole("slider", { name: "Color composer" });
+
+  await background.click();
+  await field.fill(hex);
+  await field.press("Enter");
+  await lock.click();
+  await expect(button(mode)).toHaveAttribute("aria-pressed", "true");
+  await expect(button(opposite)).toBeDisabled();
+  await button("All").click();
+  await wheel.press("ArrowRight");
+  for (const next of [null, "Apply option 3", "Generate new candidate palettes"]) {
+    if (next) await button(next).click();
+    const colors = await palette(scope);
+    expect(colors.Background).toBe(hex);
+    expect(wcagContrast(hex, colors["Text color"])).toBeGreaterThanOrEqual(4.5);
+  }
+  await background.click();
+  await lock.click();
+  await expect(button(opposite)).toBeEnabled();
+  await button("All").click();
+}
+
 test.describe("Color composer", () => {
   test.beforeEach(async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 960 });
   });
 
   for (const surface of ["Web", "Extension"] as const) {
-    test(`${surface} Studio: locked backgrounds govern generated colors and disable incompatible changes`, async ({
+    test(`${surface} Studio: locked light background governs generated colors`, async ({
       page,
     }) => {
       const scope = await openStudio(page, surface);
       await scope.getByRole("button", { name: "Expand composer" }).click();
+      await assertLockedBackgroundGovernsGeneration(scope, "#F2F8E9", "Light", "Dark");
+    });
+
+    test(`${surface} Studio: locked dark background governs generated colors and full lock disables generation`, async ({
+      page,
+    }) => {
+      const scope = await openStudio(page, surface);
+      await scope.getByRole("button", { name: "Expand composer" }).click();
+      await assertLockedBackgroundGovernsGeneration(scope, "#19253B", "Dark", "Light");
+
       const button = (name: string) => scope.getByRole("button", { name, exact: true });
       const background = scope.getByRole("button", { name: /^Background color / });
-      const lock = scope.getByTestId("composer-active-lock");
-      const field = scope.locator('[class*="composer-hex-row"] input');
-      const wheel = scope.getByRole("slider", { name: "Color composer" });
-
-      for (const [hex, mode, opposite] of [
-        ["#F2F8E9", "Light", "Dark"],
-        ["#19253B", "Dark", "Light"],
-      ]) {
-        await background.click();
-        await field.fill(hex);
-        await field.press("Enter");
-        await lock.click();
-        await expect(button(mode)).toHaveAttribute("aria-pressed", "true");
-        await expect(button(opposite)).toBeDisabled();
-        await button("All").click();
-        await wheel.press("ArrowRight");
-        for (const next of [null, "Apply option 3", "Generate new candidate palettes"]) {
-          if (next) await button(next).click();
-          const colors = await palette(scope);
-          expect(colors.Background).toBe(hex);
-          expect(wcagContrast(hex, colors["Text color"])).toBeGreaterThanOrEqual(4.5);
-        }
-        await background.click();
-        await lock.click();
-        await expect(button(opposite)).toBeEnabled();
-        await button("All").click();
-      }
-
       const chips = scope.getByRole("button", { name: / color #[\da-f]{6}/i });
       for (const chip of await chips.all()) await chip.click({ modifiers: ["Alt"] });
       await expect(button("All")).toBeDisabled();

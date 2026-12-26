@@ -296,16 +296,22 @@ test("reloading an undone Remix keeps the old draft's token lock @check-reload",
     );
   });
   const saved = () =>
-    page.evaluate(() => JSON.parse(localStorage.getItem("huefy:theme:v1")!).tokens.keyword);
+    page.evaluate(() => {
+      const draft = JSON.parse(localStorage.getItem("huefy:theme:v1")!);
+      return {
+        color: draft.tokens.keyword.color,
+        lockedRoles: draft.meta.lockedRoles ?? [],
+      };
+    });
   await page.goto(recipePath());
-  await expect.poll(saved).toMatchObject({ color: overrides.keyword, locked: false });
+  await expect.poll(saved).toEqual({ color: overrides.keyword, lockedRoles: [] });
   const undo = page.getByRole("button", { name: "Undo", exact: true });
   await undo.click();
-  await expect.poll(saved).toMatchObject({ color: "#fe0041", locked: true });
+  await expect.poll(saved).toEqual({ color: "#fe0041", lockedRoles: ["keyword"] });
   await page.reload();
   await expect.poll(async () => (await currentPalette(page)).keyword).toBe("#fe0041");
   await expect(undo).toBeDisabled();
-  expect(await saved()).toMatchObject({ color: "#fe0041", locked: true });
+  expect(await saved()).toEqual({ color: "#fe0041", lockedRoles: ["keyword"] });
 });
 
 test("a sparse legacy override remains locked while other roles regenerate", async ({ page }) => {
@@ -411,4 +417,108 @@ test("the first interactive Remix frame copies the incoming palette, not the pri
   expect(JSON.parse(Buffer.from(raw!, "base64").toString("utf8")).overrides).toEqual(overrides);
   expect(link.searchParams.get("locks")).toBe("keyword");
   await expect(page).toHaveURL(/&locks=keyword#preview$/);
+});
+
+const savedDraft = (page: Page) =>
+  page.evaluate(() => JSON.parse(localStorage.getItem("huefy:theme:v1") ?? "null"));
+
+const expectKeyword = async (page: Page, hex: string) => {
+  await expect.poll(async () => (await currentPalette(page)).keyword).toBe(hex);
+  await expect.poll(() => savedDraft(page)).toMatchObject({ tokens: { keyword: { color: hex } } });
+};
+
+async function setKeywordHex(page: Page, hex: string) {
+  const normalized = hex.toLowerCase();
+  const field = page.getByRole("textbox", { name: "HEX · Keyword", exact: true });
+  if (!(await field.isVisible())) {
+    const chip = page.locator('[role="button"][aria-label^="Keyword color #"]:visible').first();
+    await chip.scrollIntoViewIfNeeded();
+    await chip.click();
+  }
+  await expect(field).toBeVisible();
+  await field.fill(normalized);
+  await field.press("Enter");
+  await expectKeyword(page, normalized);
+}
+
+test("edits made on top of a shared link survive reload, Undo, Redo, and another reload", async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem("huefy:locale:v1", "en"));
+  await page.goto("/studio");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+
+  const draftA = "#e05297";
+  const editedC = "#ff8800";
+  await setKeywordHex(page, draftA);
+
+  await page.goto(recipePath());
+  await expect.poll(() => currentPalette(page)).toEqual(overrides);
+  await expectKeyword(page, overrides.keyword);
+
+  await setKeywordHex(page, editedC);
+  await page.reload();
+  await expect.poll(async () => (await currentPalette(page)).keyword).toBe(editedC);
+
+  const undo = page.getByRole("button", { name: "Undo", exact: true });
+  const redo = page.getByRole("button", { name: "Redo", exact: true });
+  await expect(undo).toBeEnabled();
+  await undo.click();
+  await expectKeyword(page, draftA);
+
+  await expect(redo).toBeEnabled();
+  await redo.click();
+  await expectKeyword(page, editedC);
+
+  await page.reload();
+  await expect.poll(async () => (await currentPalette(page)).keyword).toBe(editedC);
+
+  // Even after reloading right after undoing to A, C stays recoverable via Undo.
+  await expect(undo).toBeEnabled();
+  await undo.click();
+  await expectKeyword(page, draftA);
+  await page.reload();
+  await expect.poll(async () => (await currentPalette(page)).keyword).toBe(draftA);
+  await expect(undo).toBeEnabled();
+  await undo.click();
+  await expect.poll(async () => (await currentPalette(page)).keyword).toBe(editedC);
+});
+
+test("a typography-only draft survives opening a shared link across reload via Undo", async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem("huefy:locale:v1", "en"));
+  await page.goto("/studio");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+
+  const initialPalette = await currentPalette(page);
+  const selectEditorFont = async (fontName: string) => {
+    const trigger = page.getByTestId("editor-font-trigger");
+    await trigger.scrollIntoViewIfNeeded();
+    await trigger.click();
+    await page.getByRole("option", { name: new RegExp(fontName) }).click();
+    await expect(trigger).toContainText(fontName);
+    await expect
+      .poll(() => savedDraft(page))
+      .toMatchObject({ typography: { editorFontFamily: fontName } });
+  };
+
+  await selectEditorFont("Fira Code");
+  await page.goto(recipePath());
+  await expect.poll(() => currentPalette(page)).toEqual(overrides);
+  await expectKeyword(page, overrides.keyword);
+
+  await selectEditorFont("JetBrains Mono");
+  await page.reload();
+  await expect.poll(() => currentPalette(page)).toEqual(overrides);
+  await expect(page.getByTestId("editor-font-trigger")).toContainText("JetBrains Mono");
+
+  const undo = page.getByRole("button", { name: "Undo", exact: true });
+  await expect(undo).toBeEnabled();
+  await undo.click();
+  await expect.poll(() => currentPalette(page)).toEqual(initialPalette);
+  await expect(page.getByTestId("editor-font-trigger")).toContainText("Fira Code");
+  await expect
+    .poll(() => savedDraft(page))
+    .toMatchObject({ typography: { editorFontFamily: "Fira Code" } });
 });

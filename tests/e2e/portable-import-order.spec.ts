@@ -114,6 +114,16 @@ test("typing a newer JSON draft means an earlier local read cannot clear the tex
   expect((await item.source.textContent())?.trim()).toBe(item.before);
 });
 
+test("a pending file cannot overwrite a sample theme chosen after it", async ({ page }) => {
+  const item = await stageSlowFile(page);
+  const sources = page.getByRole("region", { name: "Sources", exact: true });
+  await sources.getByRole("searchbox").fill("Dracula");
+  await sources.locator("button:has(strong)").first().click();
+  await expect(item.source).toContainText("Dracula");
+  await deliverSlowFile(page);
+  await expect(item.source).toContainText("Dracula");
+});
+
 const amberName = "Pinned Amber Fixture";
 const violetName = "Unrelated Violet Fixture";
 

@@ -2,7 +2,7 @@ import React from "react";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { HueOrb } from "../../../src/features/builder/HueOrb";
+import { HueOrb } from "../../../src/features/builder/composer/HueOrb";
 import {
   MAJOR_DETENT_ELONGATION_PX,
   MAJOR_TICK_STEP_DEG,
@@ -11,13 +11,13 @@ import {
   computeDialDetent,
   isMajorDialTick,
   snapToMinorTick,
-} from "../../../src/features/builder/hueOrbDial";
+} from "../../../src/features/builder/composer/hueOrbDial";
 import {
   generateComposerPalette,
   hexToOrbPoint,
   stepRoleWheel,
   type RoleWheelEdit,
-} from "../../../src/features/builder/colorComposerLogic";
+} from "../../../src/features/builder/composer/colorComposerLogic";
 import { SURFACE_DEFAULTS } from "../../../src/shared/model/surfaceDefaults";
 import { getContrastRatio, hexToOklch } from "../../../src/shared/domain/colorMath";
 import { defaultTheme } from "../../../src/shared/model/models";
@@ -126,8 +126,8 @@ describe("HueOrb watch-dial micro-physics", () => {
   });
 
   it("uses pure visual tactile physics with zero audio APIs or sound elements", () => {
-    const orbSource = readFileSync("src/features/builder/HueOrb.tsx", "utf8");
-    const dialSource = readFileSync("src/features/builder/hueOrbDial.ts", "utf8");
+    const orbSource = readFileSync("src/features/builder/composer/HueOrb.tsx", "utf8");
+    const dialSource = readFileSync("src/features/builder/composer/hueOrbDial.ts", "utf8");
     const combined = `${orbSource}
 ${dialSource}`;
 

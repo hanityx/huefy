@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button, TextField } from "@/shared/ui";
-import { buildFeedHref, buildThemeHref, PRODUCT_ROUTE_CHANGE_EVENT } from "@/product/productRoute";
+import {
+  buildFeedHref,
+  buildThemeHref,
+  PRODUCT_ROUTE_CHANGE_EVENT,
+} from "@/shared/infra/productRoute";
 import {
   canRetry,
   pendingPublications,
@@ -15,8 +19,8 @@ import {
 } from "@/shared/infra/supabaseFeed";
 import type { ThemeRecipe } from "@/shared/domain/themeRecipe";
 import type { MessageKey } from "@/shared/model/i18n";
-import type { ColorComposerProps } from "./ColorComposer.types";
-import { composerClass } from "./colorComposerStyles";
+import type { ColorComposerProps } from "./composer/ColorComposer.types";
+import { composerClass } from "./composer/colorComposerStyles";
 
 const ANON_HANDLE_STORAGE_KEY = "huefy:anon-handle:v1";
 

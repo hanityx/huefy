@@ -16,11 +16,11 @@ vi.mock("../../../src/shared/infra/vscodeBridge", () => ({
   subscribeToLoadRecipeMessages: () => () => {},
 }));
 
-vi.mock("../../../src/product/FeedLanding", () => ({
+vi.mock("../../../src/features/gallery/FeedLanding", () => ({
   FeedLanding: () => <main data-route="feed">Feed route</main>,
 }));
 
-vi.mock("../../../src/product/WebviewShell", () => ({
+vi.mock("../../../src/extension/WebviewShell", () => ({
   WebviewShell: () => <main data-route="webview">Webview route</main>,
 }));
 
@@ -100,7 +100,7 @@ describe("LandingRoot routing", () => {
     const source = readFileSync("src/app/LandingRoot.tsx", "utf8");
 
     expect(source).toContain('lazy(withPreloadRecovery(() => import("@/app/App")))');
-    expect(source).toContain('import("@/product/FeedLanding")');
+    expect(source).toContain('import("@/features/gallery/FeedLanding")');
     expect(source).toContain("startTransition");
     expect(source).toContain("fallback={null}");
     expect(source).not.toContain("RouteLoading");

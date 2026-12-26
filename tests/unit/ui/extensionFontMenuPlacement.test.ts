@@ -4,7 +4,7 @@ import {
   FONT_MENU_VIEWPORT_MARGIN,
   FONT_MENU_WIDTH,
   computeFontMenuPlacement,
-} from "../../../src/product/components/extensionFontMenuPlacement";
+} from "../../../src/extension/extensionFontMenuPlacement";
 
 describe("ExtensionFontSwitcher menu placement and stacking", () => {
   it("caps the dropdown cleanly above the floating dock rail at 421x673", () => {
