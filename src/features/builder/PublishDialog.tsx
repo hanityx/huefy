@@ -12,6 +12,7 @@ import {
   publicationStorage,
   type PendingPublication,
 } from "@/shared/infra/pendingPublications";
+import { readStorageItem, removeStorageItem, writeStorageItem } from "@/shared/infra/storage";
 import {
   publishThemeAnon,
   PublishApiError,
@@ -34,26 +35,12 @@ const sanitizeEnglishHandleInput = (raw: string): string =>
     .replace(/[^a-z0-9._-]/g, "")
     .slice(0, 24);
 
-const loadSavedAnonHandle = (): string => {
-  if (typeof window === "undefined") return "";
-  try {
-    return sanitizeEnglishHandleInput(window.localStorage.getItem(ANON_HANDLE_STORAGE_KEY) ?? "");
-  } catch {
-    return "";
-  }
-};
+const loadSavedAnonHandle = (): string =>
+  sanitizeEnglishHandleInput(readStorageItem(ANON_HANDLE_STORAGE_KEY) ?? "");
 
 const saveAnonHandle = (handle: string): void => {
-  if (typeof window === "undefined") return;
-  try {
-    if (!handle) {
-      window.localStorage.removeItem(ANON_HANDLE_STORAGE_KEY);
-      return;
-    }
-    window.localStorage.setItem(ANON_HANDLE_STORAGE_KEY, handle);
-  } catch {
-    /* ignore */
-  }
+  if (handle) writeStorageItem(ANON_HANDLE_STORAGE_KEY, handle);
+  else removeStorageItem(ANON_HANDLE_STORAGE_KEY);
 };
 
 const messages: Record<PublishErrorCode, MessageKey> = {

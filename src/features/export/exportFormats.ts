@@ -1,3 +1,4 @@
+import { readStorageItem, writeStorageItem } from "@/shared/infra/storage";
 import type { MessageKey } from "@/shared/model/i18n";
 
 export type ExportFormat =
@@ -126,48 +127,17 @@ export const resolveExportFormat = (input: string): ExportFormat =>
 export const resolveProductExportFormat = (input: string): ProductExportFormat =>
   PRODUCT_EXPORT_FORMATS.find((format) => format === input) ?? "vscodejson";
 
-const isBrowser = () => typeof window !== "undefined";
+export const loadExportFormatPreference = (): ExportFormat =>
+  resolveExportFormat(readStorageItem(EXPORT_FORMAT_STORAGE_KEY) ?? "");
 
-const safeStorageGetItem = (key: string): string | null => {
-  try {
-    return window.localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-};
+export const loadProductExportFormatPreference = (): ProductExportFormat =>
+  resolveProductExportFormat(readStorageItem(EXPORT_FORMAT_STORAGE_KEY) ?? "");
 
-const safeStorageSetItem = (key: string, value: string): boolean => {
-  try {
-    window.localStorage.setItem(key, value);
-    return true;
-  } catch {
-    return false;
-  }
-};
+export const saveExportFormatPreference = (format: ExportFormat): boolean =>
+  writeStorageItem(EXPORT_FORMAT_STORAGE_KEY, format);
 
-export const loadExportFormatPreference = (): ExportFormat => {
-  if (!isBrowser()) return "vscodejson";
-  const saved = safeStorageGetItem(EXPORT_FORMAT_STORAGE_KEY);
-  if (!saved) return "vscodejson";
-  return resolveExportFormat(saved);
-};
-
-export const loadProductExportFormatPreference = (): ProductExportFormat => {
-  if (!isBrowser()) return "vscodejson";
-  const saved = safeStorageGetItem(EXPORT_FORMAT_STORAGE_KEY);
-  if (!saved) return "vscodejson";
-  return resolveProductExportFormat(saved);
-};
-
-export const saveExportFormatPreference = (format: ExportFormat): boolean => {
-  if (!isBrowser()) return false;
-  return safeStorageSetItem(EXPORT_FORMAT_STORAGE_KEY, format);
-};
-
-export const saveProductExportFormatPreference = (format: ProductExportFormat): boolean => {
-  if (!isBrowser()) return false;
-  return safeStorageSetItem(EXPORT_FORMAT_STORAGE_KEY, format);
-};
+export const saveProductExportFormatPreference = (format: ProductExportFormat): boolean =>
+  writeStorageItem(EXPORT_FORMAT_STORAGE_KEY, format);
 
 export const triggerExportByFormat = (format: ExportFormat, handlers: ExportHandlers) => {
   switch (format) {

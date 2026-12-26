@@ -1,18 +1,16 @@
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import {
+  callServiceSupabaseRpc,
   computeScopedIpHash,
   computeSubnetHash,
-  extractClientIp,
-  hasExplicitIpSalt,
-  isAllowedOrigin,
-  isJsonContentType,
+  isPlainObject,
   isValidUuid,
-  parseRequestBody,
-  readHeader,
-  resolveIpHashSecret,
+  parseGuardedJsonPost,
+  resolveServiceRpcContext,
   sendJson,
   type ApiRequest,
   type ApiResponse,
+  type RpcErrorInfo,
 } from "./_lib/requestGuard.js";
 import { moderateAuthorHandle, moderateThemeTitle } from "./_lib/titleModeration.js";
 
@@ -53,10 +51,12 @@ const ALLOWED_RECIPE_ROLES: ReadonlySet<string> = new Set([
   "error",
 ]);
 
-let warnedMissingIpSalt = false;
-
-const isPlainObject = (value: unknown): value is Record<string, unknown> =>
-  Boolean(value) && typeof value === "object" && !Array.isArray(value);
+const mapRpcError = ({ code, message }: RpcErrorInfo): [number, string] | null => {
+  if (code === "P0002") return [410, "publication_removed"];
+  if (code === "23505" || /handle already reserved/i.test(message)) return [409, "handle_reserved"];
+  if (code === "22023") return [422, /handle/i.test(message) ? "invalid_handle" : "invalid_title"];
+  return null;
+};
 
 const sanitizeRecipePayload = (
   rawRecipe: unknown,
@@ -130,40 +130,12 @@ export const createPublishHandler = ({
   randomBytesImpl = randomBytes,
 }: PublishHandlerDeps = {}) => {
   return async function handlePublish(req: ApiRequest, res: ApiResponse): Promise<void> {
-    if ((req.method ?? "").toUpperCase() !== "POST") {
-      res.setHeader("Allow", "POST");
-      sendJson(res, 405, { error: "method_not_allowed" });
-      return;
-    }
-
-    const originHeader = readHeader(req.headers, "origin");
-    if (!isAllowedOrigin(originHeader, req.headers, env, { requireOrigin: true })) {
-      sendJson(res, 403, { error: "forbidden_origin" });
-      return;
-    }
-
-    if (!isJsonContentType(req.headers)) {
-      sendJson(res, 415, { error: "unsupported_media_type" });
-      return;
-    }
-
-    if (env.HUEFY_ANON_PUBLISH_DISABLED === "1") {
-      sendJson(res, 503, { error: "publish_disabled" });
-      return;
-    }
-
-    let payload: unknown;
-    try {
-      payload = await parseRequestBody(req, MAX_PUBLISH_BODY_BYTES);
-    } catch {
-      sendJson(res, 400, { error: "invalid_payload" });
-      return;
-    }
-
-    if (!isPlainObject(payload)) {
-      sendJson(res, 400, { error: "invalid_payload" });
-      return;
-    }
+    const payload = await parseGuardedJsonPost(req, res, env, {
+      requireOrigin: true,
+      maxBodyBytes: MAX_PUBLISH_BODY_BYTES,
+      disabledError: env.HUEFY_ANON_PUBLISH_DISABLED === "1" ? "publish_disabled" : undefined,
+    });
+    if (!payload) return;
 
     const moderated = moderateThemeTitle(payload.name);
     if (!moderated.ok) {
@@ -192,37 +164,18 @@ export const createPublishHandler = ({
       parentId = payload.parentId.trim();
     }
 
-    const normalizedIp = extractClientIp(req);
-    if (!normalizedIp) {
-      sendJson(res, 400, { error: "missing_client_ip" });
-      return;
-    }
-
-    const supabaseUrl = (env.SUPABASE_URL || env.VITE_SUPABASE_URL || "")
-      .trim()
-      .replace(/\/+$/, "");
-    const serviceRoleKey = (env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
-    const hmacSecret = resolveIpHashSecret(env);
-
-    if (!supabaseUrl || !serviceRoleKey || !hmacSecret) {
-      sendJson(res, 503, { error: "service_unavailable" });
-      return;
-    }
-
-    if (!hasExplicitIpSalt(env) && !warnedMissingIpSalt && process.env.NODE_ENV !== "test") {
-      warnedMissingIpSalt = true;
-      console.warn(
-        "[api/publish] HUEFY_IP_SALT / HUEFY_LIKE_IP_SALT is unset; using a domain-separated key derived from SUPABASE_SERVICE_ROLE_KEY.",
-      );
-    }
-
-    const ipHash = computeScopedIpHash("publish:v1", normalizedIp, hmacSecret);
-    const subnetHash = computeSubnetHash("publish:v1", normalizedIp, hmacSecret);
     const { requestId } = payload;
     if (requestId !== undefined && !isValidUuid(requestId)) {
       sendJson(res, 400, { error: "invalid_payload" });
       return;
     }
+
+    const ctx = resolveServiceRpcContext(req, res, env, { routeTag: "api/publish" });
+    if (!ctx) return;
+    const { normalizedIp, hmacSecret } = ctx;
+
+    const ipHash = computeScopedIpHash("publish:v1", normalizedIp, hmacSecret);
+    const subnetHash = computeSubnetHash("publish:v1", normalizedIp, hmacSecret);
     // Recover the same delete right on retry, even after a network change.
     // Legacy clients without an intent ID still get a fresh random token.
     // Pin the previous effective key before rotating the IP salt. Changing the
@@ -236,81 +189,20 @@ export const createPublishHandler = ({
       : randomBytesImpl(32).toString("base64url");
     const deleteTokenHash = createHash("sha256").update(deleteToken).digest("hex");
 
-    let upstream: Response;
-    try {
-      const rpc = requestId ? "publish_theme_anon_once" : "publish_theme_anon";
-      upstream = await fetchImpl(`${supabaseUrl}/rest/v1/rpc/${rpc}`, {
-        method: "POST",
-        headers: {
-          apikey: serviceRoleKey,
-          Authorization: `Bearer ${serviceRoleKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          theme_name: moderated.title,
-          theme_recipe: sanitizedRecipe,
-          parent: parentId,
-          p_ip_hash: ipHash,
-          p_subnet_hash: subnetHash,
-          p_delete_token_hash: deleteTokenHash,
-          p_handle: moderatedHandle.handle,
-        }),
-      });
-    } catch {
-      sendJson(res, 503, { error: "upstream_unavailable" });
-      return;
-    }
+    const rpcName = requestId ? "publish_theme_anon_once" : "publish_theme_anon";
+    const body = {
+      theme_name: moderated.title,
+      theme_recipe: sanitizedRecipe,
+      parent: parentId,
+      p_ip_hash: ipHash,
+      p_subnet_hash: subnetHash,
+      p_delete_token_hash: deleteTokenHash,
+      p_handle: moderatedHandle.handle,
+    };
+    const rpc = await callServiceSupabaseRpc(ctx, rpcName, body, res, fetchImpl, mapRpcError);
+    if (!rpc) return;
 
-    if (!upstream.ok) {
-      let errPayload: { code?: unknown; message?: unknown } | null = null;
-      try {
-        errPayload = (await upstream.json()) as { code?: unknown; message?: unknown };
-      } catch {
-        errPayload = null;
-      }
-
-      const errMessage = typeof errPayload?.message === "string" ? errPayload.message : "";
-
-      if (
-        upstream.status === 429 ||
-        errPayload?.code === "42901" ||
-        /rate limit exceeded/i.test(errMessage)
-      ) {
-        sendJson(res, 429, { error: "rate_limited" });
-        return;
-      }
-
-      if (errPayload?.code === "P0002") {
-        sendJson(res, 410, { error: "publication_removed" });
-        return;
-      }
-
-      if (errPayload?.code === "23505" || /handle already reserved/i.test(errMessage)) {
-        sendJson(res, 409, { error: "handle_reserved" });
-        return;
-      }
-
-      if (errPayload?.code === "22023") {
-        if (/handle/i.test(errMessage)) {
-          sendJson(res, 422, { error: "invalid_handle" });
-          return;
-        }
-        sendJson(res, 422, { error: "invalid_title" });
-        return;
-      }
-
-      sendJson(res, 502, { error: "upstream_error" });
-      return;
-    }
-
-    let rows: unknown;
-    try {
-      rows = await upstream.json();
-    } catch {
-      sendJson(res, 502, { error: "invalid_upstream_response" });
-      return;
-    }
-
+    const rows = rpc.data;
     const firstRow = Array.isArray(rows) ? rows[0] : rows;
     if (!isPlainObject(firstRow)) {
       sendJson(res, 502, { error: "invalid_upstream_response" });

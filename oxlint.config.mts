@@ -164,11 +164,6 @@ export default defineConfig({
         "src/shared/infra/clientSession.ts",
         "src/shared/infra/pendingPublications.ts",
         "src/shared/infra/supabaseAuth.ts",
-        "src/features/builder/composer/ColorComposer.tsx",
-        "src/features/builder/composer/ColorComposerPublishIntent.ts",
-        "src/features/builder/PublishDialog.tsx",
-        "src/features/export/exportFormats.ts",
-        "src/features/gallery/useFeedLikes.ts",
       ],
       rules: {
         "no-restricted-globals": "off",

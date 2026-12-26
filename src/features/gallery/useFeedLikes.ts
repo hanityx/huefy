@@ -7,6 +7,7 @@ import {
   supabaseConfigured,
   unlikeTheme,
 } from "@/shared/infra/supabaseFeed";
+import { readStorageItem, writeStorageItem } from "@/shared/infra/storage";
 import { isSignedIn } from "@/shared/infra/supabaseAuth";
 import { isGithubAuthEnabled } from "@/shared/infra/supabaseConfig";
 
@@ -26,10 +27,9 @@ type ParsedLikeSettlement = {
 };
 
 const readStoredLikedIdsForKey = (key: string): Set<string> | null => {
-  if (typeof window === "undefined") return null;
+  const raw = readStorageItem(key);
+  if (raw === null) return null;
   try {
-    const raw = window.localStorage.getItem(key);
-    if (raw === null) return null;
     const parsed: unknown = JSON.parse(raw);
     return new Set(
       Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string") : [],
@@ -49,13 +49,8 @@ const readInitialLikedIds = (signedIn: boolean): Set<string> => {
 };
 
 const writeStoredLikedIds = (signedIn: boolean, ids: Set<string>) => {
-  if (typeof window === "undefined") return;
   const key = signedIn ? AUTH_LIKED_THEME_IDS_KEY : ANON_LIKED_THEME_IDS_KEY;
-  try {
-    window.localStorage.setItem(key, JSON.stringify(Array.from(ids)));
-  } catch {
-    /* ignore */
-  }
+  writeStorageItem(key, JSON.stringify(Array.from(ids)));
 };
 
 const parseSettledLikeResult = (raw: unknown): ParsedLikeSettlement | null => {

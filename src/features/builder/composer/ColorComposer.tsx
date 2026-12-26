@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/shared/ui";
+import { readStorageItem, writeStorageItem } from "@/shared/infra/storage";
 import { buildVsCodeApplyDeeplink } from "@/shared/infra/vscodeDeeplink";
 import type { ThemeAppearance } from "@/shared/model/models";
 import { ColorComposerActions } from "@/features/builder/composer/ColorComposerActions";
@@ -83,22 +84,12 @@ export function ColorComposer(props: ColorComposerProps) {
     return () => window.clearTimeout(timer);
   }, [copiedHex]);
 
-  const [isExpanded, setIsExpanded] = useState(() => {
-    if (typeof window === "undefined") return false;
-    try {
-      return window.localStorage?.getItem("huefy.composer.expanded") === "1";
-    } catch {
-      return false;
-    }
-  });
+  const [isExpanded, setIsExpanded] = useState(
+    () => readStorageItem("huefy.composer.expanded") === "1",
+  );
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    try {
-      window.localStorage.setItem("huefy.composer.expanded", isExpanded ? "1" : "0");
-    } catch {
-      // Ignore storage errors inside restricted webviews
-    }
+    writeStorageItem("huefy.composer.expanded", isExpanded ? "1" : "0");
   }, [isExpanded]);
 
   const role = deriveComposerRoleState({
