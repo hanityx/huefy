@@ -133,6 +133,27 @@ describe("hasOwnEdits", () => {
     edited.meta.portableSource = { id: "a".repeat(64), edits: { selection: "#7489a2" } };
     expect(hasOwnEdits(edited)).toBe(true);
   });
+
+  it("detects name edits with paletteBase and name/color edits on legacy drafts without paletteBase", () => {
+    const renamedWithBase = withPaletteBase(cloneTheme(defaultTheme));
+    renamedWithBase.name = "Custom Name";
+    expect(hasOwnEdits(renamedWithBase)).toBe(true);
+
+    const legacyRenamed = cloneTheme(defaultTheme);
+    legacyRenamed.name = "Legacy Draft";
+    expect(hasOwnEdits(legacyRenamed)).toBe(true);
+
+    const legacyRecolored = cloneTheme(defaultTheme);
+    legacyRecolored.ui.background = "#101820";
+    legacyRecolored.tokens.keyword.color = "#e05297";
+    expect(hasOwnEdits(legacyRecolored)).toBe(true);
+
+    const starter = cloneTheme(defaultTheme);
+    starter.name = "Nordic Pine";
+    starter.ui.background = "#101820";
+    starter.tokens.keyword.color = "#7aa2f7";
+    expect(hasOwnEdits(withPaletteBase(starter))).toBe(false);
+  });
 });
 
 describe("useThemeHistory and resumeHistory", () => {

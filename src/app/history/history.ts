@@ -74,6 +74,10 @@ export const hasOwnEdits = (theme: Theme): boolean =>
   lockedRolesOf(theme).length > 0 ||
   !isThemeVisualEqual(theme, {
     ...theme,
+    name: defaultTheme.name,
+    appearanceHint: defaultTheme.appearanceHint,
+    ui: defaultTheme.ui,
+    tokens: defaultTheme.tokens,
     typography: defaultTheme.typography,
     ...theme.meta.paletteBase,
   }) ||

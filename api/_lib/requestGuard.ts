@@ -178,13 +178,27 @@ export const extractClientIp = (req: Pick<ApiRequest, "headers" | "socket">): st
   return null;
 };
 
-export const normalizeSubnetKey = (normalizedIp: string): string => {
+export const normalizeIpKey = (normalizedIp: string): string => {
   const ip = normalizeClientIp(normalizedIp) ?? normalizedIp.trim().toLowerCase();
   if (isIP(ip) === 4) return ip;
   if (isIP(ip) === 6) {
     const hextets = expandIpv6Hextets(ip);
     if (hextets) {
       return `${hextets.slice(0, 4).join(":")}::/64`;
+    }
+  }
+  return ip;
+};
+
+export const normalizeSubnetKey = (normalizedIp: string): string => {
+  const ip = normalizeClientIp(normalizedIp) ?? normalizedIp.trim().toLowerCase();
+  if (isIP(ip) === 4) {
+    return `${ip.split(".").slice(0, 3).join(".")}.0/24`;
+  }
+  if (isIP(ip) === 6) {
+    const hextets = expandIpv6Hextets(ip);
+    if (hextets) {
+      return `${hextets.slice(0, 3).join(":")}::/48`;
     }
   }
   return ip;
@@ -199,10 +213,10 @@ export const computeHmacHash = (domain: string, value: string, secret: string): 
  * IPv4 addresses remain unchanged.
  */
 export const computeIpHash = (normalizedIp: string, secret: string): string =>
-  computeHmacHash("huefy:like:v1", normalizeSubnetKey(normalizedIp), secret);
+  computeHmacHash("huefy:like:v1", normalizeIpKey(normalizedIp), secret);
 
 export const computeScopedIpHash = (scope: string, normalizedIp: string, secret: string): string =>
-  computeHmacHash(`huefy:${scope}`, normalizeSubnetKey(normalizedIp), secret);
+  computeHmacHash(`huefy:${scope}`, normalizeIpKey(normalizedIp), secret);
 
 export const computeSubnetHash = (scope: string, normalizedIp: string, secret: string): string =>
   computeHmacHash(`huefy:${scope}:subnet`, normalizeSubnetKey(normalizedIp), secret);

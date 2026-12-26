@@ -59,7 +59,7 @@ describe("6-language SEO pages, sitemap, OG PNG cards, and runtime metadata", ()
     }
   });
 
-  it("generates all 12 localized HTML files and reciprocal sitemap.xml from built index.html", async () => {
+  it("generates all 14 SEO HTML files (12 localized + English /studio and /themes) and reciprocal sitemap.xml from built index.html", async () => {
     const outDir = makeTempDir("huefy-seo-pages-");
     mkdirSync(outDir, { recursive: true });
 
@@ -70,7 +70,7 @@ describe("6-language SEO pages, sitemap, OG PNG cards, and runtime metadata", ()
     writeFileSync(path.join(outDir, "index.html"), baseIndexHtml, "utf8");
 
     const result = await buildSeoPages({ outDir, siteUrl: "https://huefy.tech/" });
-    expect(result.pages).toHaveLength(12);
+    expect(result.pages).toHaveLength(14);
     expect(existsSync(result.sitemapPath)).toBe(true);
 
     for (const entry of SEO_LOCALES) {
@@ -143,6 +143,33 @@ describe("6-language SEO pages, sitemap, OG PNG cards, and runtime metadata", ()
       ];
       expect(studioAlternates).toHaveLength(7);
     }
+
+    const rootStudioHtml = readFileSync(path.join(outDir, "studio", "index.html"), "utf8");
+    expect(rootStudioHtml).toContain('<html lang="en">');
+    expect(rootStudioHtml).toContain('<link rel="canonical" href="https://huefy.tech/studio" />');
+    expect(rootStudioHtml).toContain(
+      '<meta property="og:url" content="https://huefy.tech/studio" />',
+    );
+    expect(rootStudioHtml).toContain(
+      '<link rel="alternate" hreflang="x-default" href="https://huefy.tech/studio" />',
+    );
+    expect(rootStudioHtml).toContain('src="/assets/index-TEST123.js"');
+    const rootStudioAlternates = [
+      ...rootStudioHtml.matchAll(/rel="alternate" hreflang="([^"]+)" href="([^"]+)"/g),
+    ];
+    expect(rootStudioAlternates).toHaveLength(7);
+
+    const rootThemesHtml = readFileSync(path.join(outDir, "themes", "index.html"), "utf8");
+    expect(rootThemesHtml).toContain('<html lang="en">');
+    expect(rootThemesHtml).toContain('<link rel="canonical" href="https://huefy.tech/themes" />');
+    expect(rootThemesHtml).toContain(
+      '<meta property="og:url" content="https://huefy.tech/themes" />',
+    );
+    expect(rootThemesHtml).toContain('src="/assets/index-TEST123.js"');
+    const rootThemesAlternates = [
+      ...rootThemesHtml.matchAll(/rel="alternate" hreflang="([^"]+)" href="([^"]+)"/g),
+    ];
+    expect(rootThemesAlternates).toHaveLength(0);
 
     const sitemap = readFileSync(result.sitemapPath, "utf8");
     expect(sitemap).toContain('xmlns:xhtml="http://www.w3.org/1999/xhtml"');

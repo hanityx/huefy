@@ -133,7 +133,7 @@ export const recipeToSlice = (recipe: ThemeRecipe): ThemeSlice => {
     if (!color) continue;
     if (UI_ROLES.has(role)) {
       ui[role as keyof Theme["ui"]] = color;
-    } else if (role in tokens) {
+    } else if (Object.hasOwn(tokens, role)) {
       const key = role as TokenKey;
       tokens[key] = { ...tokens[key], color };
     }

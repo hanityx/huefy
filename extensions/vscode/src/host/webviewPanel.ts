@@ -19,6 +19,8 @@ export const buildWebviewContentSecurityPolicy = (cspSource: string) =>
     `font-src ${cspSource}`,
     `script-src ${cspSource}`,
     "connect-src 'none'",
+    "base-uri 'none'",
+    "form-action 'none'",
   ].join("; ");
 
 export const getDistFsPath = (

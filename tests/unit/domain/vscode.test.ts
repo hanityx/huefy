@@ -505,17 +505,13 @@ describe("parseVsCodeTheme", () => {
   it("reads explicit editor color keys even when special keys exist", () => {
     const current = cloneTheme(defaultTheme);
     const parsed = parseVsCodeTheme(
-      JSON.stringify({
-        colors: {
-          __proto__: "#ffffff",
-          "editor.background": "#223344",
-        },
-      }),
+      '{"colors":{"__proto__":"#ffffff","editor.background":"#223344"}}',
       current,
     );
 
     expect(parsed.ui.background).toBe("#223344");
     expect(parsed.ui.foreground).toBe(current.ui.foreground);
+    expect(Object.getPrototypeOf(parsed.ui)).toBe(Object.prototype);
   });
 
   it("parses pre-decoded VS Code payload values", () => {

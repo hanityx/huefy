@@ -71,6 +71,7 @@
         "huefy.applyIterm2OnApply": {
           "type": "boolean",
           "default": false,
+          "scope": "application",
           "description": "%config.iterm%"
         }
       }

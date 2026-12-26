@@ -86,4 +86,19 @@ describe("VS Code extension package scripts", () => {
     expect(vscodeIgnore).not.toMatch(/^LICENSES\/\*\*/m);
     expect(vscodeIgnore).not.toMatch(/^THIRD_PARTY_LICENSES\.md$/m);
   });
+
+  it("scopes huefy.applyIterm2OnApply to application level so untrusted workspaces cannot enable it", () => {
+    const packageJson = JSON.parse(readFileSync("extensions/vscode/package.json", "utf8")) as {
+      contributes?: {
+        configuration?: {
+          properties?: Record<string, { type?: string; default?: unknown; scope?: string }>;
+        };
+      };
+    };
+    const setting =
+      packageJson.contributes?.configuration?.properties?.["huefy.applyIterm2OnApply"];
+    expect(setting?.type).toBe("boolean");
+    expect(setting?.default).toBe(false);
+    expect(setting?.scope).toBe("application");
+  });
 });

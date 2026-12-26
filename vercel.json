@@ -16,8 +16,8 @@
   ],
   "rewrites": [
     { "source": "/sitemap-themes.xml", "destination": "/api/sitemap-themes" },
-    { "source": "/themes", "destination": "/?v=themes" },
-    { "source": "/studio", "destination": "/?v=studio" },
+    { "source": "/themes", "destination": "/themes/index.html" },
+    { "source": "/studio", "destination": "/studio/index.html" },
     {
       "source": "/:locale(en|zh-cn|es|pt-br|ja|ko)/themes",
       "destination": "/:locale/index.html"
@@ -41,7 +41,11 @@
       "headers": [
         { "key": "X-Content-Type-Options", "value": "nosniff" },
         { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
-        { "key": "X-Frame-Options", "value": "DENY" }
+        { "key": "X-Frame-Options", "value": "DENY" },
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; script-src 'self' 'sha256-mSZJ26m1vbi5nEHyhe5b2tWXokcjujEAb1zOFc2fKAk='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://*.supabase.co https://*.ingest.us.sentry.io https://*.ingest.sentry.io https://*.ingest.de.sentry.io; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+        }
       ]
     }
   ]
