@@ -1,7 +1,8 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { FeedLanding, ThemeDetailModal } from "../../../src/features/gallery/FeedLanding";
+import { FeedLanding } from "../../../src/features/gallery/FeedLanding";
+import { ThemeDetailModal } from "../../../src/features/gallery/components/ThemeDetailModal";
 import { ProfilePage } from "../../../src/features/gallery/ProfilePage";
 import { ThemeDetail } from "../../../src/features/gallery/ThemeDetail";
 import { SAMPLE } from "../../../src/features/gallery/feedSamples";

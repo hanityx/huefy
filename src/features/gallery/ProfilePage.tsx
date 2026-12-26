@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchThemesByHandle, supabaseConfigured } from "@/shared/infra/supabaseFeed";
-import { ThemeDetailModal } from "@/features/gallery/FeedLanding";
-import { FeedThemeCard } from "@/features/gallery/components";
+import {
+  createProductTranslator,
+  FeedThemeCard,
+  ThemeDetailModal,
+} from "@/features/gallery/components";
 import { findCatalogThemesByHandle, type FeedItem } from "@/features/gallery/feedSamples";
 import { useFeedLikes } from "@/features/gallery/useFeedLikes";
 import { applyPageMeta } from "@/features/gallery/pageMeta";
@@ -10,7 +13,7 @@ import { profileQueryKey, reflectDeletedTheme } from "@/features/gallery/serverS
 import { EnsureServerStateProvider } from "@/features/gallery/serverStateQueries";
 import { ProductStatePanel } from "@/features/gallery/ProductStatePanel";
 import { loadLocale } from "@/shared/infra/storage";
-import { translate, type Locale, type MessageKey } from "@/shared/model/i18n";
+import type { Locale } from "@/shared/model/i18n";
 import { DEFAULT_SITE_URL, getSeoLocaleMeta } from "@/shared/model/seoMeta";
 import {
   buildFeedHref,
@@ -43,18 +46,13 @@ function ProfilePageContent() {
       window.removeEventListener(PRODUCT_ROUTE_CHANGE_EVENT, syncLocale);
     };
   }, []);
-  const t = useMemo(
-    () => (key: MessageKey, params?: Record<string, string | number>) =>
-      translate(locale, key, params),
-    [locale],
-  );
+  const t = useMemo(() => createProductTranslator(locale), [locale]);
   const route = readProductRoute();
   const handle = route.variant === "profile" ? (route.handle ?? "") : "";
   const canFetch = supabaseConfigured && Boolean(handle);
   const [reloadKey, setReloadKey] = useState(0);
   const [selectedItem, setSelectedItem] = useState<FeedItem | null>(null);
   const { toggleLike, onInstall, likedOf, countOf, likeError } = useFeedLikes();
-  const formatCount = (count: number) => count.toLocaleString(locale);
   const feedHref = buildFeedHref();
   const profileQuery = useQuery({
     queryKey: [...profileQueryKey(handle), reloadKey] as const,
@@ -88,21 +86,17 @@ function ProfilePageContent() {
   const isShowingLocalFallback = Boolean(
     supabaseConfigured && (!liveItems || liveItems.length === 0) && localCatalogItems.length > 0,
   );
-  const status: ProfileLoadState = !handle
-    ? "empty"
-    : !supabaseConfigured
-      ? localCatalogItems.length > 0
-        ? "ready"
-        : "empty"
-      : liveItems && liveItems.length > 0
-        ? "ready"
-        : localCatalogItems.length > 0
-          ? "ready"
-          : hasLiveError
-            ? "error"
-            : profileQuery.isPending
-              ? "loading"
-              : "empty";
+  const canUseLive = supabaseConfigured && !isShowingLocalFallback;
+  const status: ProfileLoadState =
+    items && items.length > 0
+      ? "ready"
+      : !handle || !supabaseConfigured
+        ? "empty"
+        : hasLiveError
+          ? "error"
+          : profileQuery.isPending
+            ? "loading"
+            : "empty";
 
   useEffect(() => {
     if (handle) {
@@ -118,6 +112,15 @@ function ProfilePageContent() {
   }, [handle, locale, t]);
 
   const itemCount = items?.length ?? 0;
+  const errorPanel = (
+    <ProductStatePanel
+      tone="error"
+      eyebrow={t("profile.errorEyebrow")}
+      title={t("profile.errorTitle")}
+      description={t("profile.errorDescription")}
+      action={{ label: t("feed.reload"), onClick: () => setReloadKey((v) => v + 1) }}
+    />
+  );
 
   return (
     <div className={pageStyles.page}>
@@ -135,26 +138,13 @@ function ProfilePageContent() {
             <p className={pageStyles.profileSummary}>
               {status === "error"
                 ? t("profile.errorInline")
-                : t("profile.publishedCount", { count: formatCount(itemCount) })}
+                : t("profile.publishedCount", { count: itemCount.toLocaleString(locale) })}
             </p>
           )}
         </header>
 
         {hasLiveError && isShowingLocalFallback && (
-          <div className={pageStyles.stateBlock}>
-            <ProductStatePanel
-              tone="error"
-              eyebrow={t("profile.errorEyebrow")}
-              title={t("profile.errorTitle")}
-              description={t("profile.errorDescription")}
-              action={{
-                label: t("feed.reload"),
-                onClick: () => {
-                  setReloadKey((v) => v + 1);
-                },
-              }}
-            />
-          </div>
+          <div className={pageStyles.stateBlock}>{errorPanel}</div>
         )}
 
         {status === "loading" ? (
@@ -165,23 +155,12 @@ function ProfilePageContent() {
             description={t("profile.loadingDescription", { handle: handle || "?" })}
           />
         ) : status === "error" ? (
-          <ProductStatePanel
-            tone="error"
-            eyebrow={t("profile.errorEyebrow")}
-            title={t("profile.errorTitle")}
-            description={t("profile.errorDescription")}
-            action={{
-              label: t("feed.reload"),
-              onClick: () => {
-                setReloadKey((v) => v + 1);
-              },
-            }}
-          />
+          errorPanel
         ) : items && items.length > 0 ? (
           <section className={pageStyles.profileGrid}>
             {items.map((item, index) => {
               const id = item.recipe.id;
-              const interactive = Boolean(supabaseConfigured && !isShowingLocalFallback && id);
+              const interactive = Boolean(canUseLive && id);
               return (
                 <FeedThemeCard
                   locale={locale}
@@ -212,20 +191,14 @@ function ProfilePageContent() {
           <ThemeDetailModal
             locale={locale}
             item={selectedItem}
-            interactive={Boolean(
-              supabaseConfigured && !isShowingLocalFallback && selectedItem.recipe.id,
-            )}
+            interactive={Boolean(canUseLive && selectedItem.recipe.id)}
             liked={likedOf(selectedItem.recipe.id)}
             displayLikes={
-              supabaseConfigured && !isShowingLocalFallback
-                ? countOf(selectedItem.recipe.id, selectedItem.likes)
-                : selectedItem.likes
+              canUseLive ? countOf(selectedItem.recipe.id, selectedItem.likes) : selectedItem.likes
             }
-            webview={false}
             onClose={() => setSelectedItem(null)}
             onToggleLike={toggleLike}
             onInstall={onInstall}
-            onApply={() => false}
             onDeleted={(id) => reflectDeletedTheme(queryClient, id, selectedItem.handle)}
             t={t}
           />

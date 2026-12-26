@@ -1,16 +1,14 @@
+// Community theme gallery: browse, filter, preview, like, and remix themes.
+// Entry point for the feed; holds route/history state and wires data hooks to UI.
+// - Pages: FeedLanding.tsx (feed), ProfilePage.tsx (author profile), ThemeDetail.tsx (share page)
+// - State: useThemeFeed.ts (paging/query), useFeedLikes.ts (optimistic likes), feedSamples.ts (catalog)
+// - UI parts: components/ (FeedThemeGrid, FeedThemeCard, ThemeDetailModal, FeedFilterBar, FeedControls)
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useThemeFeed } from "@/features/gallery/useThemeFeed";
 import { reflectDeletedTheme } from "@/features/gallery/serverStateQueryClient";
-import { encodeRecipeParam, recipeToPalette } from "@/shared/domain/themeRecipe";
-import {
-  deleteThemeAnon,
-  supabaseConfigured,
-  type FeedFilters,
-  type FeedSort,
-} from "@/shared/infra/supabaseFeed";
+import { supabaseConfigured, type FeedFilters, type FeedSort } from "@/shared/infra/supabaseFeed";
 import { isGithubAuthEnabled } from "@/shared/infra/supabaseConfig";
-import { getAnonDeleteToken, hasAnonDeleteToken } from "@/shared/infra/anonDeleteTokens";
 import { fetchHandle, isSignedIn, signOut } from "@/shared/infra/supabaseAuth";
 import { useFeedLikes } from "@/features/gallery/useFeedLikes";
 import { applyEncodedRecipeToVsCodeHost } from "@/shared/infra/vscodeLiveApplyHost";
@@ -18,7 +16,7 @@ import { loadLocale } from "@/shared/infra/storage";
 import type { Locale } from "@/shared/model/i18n";
 import { DEFAULT_SITE_URL, getSeoLocaleMeta } from "@/shared/model/seoMeta";
 import { applyPageMeta } from "@/features/gallery/pageMeta";
-import { Button, PreviewFrame } from "@/shared/ui";
+import { Button } from "@/shared/ui";
 import {
   matchesFilters,
   SAMPLE,
@@ -30,7 +28,6 @@ import { ProductStatePanel } from "@/features/gallery/ProductStatePanel";
 import { EnsureServerStateProvider } from "@/features/gallery/serverStateQueries";
 import {
   buildFeedHref,
-  buildProfileHref,
   buildStudioHref,
   navigateProductHref,
   PRODUCT_BEFORE_NAVIGATION,
@@ -39,23 +36,17 @@ import {
 } from "@/shared/infra/productRoute";
 import {
   createProductTranslator,
-  defaultProductTranslator,
   FeedControls,
   FeedFilterBar,
   FeedSkeletonGrid,
   FeedThemeGrid,
-  HeartIcon,
   HUE_FILTERS,
-  moodLabel,
-  RemixIcon,
-  resolveCodeSpecimen,
-  type ProductTranslator,
+  ThemeDetailModal,
   type HueFilterKey,
 } from "@/features/gallery/components";
 import styles from "./FeedLanding.module.css";
 
 const LOCAL_PAGE_SIZE = 18;
-const LOCAL_VISIBLE_STEP = 18;
 const FEED_HISTORY_STATE_KEY = "huefyFeedState";
 // Read once: Safari recalculates timeOrigin, so later reads can differ on the same page.
 const DOCUMENT_START = performance.timeOrigin;
@@ -74,6 +65,9 @@ type FeedHistorySnapshot = {
 
 const VALID_FEED_SORTS: ReadonlySet<string> = new Set(["Trending", "Recent", "Popular"]);
 const VALID_HUE_FILTERS: ReadonlySet<string> = new Set(HUE_FILTERS.map((filter) => filter.key));
+
+const readFiniteMin = (value: unknown, min: number, fallback: number) =>
+  typeof value === "number" && Number.isFinite(value) && value >= min ? value : fallback;
 
 const readFeedHistorySnapshot = (webview: boolean): FeedHistorySnapshot | null => {
   if (webview || typeof window === "undefined") return null;
@@ -94,295 +88,11 @@ const readFeedHistorySnapshot = (webview: boolean): FeedHistorySnapshot | null =
     queryInput: typeof c.queryInput === "string" ? c.queryInput : "",
     query: typeof c.query === "string" ? c.query : "",
     liveVisibleCount: typeof c.liveVisibleCount === "number" ? c.liveVisibleCount : 0,
-    localVisibleCount:
-      typeof c.localVisibleCount === "number" &&
-      Number.isFinite(c.localVisibleCount) &&
-      c.localVisibleCount >= LOCAL_PAGE_SIZE
-        ? c.localVisibleCount
-        : LOCAL_PAGE_SIZE,
+    localVisibleCount: readFiniteMin(c.localVisibleCount, LOCAL_PAGE_SIZE, LOCAL_PAGE_SIZE),
     appearance: c.appearance === "light" ? "light" : "dark",
-    scrollTop:
-      typeof c.scrollTop === "number" && Number.isFinite(c.scrollTop) && c.scrollTop > 0
-        ? c.scrollTop
-        : 0,
+    scrollTop: readFiniteMin(c.scrollTop, 0, 0),
   };
 };
-
-const FOCUSABLE_SELECTOR = [
-  "a[href]",
-  "button:not([disabled])",
-  "input:not([disabled])",
-  "select:not([disabled])",
-  "textarea:not([disabled])",
-  "[tabindex]:not([tabindex='-1'])",
-].join(", ");
-
-export function ThemeDetailModal({
-  item,
-  liked,
-  displayLikes,
-  interactive,
-  webview,
-  onClose,
-  onToggleLike,
-  onInstall,
-  onApply,
-  onDeleted,
-  t = defaultProductTranslator,
-  locale = "en",
-}: {
-  item: FeedItem;
-  liked: boolean;
-  displayLikes: number;
-  interactive: boolean;
-  webview: boolean;
-  onClose: () => void;
-  onToggleLike: (id?: string) => void;
-  onInstall: (id?: string) => void;
-  onApply: (recipeParam: string, id?: string) => boolean | void;
-  onDeleted?: (themeId: string) => void;
-  t?: ProductTranslator;
-  locale?: Locale;
-}) {
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
-  const canDelete = Boolean(
-    !webview && interactive && item.recipe.id && hasAnonDeleteToken(item.recipe.id),
-  );
-
-  const handleDelete = async () => {
-    const themeId = item.recipe.id;
-    if (!themeId || deleting) return;
-    if (!confirmDelete) {
-      setConfirmDelete(true);
-      setDeleteError(null);
-      return;
-    }
-    const token = getAnonDeleteToken(themeId);
-    if (!token) {
-      setConfirmDelete(false);
-      return;
-    }
-    setDeleting(true);
-    setDeleteError(null);
-    try {
-      await deleteThemeAnon(themeId, token);
-      onDeleted?.(themeId);
-      onClose();
-    } catch {
-      setDeleteError(t("themeDetail.deleteFailed"));
-      setConfirmDelete(false);
-    } finally {
-      setDeleting(false);
-    }
-  };
-  const p = useMemo(() => recipeToPalette(item.recipe), [item.recipe]);
-  const paletteDots = useMemo(
-    () => [p.keyword, p.function, p.string, p.number, p.error],
-    [p.error, p.function, p.keyword, p.number, p.string],
-  );
-  const specimen = resolveCodeSpecimen(item);
-  const recipeParam = encodeRecipeParam(item.recipe);
-  const studioHref = buildStudioHref(recipeParam);
-  const authorHref = buildProfileHref(item.handle);
-  const seedLabel = item.recipe.seed.toString(16).padStart(6, "0").slice(-6).toUpperCase();
-  const itemMoodLabel = moodLabel(item.recipe.mood, t);
-  const themeName = item.recipe.name ?? t("feed.untitled");
-  const isLightTheme = item.recipe.appearance === "light";
-  const dialogRef = useRef<HTMLDivElement | null>(null);
-  const onCloseRef = useRef(onClose);
-
-  useEffect(() => {
-    onCloseRef.current = onClose;
-  }, [onClose]);
-
-  useEffect(() => {
-    const previousActiveElement =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const panel = dialogRef.current;
-    const tabbable = (root: HTMLElement) =>
-      Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-        (el) =>
-          el.tabIndex >= 0 &&
-          el.getClientRects().length > 0 &&
-          getComputedStyle(el).visibility !== "hidden",
-      );
-    if (panel) (tabbable(panel)[0] ?? panel).focus();
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onCloseRef.current();
-        return;
-      }
-      if (event.key !== "Tab") return;
-      const root = dialogRef.current;
-      if (!root) return;
-      const focusables = tabbable(root);
-      event.preventDefault();
-      if (focusables.length === 0) {
-        root.focus();
-        return;
-      }
-      const current = document.activeElement;
-      const currentIndex = current instanceof HTMLElement ? focusables.indexOf(current) : -1;
-      if (currentIndex === -1) {
-        (event.shiftKey ? focusables[focusables.length - 1] : focusables[0]).focus();
-        return;
-      }
-      const nextIndex = event.shiftKey
-        ? (currentIndex - 1 + focusables.length) % focusables.length
-        : (currentIndex + 1) % focusables.length;
-      focusables[nextIndex].focus();
-    };
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    window.addEventListener("keydown", onKeyDown, true);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      window.removeEventListener("keydown", onKeyDown, true);
-      if (previousActiveElement && document.contains(previousActiveElement)) {
-        previousActiveElement.focus();
-      }
-    };
-  }, []);
-
-  return (
-    <div
-      className={styles.modalBackdrop}
-      role="presentation"
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-    >
-      <div
-        ref={dialogRef}
-        className={styles.modalPanel}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="feed-theme-detail-title"
-        tabIndex={-1}
-      >
-        <header className={styles.modalHeader}>
-          <div>
-            <h2 id="feed-theme-detail-title" className={styles.modalTitle}>
-              {themeName}
-            </h2>
-            <div className={styles.modalMeta}>
-              {item.handle === "community" ? (
-                <span>{t("feed.communityAuthor")}</span>
-              ) : (
-                <a
-                  href={authorHref}
-                  className={styles.modalAuthorLink}
-                  onClick={(event) => navigateProductHref(event, authorHref)}
-                >
-                  @{item.handle}
-                </a>
-              )}
-              <span>
-                {t(isLightTheme ? "composer.appearanceLight" : "composer.appearanceDark")}
-              </span>
-              <span>{itemMoodLabel}</span>
-              <span>H{item.recipe.hue}</span>
-              <span>#{seedLabel}</span>
-              <span>
-                {t("feed.installsCount", { count: item.installs.toLocaleString(locale) })}
-              </span>
-            </div>
-          </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            className={styles.modalClose}
-            aria-label={t("feed.closeDetail")}
-            onClick={onClose}
-          >
-            ×
-          </Button>
-        </header>
-        <div className={styles.modalBody}>
-          <PreviewFrame
-            palette={p}
-            paletteDots={paletteDots}
-            isLightTheme={isLightTheme}
-            fileName={specimen.fileName}
-            size="lg"
-            surface="flush"
-            className={styles.modalPreview}
-            aria-label={t("feed.codePreview", { theme: themeName })}
-          >
-            {specimen.render(p)}
-          </PreviewFrame>
-        </div>
-        <footer className={styles.modalFooter}>
-          {canDelete && (
-            <Button
-              type="button"
-              variant="ghost"
-              tone="danger"
-              className={styles.modalActionBtn}
-              disabled={deleting}
-              onClick={() => void handleDelete()}
-            >
-              {deleting
-                ? t("themeDetail.deleting")
-                : confirmDelete
-                  ? t("themeDetail.deleteConfirm")
-                  : t("themeDetail.delete")}
-            </Button>
-          )}
-          {deleteError && (
-            <span role="alert" className={styles.loadMoreError}>
-              {deleteError}
-            </span>
-          )}
-          <Button
-            type="button"
-            variant="secondary"
-            tone={liked ? "danger" : "neutral"}
-            className={styles.modalActionBtn}
-            onClick={() => interactive && onToggleLike(item.recipe.id)}
-            disabled={!interactive}
-            aria-pressed={liked}
-          >
-            <HeartIcon filled={liked} className={styles.actionIcon} />
-            <span>{t("feed.like")}</span>
-            <span className={styles.actionCount}>{displayLikes.toLocaleString(locale)}</span>
-          </Button>
-          {webview ? (
-            <Button
-              type="button"
-              variant="primary"
-              className={styles.modalActionBtn}
-              aria-label={t("feed.applyAria", { theme: themeName })}
-              onClick={() => {
-                onApply(recipeParam, item.recipe.id);
-                onInstall(item.recipe.id);
-              }}
-            >
-              {t("feed.apply")}
-            </Button>
-          ) : (
-            <Button
-              href={studioHref}
-              variant="primary"
-              className={styles.modalActionBtn}
-              aria-label={`${t("feed.remix")}: ${themeName}`}
-              onClick={(event) => {
-                if (navigateProductHref(event, studioHref)) onInstall(item.recipe.id);
-              }}
-            >
-              <RemixIcon className={styles.actionIcon} />
-              <span>{t("feed.remix")}</span>
-            </Button>
-          )}
-        </footer>
-      </div>
-    </div>
-  );
-}
 
 export function FeedLanding({ webview = false }: { webview?: boolean } = {}) {
   return (
@@ -399,9 +109,7 @@ function FeedLandingContent({ webview = false }: { webview?: boolean } = {}) {
 
   useEffect(() => {
     if (webview || typeof window === "undefined") return;
-    const syncLocale = () => {
-      setLocale(loadLocale());
-    };
+    const syncLocale = () => setLocale(loadLocale());
     window.addEventListener("popstate", syncLocale);
     window.addEventListener(PRODUCT_ROUTE_CHANGE_EVENT, syncLocale);
     return () => {
@@ -414,13 +122,11 @@ function FeedLandingContent({ webview = false }: { webview?: boolean } = {}) {
     if (webview) return;
     const seo = getSeoLocaleMeta(locale);
     const route = readProductRoute();
-    const pathname = typeof window !== "undefined" ? (window.location?.pathname ?? "/") : "/";
-    const isThemesSubpath = /\/themes\/?$/i.test(pathname);
-    const canonicalPath = route.locale
-      ? `/${seo.slug}${isThemesSubpath ? "/themes" : ""}`
-      : isThemesSubpath
-        ? "/themes"
-        : "/";
+    const isThemesSubpath = /\/themes\/?$/i.test(
+      typeof window !== "undefined" ? (window.location?.pathname ?? "/") : "/",
+    );
+    const canonicalPath =
+      `${route.locale ? `/${seo.slug}` : ""}${isThemesSubpath ? "/themes" : ""}` || "/";
     applyPageMeta({
       title: seo.landing.title,
       description: seo.landing.description,
@@ -429,22 +135,21 @@ function FeedLandingContent({ webview = false }: { webview?: boolean } = {}) {
       ogLocale: seo.ogLocale,
     });
   }, [locale, webview]);
+
   const [initialSnapshot] = useState<FeedHistorySnapshot | null>(() =>
     readFeedHistorySnapshot(webview),
   );
-  const [sort, setSort] = useState<FeedSort>(() => initialSnapshot?.sort ?? "Popular");
-  const [hueFilter, setHueFilter] = useState<HueFilterKey>(
-    () => initialSnapshot?.hueFilter ?? "all",
-  );
-  const [queryInput, setQueryInput] = useState(() => initialSnapshot?.queryInput ?? "");
-  const [query, setQuery] = useState(() => initialSnapshot?.query ?? "");
+  const [sort, setSort] = useState<FeedSort>(initialSnapshot?.sort ?? "Popular");
+  const [hueFilter, setHueFilter] = useState<HueFilterKey>(initialSnapshot?.hueFilter ?? "all");
+  const [queryInput, setQueryInput] = useState(initialSnapshot?.queryInput ?? "");
+  const [query, setQuery] = useState(initialSnapshot?.query ?? "");
   const [localVisibleCount, setLocalVisibleCount] = useState(
-    () => initialSnapshot?.localVisibleCount ?? LOCAL_PAGE_SIZE,
+    initialSnapshot?.localVisibleCount ?? LOCAL_PAGE_SIZE,
   );
   const [selectedItem, setSelectedItem] = useState<FeedItem | null>(null);
   const [handle, setHandle] = useState<string | null>(null);
   const [appearance, setAppearance] = useState<"dark" | "light">(
-    () => initialSnapshot?.appearance ?? "dark",
+    initialSnapshot?.appearance ?? "dark",
   );
   const pendingScrollTopRef = useRef<number | null>(
     initialSnapshot && initialSnapshot.scrollTop > 0 ? initialSnapshot.scrollTop : null,
@@ -452,25 +157,18 @@ function FeedLandingContent({ webview = false }: { webview?: boolean } = {}) {
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
   const { toggleLike, onInstall, likedOf, deltaOf, countOf, likeError } = useFeedLikes();
 
-  const activeHueFilter = HUE_FILTERS.find((filter) => filter.key === hueFilter) ?? HUE_FILTERS[0];
-
+  const {
+    hueMin,
+    hueMax,
+    hueWrap,
+    monoOnly = false,
+  } = HUE_FILTERS.find((filter) => filter.key === hueFilter) ?? HUE_FILTERS[0];
   const feedFilters = useMemo<FeedFilters>(
-    () => ({
-      hueMin: activeHueFilter.hueMin,
-      hueMax: activeHueFilter.hueMax,
-      hueWrap: activeHueFilter.hueWrap,
-      query,
-    }),
-    [activeHueFilter.hueMax, activeHueFilter.hueMin, activeHueFilter.hueWrap, query],
+    () => ({ hueMin, hueMax, hueWrap, query }),
+    [hueMax, hueMin, hueWrap, query],
   );
-
-  const monoOnly = Boolean(activeHueFilter.monoOnly);
-
   const localFilters = useMemo<SampleFilters>(
-    () => ({
-      ...feedFilters,
-      monoOnly,
-    }),
+    () => ({ ...feedFilters, monoOnly }),
     [feedFilters, monoOnly],
   );
 
@@ -488,12 +186,11 @@ function FeedLandingContent({ webview = false }: { webview?: boolean } = {}) {
   const loadMoreError = loadMoreFailed ? t("feed.loadMoreError") : null;
 
   useEffect(() => {
+    if (!isGithubAuthEnabled() || !isSignedIn()) return;
     let active = true;
-    if (isGithubAuthEnabled() && isSignedIn()) {
-      void fetchHandle().then((resolved) => {
-        if (active) setHandle(resolved);
-      });
-    }
+    void fetchHandle().then((resolved) => {
+      if (active) setHandle(resolved);
+    });
     return () => {
       active = false;
     };
@@ -509,11 +206,9 @@ function FeedLandingContent({ webview = false }: { webview?: boolean } = {}) {
   );
   const filteredDbItems = useMemo(() => {
     if (!dbItems) return null;
-    if (!monoOnly && feedFilters.hueMin == null && feedFilters.hueMax == null) {
-      return dbItems;
-    }
+    if (!monoOnly && hueMin == null && hueMax == null) return dbItems;
     return dbItems.filter((item) => matchesFilters(item, localFilters));
-  }, [dbItems, feedFilters.hueMax, feedFilters.hueMin, localFilters, monoOnly]);
+  }, [dbItems, hueMax, hueMin, localFilters, monoOnly]);
 
   const showingStaleLive = supabaseConfigured && loadState === "loading" && dbItems !== null;
   const showingStaleAfterError = supabaseConfigured && loadState === "error" && dbItems !== null;
@@ -522,6 +217,7 @@ function FeedLandingContent({ webview = false }: { webview?: boolean } = {}) {
     () => (filteredDbItems ? items : items.slice(0, localVisibleCount)),
     [filteredDbItems, items, localVisibleCount],
   );
+
   // Keep filters and paging on this history entry only, not on a fresh Feed visit.
   useEffect(() => {
     if (webview) return;
@@ -573,6 +269,7 @@ function FeedLandingContent({ webview = false }: { webview?: boolean } = {}) {
     });
     return () => window.cancelAnimationFrame(frame);
   }, [dbItems, initialSnapshot, isLoadingMore, liveHasMore, loadMoreFailed, loadNext, loadState]);
+
   const likesById = useMemo(() => {
     const map = new Map<string, number>();
     for (const item of visibleItems) {
@@ -584,30 +281,29 @@ function FeedLandingContent({ webview = false }: { webview?: boolean } = {}) {
     (id?: string) => {
       if (!id) return 0;
       const base = likesById.get(id);
-      if (base === undefined) return deltaOf(id);
-      return countOf(id, base) - base;
+      return base === undefined ? deltaOf(id) : countOf(id, base) - base;
     },
     [countOf, deltaOf, likesById],
   );
   const totalItems = filteredDbItems ? (liveTotalCount ?? items.length) : items.length;
   const hasMore = filteredDbItems ? liveHasMore : visibleItems.length < items.length;
   const hasActiveFilters = query.length > 0 || hueFilter !== "all";
-  const noResultsTitle = query
+  const emptyTitle = query
     ? t("feed.noResultsTitleWithQuery", { query })
-    : hueFilter !== "all"
-      ? t("feed.noResultsTitleWithFilter")
-      : t("feed.noResultsTitle");
-  const noResultsDescription = query
-    ? t("feed.noResultsDescriptionWithQuery")
-    : hueFilter !== "all"
-      ? t("feed.noResultsDescriptionWithFilter")
-      : t("feed.noResultsDescription");
+    : t(hueFilter !== "all" ? "feed.noResultsTitleWithFilter" : "feed.noThemesTitle");
+  const emptyDescription = t(
+    query
+      ? "feed.noResultsDescriptionWithQuery"
+      : hueFilter !== "all"
+        ? "feed.noResultsDescriptionWithFilter"
+        : "feed.noThemesDescription",
+  );
 
   const loadMore = useCallback(() => {
     if (dbItems) {
       if (liveHasMore) void loadNext({ cancelRefetch: false });
     } else {
-      setLocalVisibleCount((count) => Math.min(count + LOCAL_VISIBLE_STEP, items.length));
+      setLocalVisibleCount((count) => Math.min(count + LOCAL_PAGE_SIZE, items.length));
     }
   }, [dbItems, items.length, liveHasMore, loadNext]);
 
@@ -616,12 +312,9 @@ function FeedLandingContent({ webview = false }: { webview?: boolean } = {}) {
     if (!dbItems || !hasMore || isLoadingMore || loadMoreError) return;
     const node = loadMoreRef.current;
     if (!node || typeof IntersectionObserver === "undefined") return;
-
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          void loadMore();
-        }
+        if (entries.some((entry) => entry.isIntersecting)) void loadMore();
       },
       { rootMargin: "720px 0px" },
     );
@@ -629,29 +322,44 @@ function FeedLandingContent({ webview = false }: { webview?: boolean } = {}) {
     return () => observer.disconnect();
   }, [dbItems, hasMore, isLoadingMore, loadMore, loadMoreError]);
 
+  const localCount = { count: localItems.length.toLocaleString(locale) };
   const feedLabel =
     loadState === "loading"
       ? showingStaleLive
         ? t("feed.status.loadingStale")
-        : t("feed.status.loadingLocal", { count: localItems.length.toLocaleString(locale) })
+        : t("feed.status.loadingLocal", localCount)
       : loadState === "error"
         ? showingStaleAfterError
           ? t("feed.status.errorStale")
-          : t("feed.status.errorLocal", { count: localItems.length.toLocaleString(locale) })
+          : t("feed.status.errorLocal", localCount)
         : live
           ? t("feed.status.live")
-          : t("feed.status.local", { count: localItems.length.toLocaleString(locale) });
+          : t("feed.status.local", localCount);
 
   const studioHomeHref = buildStudioHref();
   const feedHref = buildFeedHref();
-  const loadMoreLabel = isLoadingMore
-    ? t("feed.loadingMore")
-    : loadMoreError
-      ? t("feed.retry")
-      : t("feed.loadMoreCount", {
-          shown: visibleItems.length.toLocaleString(locale),
-          total: totalItems.toLocaleString(locale),
-        });
+  const isDark = appearance === "dark";
+  const updateFilter = <T,>(cur: T, next: T, set: (value: T) => void) => {
+    if (next !== cur) setLocalVisibleCount(LOCAL_PAGE_SIZE);
+    set(next);
+  };
+  const renderLoadMore = (idleLabel: string) =>
+    hasMore && (
+      <div className={styles.loadMoreBlock}>
+        {loadMoreError && <span className={styles.loadMoreError}>{loadMoreError}</span>}
+        <Button
+          type="button"
+          variant="secondary"
+          tone="neutral"
+          className={styles.loadMoreBtn}
+          data-testid="feed-load-more"
+          onClick={() => void loadMore()}
+          disabled={isLoadingMore}
+        >
+          {isLoadingMore ? t("feed.loadingMore") : loadMoreError ? t("feed.retry") : idleLabel}
+        </Button>
+      </div>
+    );
 
   return (
     <div
@@ -688,14 +396,12 @@ function FeedLandingContent({ webview = false }: { webview?: boolean } = {}) {
                 size="sm"
                 className={styles.themeToggleBtn}
                 data-testid="feed-theme-toggle"
-                aria-label={
-                  appearance === "dark" ? t("feed.switchToLightMode") : t("feed.switchToDarkMode")
-                }
-                aria-pressed={appearance === "light"}
-                title={appearance === "dark" ? t("feed.lightMode") : t("feed.darkMode")}
+                aria-label={t(isDark ? "feed.switchToLightMode" : "feed.switchToDarkMode")}
+                aria-pressed={!isDark}
+                title={t(isDark ? "feed.lightMode" : "feed.darkMode")}
                 onClick={() => setAppearance((cur) => (cur === "dark" ? "light" : "dark"))}
               >
-                {appearance === "dark" ? (
+                {isDark ? (
                   <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                     <circle cx="8" cy="8" r="3.1" stroke="currentColor" strokeWidth="1.35" />
                     <path
@@ -729,10 +435,7 @@ function FeedLandingContent({ webview = false }: { webview?: boolean } = {}) {
               sort={sort}
               webview={webview}
               t={t}
-              onSortChange={(nextSort) => {
-                if (nextSort !== sort) setLocalVisibleCount(LOCAL_PAGE_SIZE);
-                setSort(nextSort);
-              }}
+              onSortChange={(nextSort) => updateFilter(sort, nextSort, setSort)}
               onLogout={() => {
                 signOut();
                 setHandle(null);
@@ -746,19 +449,12 @@ function FeedLandingContent({ webview = false }: { webview?: boolean } = {}) {
               shortcutDisabled={Boolean(selectedItem)}
               webview={webview}
               t={t}
-              onHueFilterChange={(hue) => {
-                if (hue !== hueFilter) setLocalVisibleCount(LOCAL_PAGE_SIZE);
-                setHueFilter(hue);
-              }}
+              onHueFilterChange={(hue) => updateFilter(hueFilter, hue, setHueFilter)}
               onQueryInputChange={setQueryInput}
-              onQuerySubmit={(value) => {
-                if (value !== query) setLocalVisibleCount(LOCAL_PAGE_SIZE);
-                setQuery(value);
-              }}
+              onQuerySubmit={(value) => updateFilter(query, value, setQuery)}
               onQueryClear={() => {
-                if (query) setLocalVisibleCount(LOCAL_PAGE_SIZE);
                 setQueryInput("");
-                setQuery("");
+                updateFilter(query, "", setQuery);
               }}
             />
           </section>
@@ -768,18 +464,13 @@ function FeedLandingContent({ webview = false }: { webview?: boolean } = {}) {
               <ProductStatePanel
                 tone="error"
                 eyebrow={t("feed.liveErrorEyebrow")}
-                title={
-                  showingStaleAfterError ? t("feed.errorStaleTitle") : t("feed.errorLocalTitle")
-                }
-                description={
+                title={t(showingStaleAfterError ? "feed.errorStaleTitle" : "feed.errorLocalTitle")}
+                description={t(
                   showingStaleAfterError
-                    ? t("feed.errorStaleDescription")
-                    : t("feed.errorLocalDescription")
-                }
-                action={{
-                  label: t("feed.reload"),
-                  onClick: () => void reload(),
-                }}
+                    ? "feed.errorStaleDescription"
+                    : "feed.errorLocalDescription",
+                )}
+                action={{ label: t("feed.reload"), onClick: () => void reload() }}
               />
             </div>
           )}
@@ -804,21 +495,11 @@ function FeedLandingContent({ webview = false }: { webview?: boolean } = {}) {
               {dbItems && hasMore && (
                 <div ref={loadMoreRef} className={styles.loadMoreSentinel} aria-hidden="true" />
               )}
-              {hasMore && (
-                <div className={styles.loadMoreBlock}>
-                  {loadMoreError && <span className={styles.loadMoreError}>{loadMoreError}</span>}
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    tone="neutral"
-                    className={styles.loadMoreBtn}
-                    data-testid="feed-load-more"
-                    onClick={() => void loadMore()}
-                    disabled={isLoadingMore}
-                  >
-                    {loadMoreLabel}
-                  </Button>
-                </div>
+              {renderLoadMore(
+                t("feed.loadMoreCount", {
+                  shown: visibleItems.length.toLocaleString(locale),
+                  total: totalItems.toLocaleString(locale),
+                }),
               )}
             </>
           ) : loadState === "error" ? null : (
@@ -826,38 +507,15 @@ function FeedLandingContent({ webview = false }: { webview?: boolean } = {}) {
               <ProductStatePanel
                 tone="empty"
                 eyebrow={t(hasActiveFilters ? "feed.noResultsEyebrow" : "feed.noThemesEyebrow")}
-                title={hasActiveFilters ? noResultsTitle : t("feed.noThemesTitle")}
-                description={
-                  hasActiveFilters ? noResultsDescription : t("feed.noThemesDescription")
-                }
+                title={emptyTitle}
+                description={emptyDescription}
                 action={
-                  hasMore
+                  hasMore || webview
                     ? undefined
-                    : webview
-                      ? undefined
-                      : { label: t("feed.openStudio"), href: buildStudioHref() }
+                    : { label: t("feed.openStudio"), href: studioHomeHref }
                 }
               />
-              {hasMore && (
-                <div className={styles.loadMoreBlock}>
-                  {loadMoreError && <span className={styles.loadMoreError}>{loadMoreError}</span>}
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    tone="neutral"
-                    className={styles.loadMoreBtn}
-                    data-testid="feed-load-more"
-                    onClick={() => void loadMore()}
-                    disabled={isLoadingMore}
-                  >
-                    {isLoadingMore
-                      ? t("feed.loadingMore")
-                      : loadMoreError
-                        ? t("feed.retry")
-                        : t("feed.more")}
-                  </Button>
-                </div>
-              )}
+              {renderLoadMore(t("feed.more"))}
             </div>
           )}
           {selectedItem && (
