@@ -45,7 +45,6 @@
     "onStartupFinished",
     "onUri",
     "onCommand:huefy.openPanel",
-    "onCommand:huefy.openFocusPanel",
     "onCommand:huefy.revertAppliedTheme",
     "onWebviewPanel:huefy.panel"
   ],
@@ -55,10 +54,6 @@
       {
         "command": "huefy.openPanel",
         "title": "%command.studio%"
-      },
-      {
-        "command": "huefy.openFocusPanel",
-        "title": "%command.focus%"
       },
       {
         "command": "huefy.revertAppliedTheme",

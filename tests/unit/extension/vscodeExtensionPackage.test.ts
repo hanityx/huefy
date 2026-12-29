@@ -23,7 +23,6 @@ describe("VS Code extension package scripts", () => {
       "onStartupFinished",
       "onUri",
       "onCommand:huefy.openPanel",
-      "onCommand:huefy.openFocusPanel",
       "onCommand:huefy.revertAppliedTheme",
       "onWebviewPanel:huefy.panel",
     ]);
@@ -31,11 +30,7 @@ describe("VS Code extension package scripts", () => {
     expect(activationEvents).not.toContain("onCommand:huefy.applyPreviewTypography");
     expect(activationEvents).not.toContain("onCommand:huefy.openTestSamples");
 
-    expect(commands).toEqual([
-      "huefy.openPanel",
-      "huefy.openFocusPanel",
-      "huefy.revertAppliedTheme",
-    ]);
+    expect(commands).toEqual(["huefy.openPanel", "huefy.revertAppliedTheme"]);
 
     const defaultNls = JSON.parse(
       readFileSync("extensions/vscode/package.nls.json", "utf8"),
@@ -47,7 +42,6 @@ describe("VS Code extension package scripts", () => {
       })),
     ).toEqual([
       { command: "huefy.openPanel", title: "Huefy: Live Studio" },
-      { command: "huefy.openFocusPanel", title: "Huefy: Open Focus Panel" },
       { command: "huefy.revertAppliedTheme", title: "Huefy: Revert Applied Theme" },
     ]);
   });

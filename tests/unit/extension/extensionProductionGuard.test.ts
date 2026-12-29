@@ -142,7 +142,6 @@ import { createStudioDraftStorage } from "../../../extensions/vscode/src/host/st
 import { createPanelController } from "../../../extensions/vscode/src/controllers/panelController";
 
 const QA_ENV_KEYS = [
-  "HUEFY_AUTO_OPEN_FOCUS_PANEL",
   "HUEFY_AUTO_APPLY_PREVIEW_TYPOGRAPHY",
   "HUEFY_AUTO_APPLY_QA_FULL_THEME",
   "HUEFY_AUTO_REVERT_APPLIED_THEME",
@@ -191,7 +190,6 @@ describe("VS Code extension production QA guard", () => {
   });
 
   it("gates QA commands, test handles, and auto-QA env vars out of ExtensionMode.Production", async () => {
-    process.env.HUEFY_AUTO_OPEN_FOCUS_PANEL = "1";
     process.env.HUEFY_AUTO_APPLY_PREVIEW_TYPOGRAPHY = "1";
     process.env.HUEFY_AUTO_APPLY_QA_FULL_THEME = "1";
     process.env.HUEFY_AUTO_REVERT_APPLIED_THEME = "1";
@@ -200,7 +198,6 @@ describe("VS Code extension production QA guard", () => {
 
     expect(api).toBeUndefined();
     expect(Array.from(vscodeMocks.registeredCommands.keys()).sort()).toEqual([
-      "huefy.openFocusPanel",
       "huefy.openPanel",
       "huefy.revertAppliedTheme",
     ]);
@@ -228,7 +225,7 @@ describe("VS Code extension production QA guard", () => {
     await vi.runAllTimersAsync();
     expect(vscodeMocks.createWebviewPanel).toHaveBeenCalledExactlyOnceWith(
       "huefy.panel",
-      "Huefy Live Apply",
+      "Huefy",
       { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
       expect.any(Object),
     );
@@ -252,20 +249,11 @@ describe("VS Code extension production QA guard", () => {
     await vi.runAllTimersAsync();
     expect(vscodeMocks.createWebviewPanel).toHaveBeenCalledExactlyOnceWith(
       "huefy.panel",
-      "Huefy Live Apply",
+      "Huefy",
       { viewColumn: 2, preserveFocus: false },
       expect.any(Object),
     );
     expect(vscodeMocks.tabGroups.close).toHaveBeenCalledWith(tabs, true);
-  });
-
-  it("does not mark Studio opened when the user cancels Focus", async () => {
-    const context = makeExtensionContext(vscode.ExtensionMode.Production);
-    activate(context);
-    vscodeMocks.executeCommand.mockResolvedValueOnce(false);
-    await vscodeMocks.registeredCommands.get("huefy.openFocusPanel")?.();
-    expect(vscodeMocks.createWebviewPanel).not.toHaveBeenCalled();
-    expect(context.globalState.update).not.toHaveBeenCalledWith("huefy.studioOpened", true);
   });
 
   it("lets an explicit panel command take precedence over first-run opening", async () => {
@@ -278,22 +266,16 @@ describe("VS Code extension production QA guard", () => {
     expect(vscodeMocks.executeCommand).not.toHaveBeenCalled();
   });
 
-  it("allows QA commands, test handles, and auto-open env var in ExtensionMode.Test", async () => {
-    process.env.HUEFY_AUTO_OPEN_FOCUS_PANEL = "1";
-
+  it("allows QA commands and test handles in ExtensionMode.Test", async () => {
     const api = activate(makeExtensionContext(vscode.ExtensionMode.Test));
 
     expect(api).toBeDefined();
     expect(Array.from(vscodeMocks.registeredCommands.keys()).sort()).toEqual([
       "huefy.applyPreviewTypography",
       "huefy.applyQaFullTheme",
-      "huefy.openFocusPanel",
       "huefy.openPanel",
       "huefy.revertAppliedTheme",
     ]);
-
-    await vi.advanceTimersByTimeAsync(2_000);
-    expect(vscodeMocks.createWebviewPanel).toHaveBeenCalledTimes(1);
   });
 
   it("gates HUEFY_AUTO_IMPORT_CURRENT_THEME out of ExtensionMode.Production in panelController", async () => {

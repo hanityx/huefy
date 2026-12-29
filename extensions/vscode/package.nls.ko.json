@@ -1,6 +1,5 @@
 {
   "ext.description": "글꼴 설정은 그대로 두고 VS Code 테마의 OKLCH 색상을 조정하고 적용하세요.",
-  "command.focus": "Huefy: 집중 편집 패널 열기",
   "command.studio": "Huefy: 라이브 스튜디오 열기",
   "command.revert": "Huefy: 적용한 테마 되돌리기",
   "config.iterm": "현재 iTerm2 세션에도 터미널 색상을 적용합니다."

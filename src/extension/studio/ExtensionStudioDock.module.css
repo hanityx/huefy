@@ -36,7 +36,7 @@
 
 .dockMount > :global([class*="color-composer"]) > :global([class*="color-composer-head"]) {
   display: grid;
-  grid-template-columns: auto auto 1fr;
+  grid-template-columns: auto 1fr;
   grid-template-rows: auto auto;
   justify-items: start;
   align-items: center;
@@ -216,7 +216,8 @@
 
 @media (max-width: 1280px) {
   .dockMount > :global([class*="color-composer"]:not([class*="color-composer-toast"])) {
-    gap: var(--cb-space-3);
+    width: min(var(--cb-studio-workbench-width), calc(100vw - 24px));
+    gap: var(--cb-space-2-5);
     padding: var(--cb-pad-dock-compact);
   }
 
@@ -226,17 +227,24 @@
   }
 
   .dockMount > :global([class*="color-composer"]) > :global([class*="composer-meta"]) {
-    min-width: 118px;
-    flex: 0 0 118px;
+    min-width: 114px;
+    flex: 0 0 114px;
   }
 
   .dockMount > :global([class*="color-composer"]) > :global([class*="composer-seed-deck"]) {
-    width: 204px;
-    flex: 0 0 204px;
+    width: 184px;
+    flex: 0 0 184px;
   }
 }
 
 @media (max-width: 1180px) {
+  .dockMount :global([class*="color-field"]) {
+    inline-size: var(--cb-orb-size-mobile);
+    block-size: var(--cb-orb-size-mobile);
+  }
+}
+
+@media (max-width: 880px) {
   .dockMount > :global([class*="color-composer"]) > :global([class*="color-composer-head"]) {
     display: flex;
     flex-direction: column;
@@ -255,7 +263,7 @@
   }
 }
 
-@media (max-width: 1180px), (max-height: 300px) {
+@media (max-width: 880px), (max-height: 300px) {
   :global([data-route="extension-studio"][data-composer-layout="dock"])
     .dockMount
     :global([class*="composer-meta-kicker"]) {

@@ -1,6 +1,5 @@
 {
   "ext.description": "Tune and apply OKLCH editor themes in VS Code without overwriting your fonts.",
-  "command.focus": "Huefy: Open Focus Panel",
   "command.studio": "Huefy: Live Studio",
   "command.revert": "Huefy: Revert Applied Theme",
   "config.iterm": "Also send terminal colors to the current iTerm2 session."

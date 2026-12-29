@@ -1,6 +1,5 @@
 {
   "ext.description": "Ajusta y aplica temas de VS Code con OKLCH sin cambiar la configuración de tus fuentes.",
-  "command.focus": "Huefy: Abrir el panel de edición sin distracciones",
   "command.studio": "Huefy: Abrir el estudio en vivo",
   "command.revert": "Huefy: Revertir el tema aplicado",
   "config.iterm": "Aplica también los colores del terminal a la sesión actual de iTerm2."

@@ -7,7 +7,6 @@
   "Huefy could not discard the recovery record: {0}": "No se pudo descartar el registro de recuperación: {0}",
   "The settings recovery record requires a newer Huefy version. Update Huefy before applying or reverting.": "El registro de recuperación de los ajustes requiere una versión más reciente de Huefy. Actualiza Huefy antes de aplicar o revertir cambios.",
   "Another window changed Huefy colors. Revert again to remove the latest changes for this profile.": "Otra ventana cambió los colores de Huefy. Vuelve a revertir para deshacer los últimos cambios de este perfil.",
-  "Huefy Live Apply": "Huefy: aplicación en tiempo real",
   "Huefy no longer provides a base theme. Choose one in VS Code.": "Huefy ya no incluye un tema base. Elige uno en VS Code.",
   "Choose Color Theme": "Elegir tema de color",
   "Huefy: nothing to revert.": "Huefy: no hay cambios que revertir.",

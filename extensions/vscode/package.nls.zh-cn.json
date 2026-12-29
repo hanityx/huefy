@@ -1,6 +1,5 @@
 {
   "ext.description": "在 VS Code 中用 OKLCH 调整并应用编辑器主题，不会覆盖你的字体设置。",
-  "command.focus": "Huefy: 打开专注编辑面板",
   "command.studio": "Huefy: 打开实时工作室",
   "command.revert": "Huefy: 还原已应用的主题",
   "config.iterm": "同时将终端配色应用到当前 iTerm2 会话。"

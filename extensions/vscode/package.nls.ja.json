@@ -1,6 +1,5 @@
 {
   "ext.description": "フォント設定を変えずに、VS Code のテーマを OKLCH で調整して適用できます。",
-  "command.focus": "Huefy: 集中編集パネルを開く",
   "command.studio": "Huefy: ライブスタジオを開く",
   "command.revert": "Huefy: 適用したテーマを元に戻す",
   "config.iterm": "現在の iTerm2 セッションにもターミナルの配色を反映します。"

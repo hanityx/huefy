@@ -1,6 +1,6 @@
 /* Narrow and short VS Code split responsive overrides for the composer dock. */
 
-@media (max-width: 960px) {
+@media (max-width: 1080px) {
   .dockMount > :global([class*="color-composer"]) > :global([class*="composer-seed-deck"]) {
     display: none;
   }
@@ -8,11 +8,6 @@
   .dockMount > :global([class*="color-composer"]) > :global([class*="composer-meta"]) {
     min-width: 112px;
     flex: 0 1 auto;
-  }
-
-  .dockMount :global([class*="color-field"]) {
-    inline-size: var(--cb-orb-size-mobile);
-    block-size: var(--cb-orb-size-mobile);
   }
 }
 
