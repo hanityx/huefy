@@ -75,7 +75,10 @@ describe("6-language SEO pages, sitemap, OG PNG cards, and runtime metadata", ()
 
     for (const entry of SEO_LOCALES) {
       const landingHtml = readFileSync(path.join(outDir, entry.slug, "index.html"), "utf8");
-      expect(landingHtml).toContain(`<html lang="${entry.hreflang}">`);
+      expect(landingHtml).toContain(
+        `<html lang="${entry.hreflang}" translate="no" class="notranslate">`,
+      );
+      expect(landingHtml).toContain('<meta name="google" content="notranslate" />');
       expect(landingHtml).toContain(
         `<link rel="canonical" href="https://huefy.tech/${entry.slug}" />`,
       );
@@ -124,7 +127,10 @@ describe("6-language SEO pages, sitemap, OG PNG cards, and runtime metadata", ()
         path.join(outDir, entry.slug, "studio", "index.html"),
         "utf8",
       );
-      expect(studioHtml).toContain(`<html lang="${entry.hreflang}">`);
+      expect(studioHtml).toContain(
+        `<html lang="${entry.hreflang}" translate="no" class="notranslate">`,
+      );
+      expect(studioHtml).toContain('<meta name="google" content="notranslate" />');
       expect(studioHtml).toContain(
         `<link rel="canonical" href="https://huefy.tech/${entry.slug}/studio" />`,
       );
@@ -145,7 +151,8 @@ describe("6-language SEO pages, sitemap, OG PNG cards, and runtime metadata", ()
     }
 
     const rootStudioHtml = readFileSync(path.join(outDir, "studio", "index.html"), "utf8");
-    expect(rootStudioHtml).toContain('<html lang="en">');
+    expect(rootStudioHtml).toContain('<html lang="en" translate="no" class="notranslate">');
+    expect(rootStudioHtml).toContain('<meta name="google" content="notranslate" />');
     expect(rootStudioHtml).toContain('<link rel="canonical" href="https://huefy.tech/studio" />');
     expect(rootStudioHtml).toContain(
       '<meta property="og:url" content="https://huefy.tech/studio" />',
@@ -160,7 +167,8 @@ describe("6-language SEO pages, sitemap, OG PNG cards, and runtime metadata", ()
     expect(rootStudioAlternates).toHaveLength(7);
 
     const rootThemesHtml = readFileSync(path.join(outDir, "themes", "index.html"), "utf8");
-    expect(rootThemesHtml).toContain('<html lang="en">');
+    expect(rootThemesHtml).toContain('<html lang="en" translate="no" class="notranslate">');
+    expect(rootThemesHtml).toContain('<meta name="google" content="notranslate" />');
     expect(rootThemesHtml).toContain('<link rel="canonical" href="https://huefy.tech/themes" />');
     expect(rootThemesHtml).toContain(
       '<meta property="og:url" content="https://huefy.tech/themes" />',
