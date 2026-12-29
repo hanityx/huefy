@@ -400,7 +400,7 @@ export const EN_MESSAGES = {
   "publish.submitting": "Publishing…",
   "publish.cancel": "Cancel",
   "publish.errorInvalidTitle":
-    "2–32 characters. Use at least one English letter and one more letter or digit. Spaces, dots, + and - are allowed.",
+    "Use 2–32 characters with English letters (digits, spaces, . + - allowed).",
   "publish.errorTitleNotAllowed": "Choose a different theme name.",
   "publish.errorInvalidHandle": "Use 2–24 lowercase English letters, numbers, or ._-",
   "publish.errorHandleNotAllowed": "Choose a different handle.",
@@ -419,8 +419,6 @@ export const EN_MESSAGES = {
     "Theme published. Save or back up your delete key before closing this tab.",
   "publish.memoryOnly":
     "Theme published. Save or back up your delete key before reloading or leaving this page.",
-  "publish.keepKey":
-    "Keep your delete key private. If you lose both your browser data and backup, you can’t delete your theme.",
   "publish.sessionOnly": "Only this tab can retry or delete. Back up the key before closing it.",
   "publish.retry": "Retry · {{name}}",
   "publish.expired":

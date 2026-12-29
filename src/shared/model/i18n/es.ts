@@ -428,7 +428,7 @@ export const ES_MESSAGES: Record<MessageKey, string> = {
   "publish.submitting": "Publicando…",
   "publish.cancel": "Cancelar",
   "publish.errorInvalidTitle":
-    "De 2 a 32 caracteres. Incluye una letra de la A a la Z y otra letra o número. Se admiten espacios, puntos, + y -.",
+    "Usa de 2 a 32 caracteres con letras en inglés (números, espacios y . + -).",
   "publish.errorTitleNotAllowed": "Elige otro nombre para el tema.",
   "publish.errorInvalidHandle": "Usa de 2 a 24 letras minúsculas en inglés, números o ._-",
   "publish.errorHandleNotAllowed": "Elige otro nombre de usuario.",
@@ -449,8 +449,6 @@ export const ES_MESSAGES: Record<MessageKey, string> = {
     "Tema publicado. Guarda la clave de eliminación o haz una copia antes de cerrar esta pestaña.",
   "publish.memoryOnly":
     "Tema publicado. Guarda la clave de eliminación o haz una copia antes de recargar o salir de la página.",
-  "publish.keepKey":
-    "No compartas tu clave de eliminación. Si pierdes los datos del navegador y la copia, no podrás eliminar el tema.",
   "publish.sessionOnly":
     "Solo puedes reintentar o eliminar en esta pestaña. Haz una copia de la clave antes de cerrarla.",
   "publish.retry": "Reintentar · {{name}}",

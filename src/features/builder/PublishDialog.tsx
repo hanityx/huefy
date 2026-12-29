@@ -174,7 +174,6 @@ export function PublishDialog({ t, recipe, suggestedName, onClose }: PublishDial
         >
           <TextField
             label={t("publish.titleLabel")}
-            hint={publishError === "invalid_title" ? undefined : t("publish.errorInvalidTitle")}
             placeholder={t("publish.titlePlaceholder")}
             value={publishTitleInput}
             maxLength={32}
@@ -226,9 +225,9 @@ export function PublishDialog({ t, recipe, suggestedName, onClose }: PublishDial
               setPublishHandleInput(sanitizeEnglishHandleInput(event.currentTarget.value));
             }}
           />
-          <p className={composerClass("publish-dialog-note")}>
-            {t(storage === "session" ? "publish.sessionOnly" : "publish.keepKey")}
-          </p>
+          {storage === "session" && (
+            <p className={composerClass("publish-dialog-note")}>{t("publish.sessionOnly")}</p>
+          )}
           {pending.map((item) =>
             canRetry(item) ? (
               <Button

@@ -76,7 +76,8 @@ test.describe("mobile Studio publish", { tag: "@feed-fixture" }, () => {
       await publish.click();
       const dialog = page.getByRole("dialog", { name: "Publish to Themes" });
       await expect(dialog).toBeVisible();
-      await expect(dialog.getByLabel("Theme name")).toHaveAccessibleDescription(/English letter/);
+      await expect(dialog.getByLabel("Theme name")).toBeVisible();
+      await expect(dialog.getByText(/Keep your delete key private/i)).toHaveCount(0);
     });
   }
 

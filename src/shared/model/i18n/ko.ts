@@ -417,8 +417,7 @@ export const KO_MESSAGES: Record<MessageKey, string> = {
   "publish.submit": "등록",
   "publish.submitting": "등록 중…",
   "publish.cancel": "취소",
-  "publish.errorInvalidTitle":
-    "2–32자. 영문을 1자 이상 넣고, 영문과 숫자를 합쳐 2자 이상 입력하세요. 공백과 . + - 도 허용해요.",
+  "publish.errorInvalidTitle": "영문 포함 2–32자로 입력하세요 (숫자·공백·. + - 가능).",
   "publish.errorTitleNotAllowed": "다른 테마 이름을 입력하세요.",
   "publish.errorInvalidHandle": "핸들은 영문 소문자·숫자·._- 2–24자로 입력하세요.",
   "publish.errorHandleNotAllowed": "다른 핸들을 입력하세요.",
@@ -438,8 +437,6 @@ export const KO_MESSAGES: Record<MessageKey, string> = {
     "테마를 등록했어요. 이 탭을 닫기 전에 삭제 키를 저장하거나 백업해 주세요.",
   "publish.memoryOnly":
     "테마를 등록했어요. 새로고침하거나 이 페이지를 떠나기 전에 삭제 키를 저장하거나 백업해 주세요.",
-  "publish.keepKey":
-    "삭제 키는 비공개로 보관해 주세요. 브라우저 데이터와 백업을 모두 잃으면 삭제 권한도 사라져요.",
   "publish.sessionOnly": "재시도와 삭제는 이 탭에서만 가능해요. 닫기 전에 키를 백업해 주세요.",
   "publish.retry": "{{name}} 다시 시도",
   "publish.expired":
