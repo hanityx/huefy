@@ -25,16 +25,7 @@ export const useAppController = () => {
     tone: "default",
     includeMultiTarget: true,
     t,
-    onExportThemeJson: builder.exports.exportThemeJson,
-    onCopySettings: builder.exports.copyConfig,
-    onExportIterm2: builder.exports.exportIterm2,
-    onExportWindowsTerminalJson: builder.exports.exportWindowsTerminal,
-    onExportAlacrittyToml: builder.exports.exportAlacritty,
-    onExportKittyConf: builder.exports.exportKitty,
-    onExportTerminalBundle: builder.exports.exportTerminalBundle,
-    onExportGhostty: builder.exports.exportGhostty,
-    onExportCmux: builder.exports.exportCmux,
-    onExportJetBrains: builder.exports.exportJetBrains,
+    onExport: builder.exports.exportFormat,
   });
 
   return {

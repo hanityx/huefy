@@ -18,18 +18,7 @@ export type ProductExportFormat = Extract<ExportFormat, "vscodejson" | "settings
 export type ExportCategory = "editor" | "terminal";
 export type ExportPrimaryAction = "copy" | "download";
 
-export type ExportHandlers = {
-  onExportThemeJson: () => void;
-  onCopySettings: () => void;
-  onExportIterm2: () => void;
-  onExportWindowsTerminalJson: () => void;
-  onExportAlacrittyToml: () => void;
-  onExportKittyConf: () => void;
-  onExportTerminalBundle: () => void;
-  onExportGhostty?: () => void;
-  onExportCmux?: () => void;
-  onExportJetBrains?: () => void;
-};
+export type ExportHandler = (format: ExportFormat) => void;
 
 export const EXPORT_FORMAT_STORAGE_KEY = "huefy:export-format:v1";
 
@@ -138,38 +127,3 @@ export const saveExportFormatPreference = (format: ExportFormat): boolean =>
 
 export const saveProductExportFormatPreference = (format: ProductExportFormat): boolean =>
   writeStorageItem(EXPORT_FORMAT_STORAGE_KEY, format);
-
-export const triggerExportByFormat = (format: ExportFormat, handlers: ExportHandlers) => {
-  switch (format) {
-    case "vscodejson":
-      handlers.onExportThemeJson();
-      return;
-    case "settings":
-      handlers.onCopySettings();
-      return;
-    case "jetbrains":
-      handlers.onExportJetBrains?.();
-      return;
-    case "iterm2":
-      handlers.onExportIterm2();
-      return;
-    case "windowsterminal":
-      handlers.onExportWindowsTerminalJson();
-      return;
-    case "alacritty":
-      handlers.onExportAlacrittyToml();
-      return;
-    case "kitty":
-      handlers.onExportKittyConf();
-      return;
-    case "ghostty":
-      handlers.onExportGhostty?.();
-      return;
-    case "cmux":
-      handlers.onExportCmux?.();
-      return;
-    case "terminalbundle":
-      handlers.onExportTerminalBundle();
-      return;
-  }
-};

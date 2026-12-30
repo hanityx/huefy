@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   CATEGORY_KEYS,
   EXPORT_FORMAT_STORAGE_KEY,
@@ -15,37 +15,9 @@ import {
   resolveProductExportFormat,
   saveExportFormatPreference,
   saveProductExportFormatPreference,
-  triggerExportByFormat,
   type ExportCategory,
-  type ExportHandlers,
   type ExportFormat,
 } from "../../../src/features/export/exportFormats";
-
-const createHandlers = () => ({
-  onExportThemeJson: vi.fn(),
-  onCopySettings: vi.fn(),
-  onExportIterm2: vi.fn(),
-  onExportWindowsTerminalJson: vi.fn(),
-  onExportAlacrittyToml: vi.fn(),
-  onExportKittyConf: vi.fn(),
-  onExportGhostty: vi.fn(),
-  onExportCmux: vi.fn(),
-  onExportJetBrains: vi.fn(),
-  onExportTerminalBundle: vi.fn(),
-});
-
-const HANDLER_BY_FORMAT: Record<ExportFormat, keyof ExportHandlers> = {
-  vscodejson: "onExportThemeJson",
-  settings: "onCopySettings",
-  iterm2: "onExportIterm2",
-  windowsterminal: "onExportWindowsTerminalJson",
-  alacritty: "onExportAlacrittyToml",
-  kitty: "onExportKittyConf",
-  jetbrains: "onExportJetBrains",
-  ghostty: "onExportGhostty",
-  cmux: "onExportCmux",
-  terminalbundle: "onExportTerminalBundle",
-};
 
 type MockWindow = {
   localStorage: {
@@ -136,21 +108,6 @@ describe("exportFormats", () => {
     expect(resolveProductExportFormat("kitty")).toBe("vscodejson");
     expect(resolveProductExportFormat("legacy-editor-css")).toBe("vscodejson");
     expect(resolveProductExportFormat("unknown")).toBe("vscodejson");
-  });
-
-  it("dispatches each format to matching handler only", () => {
-    EXPORT_FORMATS.forEach((format) => {
-      const handlers = createHandlers();
-      triggerExportByFormat(format, handlers);
-
-      const expectedKey = HANDLER_BY_FORMAT[format];
-      expect(handlers[expectedKey]).toHaveBeenCalledTimes(1);
-
-      Object.keys(handlers).forEach((key) => {
-        if (key === expectedKey) return;
-        expect(handlers[key as keyof ExportHandlers]).not.toHaveBeenCalled();
-      });
-    });
   });
 
   it("uses vscodejson as fallback when preference storage is unavailable", () => {

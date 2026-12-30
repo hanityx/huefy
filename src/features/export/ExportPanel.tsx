@@ -6,7 +6,7 @@ import {
   CATEGORY_KEYS,
   EXPORT_FORMATS,
   type ExportFormat,
-  type ExportHandlers,
+  type ExportHandler,
   FORMAT_CATEGORY,
   FORMAT_HELPER_KEYS,
   FORMAT_KEYS,
@@ -19,29 +19,20 @@ import {
   resolveProductExportFormat,
   saveExportFormatPreference,
   saveProductExportFormatPreference,
-  triggerExportByFormat,
 } from "@/features/export/exportFormats";
 
-type ExportPanelProps = ExportHandlers & {
+type ExportPanelProps = {
   tone?: "default" | "subtle" | "compact";
   includeMultiTarget?: boolean;
   t: (key: MessageKey, params?: Record<string, string | number>) => string;
+  onExport: ExportHandler;
 };
 
 export function ExportPanel({
   tone = "default",
   includeMultiTarget = false,
   t,
-  onExportThemeJson,
-  onCopySettings,
-  onExportIterm2,
-  onExportWindowsTerminalJson,
-  onExportAlacrittyToml,
-  onExportKittyConf,
-  onExportTerminalBundle,
-  onExportGhostty,
-  onExportCmux,
-  onExportJetBrains,
+  onExport,
 }: ExportPanelProps) {
   const [selectedFormat, setSelectedFormat] = useState<ExportFormat>(() =>
     includeMultiTarget ? loadExportFormatPreference() : loadProductExportFormatPreference(),
@@ -75,21 +66,6 @@ export function ExportPanel({
     }
     saveProductExportFormatPreference(resolveProductExportFormat(activeFormat));
   }, [activeFormat, includeMultiTarget]);
-
-  const runExport = () => {
-    triggerExportByFormat(activeFormat, {
-      onExportThemeJson,
-      onCopySettings,
-      onExportIterm2,
-      onExportWindowsTerminalJson,
-      onExportAlacrittyToml,
-      onExportKittyConf,
-      onExportTerminalBundle,
-      onExportGhostty,
-      onExportCmux,
-      onExportJetBrains,
-    });
-  };
 
   return (
     <div
@@ -129,7 +105,7 @@ export function ExportPanel({
               variant="primary"
               size="sm"
               className={`${styles.button} ${styles.primary}`}
-              onClick={runExport}
+              onClick={() => onExport(activeFormat)}
               title={primaryLabel}
             >
               {actionLabel}

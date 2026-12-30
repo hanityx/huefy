@@ -1,4 +1,5 @@
 import { useCallback, useMemo } from "react";
+import type { ExportFormat } from "@/features/export/exportFormats";
 import { downloadContent } from "@/shared/infra/downloadContent";
 import { buildSettingsSnippet } from "@/shared/infra/vscode";
 import {
@@ -21,15 +22,9 @@ type UseThemeExportsParams = {
 export type ThemeExports = {
   copyConfig: () => Promise<void>;
   exportThemeJson: () => void;
-  exportIterm2: () => void;
-  exportWindowsTerminal: () => void;
-  exportAlacritty: () => void;
-  exportKitty: () => void;
   exportTerminalBundle: () => void;
-  exportGhostty?: () => void;
-  exportCmux?: () => void;
-  exportJetBrains?: () => void;
-  exportTarget?: (targetId: ExportTargetId) => void;
+  exportTarget: (targetId: ExportTargetId) => void;
+  exportFormat: (format: ExportFormat) => void;
 };
 
 const TARGET_TOAST_KEYS: Readonly<Record<ExportTargetId, MessageKey>> = Object.freeze({
@@ -77,20 +72,34 @@ export const useThemeExports = ({ theme, t, showToast }: UseThemeExportsParams):
     showToast(t("toast.terminalBundleDownloaded"));
   }, [showToast, t, theme]);
 
+  const exportFormat = useCallback(
+    (format: ExportFormat) => {
+      switch (format) {
+        case "vscodejson":
+          exportThemeJson();
+          return;
+        case "settings":
+          void copyConfig();
+          return;
+        case "terminalbundle":
+          exportTerminalBundle();
+          return;
+        default:
+          exportTarget(format);
+          return;
+      }
+    },
+    [copyConfig, exportTarget, exportTerminalBundle, exportThemeJson],
+  );
+
   return useMemo(
     () => ({
       copyConfig,
       exportThemeJson,
-      exportIterm2: () => exportTarget("iterm2"),
-      exportWindowsTerminal: () => exportTarget("windowsterminal"),
-      exportAlacritty: () => exportTarget("alacritty"),
-      exportKitty: () => exportTarget("kitty"),
       exportTerminalBundle,
-      exportGhostty: () => exportTarget("ghostty"),
-      exportCmux: () => exportTarget("cmux"),
-      exportJetBrains: () => exportTarget("jetbrains"),
       exportTarget,
+      exportFormat,
     }),
-    [copyConfig, exportThemeJson, exportTerminalBundle, exportTarget],
+    [copyConfig, exportFormat, exportTarget, exportTerminalBundle, exportThemeJson],
   );
 };

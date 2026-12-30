@@ -7,8 +7,6 @@ import {
   EXPORT_FORMATS,
   FORMAT_CATEGORY,
   FORMAT_KEYS,
-  triggerExportByFormat,
-  type ExportHandlers,
 } from "../../../src/features/export/exportFormats";
 import { ExportPanel } from "../../../src/features/export/ExportPanel";
 import { generatePairedTheme } from "../../../src/shared/domain/colorEngine";
@@ -231,15 +229,19 @@ describe("multi-target exporters (Ghostty, cmux, JetBrains .icls)", () => {
 
     try {
       const exportsApi = captured as ThemeExports | null;
-      exportsApi?.exportTerminalBundle();
-      exportsApi?.exportThemeJson();
-      exportsApi?.exportIterm2();
-      exportsApi?.exportWindowsTerminal();
-      exportsApi?.exportAlacritty();
-      exportsApi?.exportKitty();
-      exportsApi?.exportGhostty?.();
-      exportsApi?.exportCmux?.();
-      exportsApi?.exportJetBrains?.();
+      for (const fmt of [
+        "terminalbundle",
+        "vscodejson",
+        "iterm2",
+        "windowsterminal",
+        "alacritty",
+        "kitty",
+        "ghostty",
+        "cmux",
+        "jetbrains",
+      ] as const) {
+        exportsApi?.exportFormat(fmt);
+      }
     } finally {
       globalObj.document = prevDocument;
       globalObj.window = prevWindow;
@@ -271,32 +273,11 @@ describe("multi-target exporters (Ghostty, cmux, JetBrains .icls)", () => {
     expect(FORMAT_KEYS.cmux).toBe("export.format.cmux");
     expect(FORMAT_KEYS.jetbrains).toBe("export.format.jetbrains");
 
-    const handlers: ExportHandlers = {
-      onExportThemeJson: vi.fn(),
-      onCopySettings: vi.fn(),
-      onExportIterm2: vi.fn(),
-      onExportWindowsTerminalJson: vi.fn(),
-      onExportAlacrittyToml: vi.fn(),
-      onExportKittyConf: vi.fn(),
-      onExportTerminalBundle: vi.fn(),
-      onExportGhostty: vi.fn(),
-      onExportCmux: vi.fn(),
-      onExportJetBrains: vi.fn(),
-    };
-
-    triggerExportByFormat("ghostty", handlers);
-    triggerExportByFormat("cmux", handlers);
-    triggerExportByFormat("jetbrains", handlers);
-
-    expect(handlers.onExportGhostty).toHaveBeenCalledTimes(1);
-    expect(handlers.onExportCmux).toHaveBeenCalledTimes(1);
-    expect(handlers.onExportJetBrains).toHaveBeenCalledTimes(1);
-
     const markup = renderToStaticMarkup(
       createElement(ExportPanel, {
         includeMultiTarget: true,
         t: mockT,
-        ...handlers,
+        onExport: vi.fn(),
       }),
     );
     expect(markup).toContain("Ghostty config");

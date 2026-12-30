@@ -9,20 +9,7 @@ const t = (key: MessageKey, params?: Record<string, string | number>) =>
 
 const renderPanel = (includeMultiTarget = false) =>
   renderToStaticMarkup(
-    <ExportPanel
-      includeMultiTarget={includeMultiTarget}
-      t={t}
-      onExportThemeJson={() => {}}
-      onCopySettings={() => {}}
-      onExportIterm2={() => {}}
-      onExportWindowsTerminalJson={() => {}}
-      onExportAlacrittyToml={() => {}}
-      onExportKittyConf={() => {}}
-      onExportTerminalBundle={() => {}}
-      onExportGhostty={() => {}}
-      onExportCmux={() => {}}
-      onExportJetBrains={() => {}}
-    />,
+    <ExportPanel includeMultiTarget={includeMultiTarget} t={t} onExport={() => {}} />,
   );
 
 describe("ExportPanel", () => {
