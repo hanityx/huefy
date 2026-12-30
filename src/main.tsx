@@ -3,7 +3,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "@/baseStyles";
 import { LandingRoot } from "@/app/LandingRoot";
-import { ServerStateProvider } from "@/product/serverStateQueries";
+import { ServerStateProvider } from "@/features/gallery/serverStateQueries";
 import { applyDocumentLocale, loadDisplayLocale } from "@/shared/infra/storage";
 import { isGithubAuthEnabled } from "@/shared/infra/supabaseConfig";
 

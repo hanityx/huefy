@@ -143,13 +143,20 @@ const buildNoscriptBlock = ({ lang, title, description, themesLinkLabel, studioL
 
 export const renderLocalizedHtml = (
   baseHtml,
-  { locale, surface = "landing", siteUrl = DEFAULT_SITE_URL },
+  {
+    locale,
+    surface = "landing",
+    siteUrl = DEFAULT_SITE_URL,
+    canonicalUrl: canonicalUrlOverride,
+    includeAlternates = true,
+  },
 ) => {
   const base = normalizeSiteUrl(siteUrl);
   const meta = getSeoLocaleMeta(locale);
   const copy = surface === "studio" ? meta.studio : meta.landing;
-  const canonicalUrl = buildLocalizedCanonicalUrl(base, meta.locale, surface);
-  const alternates = buildHreflangAlternates(base, surface);
+  const canonicalUrl =
+    canonicalUrlOverride ?? buildLocalizedCanonicalUrl(base, meta.locale, surface);
+  const alternates = includeAlternates ? buildHreflangAlternates(base, surface) : [];
   const ogImageUrl = `${base}${meta.ogImage}`;
   const ogLocaleAlternates = SEO_LOCALES.filter((entry) => entry.locale !== meta.locale).map(
     (entry) => entry.ogLocale,
@@ -294,6 +301,38 @@ export const buildSeoPages = async ({ outDir = "dist", siteUrl = DEFAULT_SITE_UR
     );
     pages.push(studioPath);
   }
+
+  const rootStudioDir = path.join(resolvedOutDir, "studio");
+  const rootStudioPath = path.join(rootStudioDir, "index.html");
+  await mkdir(rootStudioDir, { recursive: true });
+  await writeFile(
+    rootStudioPath,
+    renderLocalizedHtml(baseHtml, {
+      locale: "en",
+      surface: "studio",
+      siteUrl: base,
+      canonicalUrl: `${base}/studio`,
+      includeAlternates: true,
+    }),
+    "utf8",
+  );
+  pages.push(rootStudioPath);
+
+  const rootThemesDir = path.join(resolvedOutDir, "themes");
+  const rootThemesPath = path.join(rootThemesDir, "index.html");
+  await mkdir(rootThemesDir, { recursive: true });
+  await writeFile(
+    rootThemesPath,
+    renderLocalizedHtml(baseHtml, {
+      locale: "en",
+      surface: "landing",
+      siteUrl: base,
+      canonicalUrl: `${base}/themes`,
+      includeAlternates: false,
+    }),
+    "utf8",
+  );
+  pages.push(rootThemesPath);
 
   const sitemapPath = path.join(resolvedOutDir, "sitemap.xml");
   await writeFile(sitemapPath, buildSitemapXml(base), "utf8");

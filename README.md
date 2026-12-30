@@ -10,6 +10,8 @@ If the comments in a theme are hard to read, select **Comment** and drag the col
 
 Start with one of 30 palettes or import a VS Code theme. Adjust 14 colors in OKLCH, preview them in the terminal, and export to VS Code, JetBrains, iTerm2, Windows Terminal, Alacritty, Kitty, Ghostty, or cmux.
 
+Studio includes WCAG contrast auto-fix, color-vision deficiency preview, and paired light/dark generation.
+
 In the VS Code extension, turn on **Live** to try colors in your own code. **Revert** restores your previous colors without discarding your draft.
 
 ## Export from the command line

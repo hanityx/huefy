@@ -9,9 +9,12 @@ import {
   signInWithGitHub,
 } from "@/shared/infra/supabaseAuth";
 import { Toast } from "@/shared/ui";
-import type { ColorComposerProps } from "./ColorComposer.types";
-import { savePendingPublishRecipe, takePendingPublishRecipe } from "./ColorComposerPublishIntent";
-import { composerClass } from "./colorComposerStyles";
+import type { ColorComposerProps } from "./composer/ColorComposer.types";
+import {
+  savePendingPublishRecipe,
+  takePendingPublishRecipe,
+} from "./composer/ColorComposerPublishIntent";
+import { composerClass } from "./composer/colorComposerStyles";
 import { PublishDialog } from "./PublishDialog";
 
 export function useStudioPublish(t: ColorComposerProps["t"], suggestedName?: string) {

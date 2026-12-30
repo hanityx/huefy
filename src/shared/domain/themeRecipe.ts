@@ -68,7 +68,7 @@ const MAX_RECIPE_TEXT_CHARS = 96;
 const BASE_THEME = {
   tokens: tokenKeys.reduce(
     (acc, key) => {
-      acc[key] = { color: "#808080", locked: false };
+      acc[key] = { color: "#808080" };
       return acc;
     },
     {} as Theme["tokens"],
@@ -133,7 +133,7 @@ export const recipeToSlice = (recipe: ThemeRecipe): ThemeSlice => {
     if (!color) continue;
     if (UI_ROLES.has(role)) {
       ui[role as keyof Theme["ui"]] = color;
-    } else if (role in tokens) {
+    } else if (Object.hasOwn(tokens, role)) {
       const key = role as TokenKey;
       tokens[key] = { ...tokens[key], color };
     }

@@ -20,7 +20,7 @@ import {
   buildFeedHref,
   buildStudioHref,
   parseProductRoute,
-} from "../../../src/product/productRoute";
+} from "../../../src/shared/infra/productRoute";
 import { EXTENSION_DISPLAY_LOCALES } from "../../../src/shared/model/i18n/types";
 import { normalizeViteBase } from "../../../vite.config";
 

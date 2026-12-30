@@ -107,8 +107,68 @@ export default defineConfig({
       rules: { "shared-ui/no-native-controls": "off" },
     },
     {
-      files: ["src/product/ExtensionStudio.tsx"],
+      files: ["src/extension/ExtensionStudio.tsx"],
       rules: { "shared-ui/no-native-controls": ["error", "allow-input"] },
+    },
+    {
+      files: [
+        "src/**/*.ts",
+        "src/**/*.tsx",
+        "api/**/*.ts",
+        "api/**/*.tsx",
+        "cli/**/*.ts",
+        "cli/**/*.tsx",
+        "extensions/vscode/src/**/*.ts",
+        "extensions/vscode/src/**/*.tsx",
+      ],
+      rules: {
+        "no-restricted-globals": [
+          "error",
+          {
+            name: "localStorage",
+            message: "Use src/shared/infra/storage.ts instead of direct browser storage access.",
+          },
+          {
+            name: "sessionStorage",
+            message: "Use src/shared/infra/storage.ts instead of direct browser storage access.",
+          },
+        ],
+        "no-restricted-properties": [
+          "error",
+          {
+            object: "window",
+            property: "localStorage",
+            message: "Use src/shared/infra/storage.ts instead of direct browser storage access.",
+          },
+          {
+            object: "window",
+            property: "sessionStorage",
+            message: "Use src/shared/infra/storage.ts instead of direct browser storage access.",
+          },
+          {
+            object: "globalThis",
+            property: "localStorage",
+            message: "Use src/shared/infra/storage.ts instead of direct browser storage access.",
+          },
+          {
+            object: "globalThis",
+            property: "sessionStorage",
+            message: "Use src/shared/infra/storage.ts instead of direct browser storage access.",
+          },
+        ],
+      },
+    },
+    {
+      files: [
+        "src/shared/infra/storage.ts",
+        "src/shared/infra/clientSession.ts",
+        "src/shared/infra/pendingPublications.ts",
+        "src/shared/infra/supabaseAuth.ts",
+      ],
+      rules: {
+        "no-restricted-globals": "off",
+        "no-restricted-properties": "off",
+      },
     },
   ],
 });

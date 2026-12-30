@@ -12,7 +12,12 @@ import {
   getMaxContrastRatio,
   type PaletteLockRole,
 } from "../../../src/shared/domain/wcagAutoFix";
-import { cloneTheme, defaultTheme, tokenKeys } from "../../../src/shared/model/models";
+import {
+  cloneTheme,
+  defaultTheme,
+  tokenKeys,
+  withLockedRoles,
+} from "../../../src/shared/model/models";
 
 const angularHueDelta = (h1: number, h2: number) => {
   const diff = Math.abs(((h1 - h2 + 540) % 360) - 180);
@@ -102,11 +107,10 @@ describe("wcagAutoFix (D1)", () => {
   });
 
   it("supports custom comment contrast floor and respectLocks option", () => {
-    const theme = cloneTheme(defaultTheme);
+    const theme = withLockedRoles(cloneTheme(defaultTheme), ["keyword"]);
     theme.ui.background = "#101622";
     theme.tokens.comment.color = "#627082"; // ~3.6:1 (passes 3.0, fails 4.5)
     theme.tokens.keyword.color = "#2a4468";
-    theme.tokens.keyword.locked = true;
 
     const relaxed = autoFixThemeContrast(theme, {
       level: "AA",

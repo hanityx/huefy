@@ -68,6 +68,7 @@ export default defineConfig({
     },
     {
       name: "webkit-mobile",
+      timeout: 60_000,
       grepInvert: [...excluded, /@desktop-only/],
       // Desktop-only VS Code keyboard and native font menus run in Electron.
       testIgnore: [

@@ -20,7 +20,7 @@ export function cycleBuilderColorBlindMode(mode: ColorBlindMode) {
   return BUILDER_CVD_MODES[nextIndex].mode;
 }
 
-// Keep this in sync with BuilderPanel.module.css's desktop/mobile dock switch.
+// Keep this in sync with the desktop/mobile dock breakpoints in BuilderDockResponsive.module.css and BuilderStudioDock.module.css.
 const mobileDockQuery = "(max-width: 640px)";
 export function useFloatingComposer({
   enabled = true,
@@ -221,6 +221,14 @@ export function useBuilderStudioLayout() {
     window.addEventListener("huefy:open-dock", onOpenDock);
     return () => window.removeEventListener("huefy:open-dock", onOpenDock);
   }, [openDockSheet, closeFloatingComposer]);
+
+  // Stays below the listener above: openers waiting for the panel fire on "ready".
+  useEffect(() => {
+    window.dispatchEvent(new Event("huefy:dock-ready"));
+    return () => {
+      window.dispatchEvent(new Event("huefy:dock-unmounted"));
+    };
+  }, []);
 
   const selectDockSheet = useCallback(
     (sheet: DockSheet, opener: HTMLElement, keyboard: boolean) => {

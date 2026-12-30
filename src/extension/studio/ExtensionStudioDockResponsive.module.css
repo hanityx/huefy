@@ -1,0 +1,330 @@
+/* Narrow and short VS Code split responsive overrides for the composer dock. */
+
+@media (max-width: 1080px) {
+  .dockMount > :global([class*="color-composer"]) > :global([class*="composer-seed-deck"]) {
+    display: none;
+  }
+
+  .dockMount > :global([class*="color-composer"]) > :global([class*="composer-meta"]) {
+    min-width: 112px;
+    flex: 0 1 auto;
+  }
+}
+
+@media (max-width: 680px) {
+  .dockMount :global([class*="hue-orb-seat"]) {
+    padding: var(--cb-space-1-5);
+  }
+
+  .dockMount > :global([class*="color-composer"]:not([class*="color-composer-toast"])) {
+    width: calc(100vw - 24px);
+    min-height: 88px;
+    padding: var(--cb-space-2) var(--cb-space-3);
+    gap: var(--cb-space-2-5);
+  }
+
+  :global([data-route="extension-studio"][data-composer-layout="dock"])
+    .dockMount
+    > :global([class*="color-composer"]:not([class*="color-composer-toast"])) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    row-gap: var(--cb-space-1);
+  }
+
+  :global([data-route="extension-studio"][data-composer-layout="dock"])
+    .dockMount
+    > :global([class*="color-composer"])
+    > :global([class*="color-composer-head"]) {
+    grid-column: 3;
+    grid-row: 1;
+    flex-direction: row;
+    justify-content: space-between;
+  }
+
+  :global([data-route="extension-studio"][data-composer-layout="dock"])
+    .dockMount
+    :global([class*="hue-orb-seat"]),
+  :global([data-route="extension-studio"][data-composer-layout="dock"])
+    .dockMount
+    :global([class*="composer-meta"]) {
+    grid-row: 1 / 3;
+  }
+
+  :global([data-route="extension-studio"][data-composer-layout="dock"])
+    .dockMount
+    :global([class*="composer-ext-actions"]) {
+    grid-column: 3;
+    grid-row: 2;
+  }
+
+  .dockMount > :global([class*="color-composer"]) > :global([class*="composer-meta"]) {
+    min-width: 88px;
+  }
+
+  .dockMount > :global([class*="color-composer-toast"]) {
+    bottom: 180px;
+    top: auto;
+    max-width: calc(100vw - 24px);
+  }
+}
+
+@media (max-width: 600px) {
+  :global([data-route="extension-studio"][data-composer-layout="side"]) .dockMount {
+    width: min(100%, 396px);
+    justify-self: center;
+  }
+
+  :global([data-route="extension-studio"][data-composer-layout="side"])
+    .dockMount
+    > :global([class*="color-composer"]:not([class*="color-composer-toast"])) {
+    padding: var(--cb-space-2);
+  }
+
+  :global([data-route="extension-studio"][data-composer-layout="side"])
+    .dockMount
+    > :global([class*="color-composer-toast"]) {
+    left: 50%;
+    max-width: calc(100vw - 24px);
+  }
+}
+
+/* VS Code can split the editor down to ~220px. Keep the actions on-screen
+   rather than letting the fixed dock extend past the webview. */
+@media (max-width: 480px) {
+  .dockMount > :global([class*="color-composer-toast"]) {
+    bottom: 216px;
+  }
+
+  :global([data-route="extension-studio"][data-composer-layout="dock"])
+    .dockMount
+    > :global([class*="color-composer"]:not([class*="color-composer-toast"])) {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--cb-space-1-5);
+    padding: var(--cb-space-2);
+  }
+
+  :global([data-route="extension-studio"][data-composer-layout="dock"])
+    .dockMount
+    > :global([class*="color-composer"])
+    > :global([class*="color-composer-head"]) {
+    grid-column: 1 / -1;
+  }
+
+  :global([data-route="extension-studio"][data-composer-layout="dock"])
+    .dockMount
+    :global([class*="hue-orb-seat"]),
+  :global([data-route="extension-studio"][data-composer-layout="dock"])
+    .dockMount
+    :global([class*="composer-meta"]) {
+    grid-row: 2;
+  }
+
+  :global([data-route="extension-studio"][data-composer-layout="dock"])
+    .dockMount
+    :global([class*="composer-ext-actions"]) {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--cb-space-1);
+  }
+
+  .dockMount :is(.liveFixedBtn, .primaryAction, .secondaryAction) {
+    min-width: 0;
+    width: 100%;
+    padding: var(--cb-space-0);
+    gap: var(--cb-space-1);
+  }
+}
+
+@media (max-width: 340px) {
+  :global([data-route="extension-studio"][data-composer-layout="side"]) .dockMount {
+    --cb-orb-size-expanded: min(176px, calc(100vw - 88px));
+  }
+
+  :global([data-route="extension-studio"][data-composer-layout="side"])
+    .dockMount
+    :global([class*="composer-seed-row"]) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .dockMount {
+    --cb-orb-size-mobile: 68px;
+  }
+}
+
+@media (max-width: 260px) {
+  :global([data-route="extension-studio"][data-composer-layout="dock"])
+    .dockMount
+    :global([class*="composer-meta-dot"]) {
+    display: none;
+  }
+}
+
+@media (max-height: 420px) and (max-width: 480px) {
+  .dockMount {
+    --cb-dock-bottom: var(--cb-space-2);
+    --cb-orb-size-mobile: 60px;
+  }
+
+  .dockMount :global([class*="composer-original"]) {
+    min-height: 0;
+  }
+
+  .dockMount :global([class*="composer-meta-oklch"]) {
+    display: none;
+  }
+
+  .dockMount > :global([class*="color-composer-toast"]) {
+    bottom: 188px;
+  }
+}
+
+@media (max-height: 360px),
+  (max-width: 480px) and (max-height: 420px),
+  (max-width: 340px) and (max-height: 500px) {
+  .dockMount {
+    flex: 0 0 auto;
+    padding: var(--cb-space-0) var(--cb-space-2);
+  }
+
+  :global([data-route="extension-studio"][data-composer-layout="dock"])
+    .dockMount
+    > :global([class*="color-composer"]:not([class*="color-composer-toast"])) {
+    position: static;
+    inset: auto;
+    transform: none;
+    width: 100%;
+    min-height: 0;
+  }
+}
+
+@media (max-height: 300px) {
+  :global([data-route="extension-studio"][data-composer-layout="dock"])
+    .dockMount
+    > :global([class*="color-composer"]:not([class*="color-composer-toast"])) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--cb-space-half) var(--cb-space-1-5);
+    padding: var(--cb-space-half) var(--cb-space-1-5);
+  }
+
+  :global([data-route="extension-studio"][data-composer-layout="dock"])
+    .dockMount
+    :global([class*="composer-appearance"]),
+  :global([data-route="extension-studio"][data-composer-layout="dock"])
+    .dockMount
+    :global([class*="color-composer-title"]),
+  :global([data-route="extension-studio"][data-composer-layout="dock"])
+    .dockMount
+    :global([class*="composer-seed-deck"]),
+  :global([data-route="extension-studio"][data-composer-layout="dock"])
+    .dockMount
+    :global([class*="composer-roles-group"]),
+  :global([data-route="extension-studio"][data-composer-layout="dock"])
+    .dockMount
+    :global([class*="composer-tokens"]),
+  :global([data-route="extension-studio"][data-composer-layout="dock"])
+    .dockMount
+    :global([class*="composer-original"]),
+  :global([data-route="extension-studio"][data-composer-layout="dock"])
+    .dockMount
+    :global([class*="composer-meta-oklch"]),
+  :global([data-route="extension-studio"][data-composer-layout="dock"])
+    .dockMount
+    :global([class*="composer-meta-wcag"]) {
+    display: none;
+  }
+
+  :global([data-route="extension-studio"][data-composer-layout="dock"])
+    .dockMount
+    :global([class*="hue-orb-seat"]) {
+    align-self: center;
+    margin-top: var(--cb-space-0);
+    padding: var(--cb-space-0);
+  }
+
+  :global([data-route="extension-studio"][data-composer-layout="dock"])
+    .dockMount
+    :global([class*="color-field"]) {
+    inline-size: 26px;
+    block-size: 26px;
+  }
+
+  :global([data-route="extension-studio"][data-composer-layout="dock"])
+    .dockMount
+    > :global([class*="color-composer"])
+    > :global([class*="composer-meta"]) {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--cb-space-1);
+    min-width: 96px;
+    flex: 1 1 96px;
+  }
+
+  :global([data-route="extension-studio"][data-composer-layout="dock"])
+    .dockMount
+    :global([class*="composer-meta-head"]) {
+    flex: 1 1 68px;
+    max-width: 180px;
+  }
+
+  :global([data-route="extension-studio"][data-composer-layout="dock"])
+    .dockMount
+    :global([class*="composer-role-picker"] select) {
+    padding-right: var(--cb-space-4);
+    background-position: right var(--cb-space-0-75) center;
+  }
+
+  :global([data-route="extension-studio"][data-composer-layout="dock"])
+    .dockMount
+    :global([class*="composer-meta-dot"]) {
+    display: none;
+  }
+
+  :global([data-route="extension-studio"][data-composer-layout="dock"])
+    .dockMount
+    :global([class*="composer-ext-actions"]) {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--cb-space-1);
+    justify-content: flex-end;
+    flex: 1 0 auto;
+  }
+
+  :global([data-route="extension-studio"][data-composer-layout="dock"])
+    .dockMount
+    :is(.liveFixedBtn, .secondaryAction, .primaryAction) {
+    height: 24px;
+    min-height: 24px;
+    width: auto;
+    flex: 0 0 auto;
+    padding: var(--cb-space-0) var(--cb-space-1);
+    font-size: var(--cb-text-12);
+  }
+
+  .dockMount > :global([class*="color-composer-toast"]) {
+    top: var(--cb-space-1);
+    bottom: auto;
+  }
+}
+
+@media (max-height: 220px),
+  (max-height: 420px) and (max-width: 480px),
+  (max-height: 500px) and (max-width: 340px) {
+  :global([data-route="extension-studio"][data-composer-layout="dock"])
+    .dockMount
+    > :global([class*="color-composer"]:not([class*="color-composer-toast"])) {
+    padding-block: var(--cb-space-0);
+  }
+
+  :global([data-route="extension-studio"][data-composer-layout="dock"])
+    .dockMount
+    > :global([class*="color-composer"])
+    > :global([class*="composer-meta"]) {
+    row-gap: var(--cb-space-0);
+  }
+}

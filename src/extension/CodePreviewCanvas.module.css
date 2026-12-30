@@ -1,0 +1,303 @@
+/* Live code and terminal preview shell inside Extension Studio. */
+
+.editorShell {
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: var(--cb-workspace-dock-clearance);
+  border-radius: var(--cb-radius-stage);
+  border: 1px solid var(--huefy-webview-border);
+  background: var(--huefy-preview-bg);
+  color: var(--huefy-preview-fg);
+  box-shadow: var(--cb-stage-shadow);
+  overflow: hidden;
+}
+
+.editorTabs {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cb-space-2);
+  height: 38px;
+  flex: 0 0 38px;
+  padding-inline: var(--cb-space-0) var(--cb-space-4-5);
+  background: color-mix(in srgb, var(--huefy-preview-bg), var(--cb-page-bg) 28%);
+}
+
+.editorTabGroup {
+  display: inline-flex;
+  align-items: stretch;
+  height: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.editorTab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cb-space-1-5);
+  height: 100%;
+  min-height: 100%;
+  padding-inline: var(--cb-space-4-5);
+  padding-block: 0;
+  border-radius: 0;
+  --button-radius: 0;
+  --button-bg: transparent;
+  --button-bg-hover: var(--cb-control-subtle);
+  --button-fg: var(--huefy-preview-metadata);
+  --button-fg-hover: var(--huefy-preview-fg);
+  font-family: var(--huefy-webview-code-font);
+  font-size: var(--cb-text-12);
+  color: var(--huefy-preview-metadata);
+  white-space: nowrap;
+}
+
+.editorTabButton {
+  cursor: pointer;
+}
+
+.editorTabButton:focus-visible {
+  outline: 2px solid var(--cb-focus-ring);
+  outline-offset: -2px;
+}
+
+.editorTabDivider {
+  width: 1px;
+  height: 14px;
+  align-self: center;
+  background: var(--huefy-webview-border);
+  flex: 0 0 auto;
+}
+
+.editorTabTerminal {
+  padding-inline: var(--cb-space-3-5);
+}
+
+.editorTerminalGlyph {
+  flex: 0 0 auto;
+  opacity: 0.85;
+}
+
+.editorTabActive {
+  --button-bg: var(--huefy-preview-bg);
+  --button-bg-hover: var(--huefy-preview-bg);
+  --button-fg: var(--huefy-preview-fg);
+  --button-fg-hover: var(--huefy-preview-fg);
+  background: var(--huefy-preview-bg);
+  color: var(--huefy-preview-fg);
+  font-weight: 500;
+}
+
+.editorTabControls {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cb-space-2);
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.editorLangMeta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cb-space-3);
+  font-family: var(--huefy-webview-code-font);
+  font-size: var(--cb-text-11);
+  padding: var(--cb-space-half) var(--cb-space-2);
+  border-radius: var(--cb-radius-micro);
+  background: var(--huefy-preview-bg);
+  color: var(--huefy-preview-metadata);
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+
+@media (max-width: 1180px) {
+  :global([data-composer-layout="side"]) .editorTabSecondary {
+    display: none;
+  }
+}
+
+@media (max-width: 860px) {
+  :global([data-composer-layout="side"]) .editorLangMeta {
+    display: none;
+  }
+
+  :global([data-composer-layout="side"]) .editorTab,
+  :global([data-composer-layout="side"]) .editorTabTerminal {
+    padding-inline: var(--cb-space-2-5);
+  }
+}
+
+@media (max-width: 820px) {
+  .editorTabSecondary {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .editorTabs {
+    padding-inline: var(--cb-space-0) var(--cb-space-2-5);
+  }
+
+  .editorTab,
+  .editorTabTerminal {
+    padding-inline: var(--cb-space-3);
+  }
+
+  .editorLangMeta {
+    gap: var(--cb-space-2);
+  }
+}
+
+@media (min-width: 521px) and (max-width: 640px) {
+  .editorTabControls {
+    flex: 0 0 auto;
+  }
+}
+
+@media (max-width: 520px) {
+  .editorTabs {
+    padding-inline: var(--cb-space-0) var(--cb-space-2);
+  }
+
+  .editorTab,
+  .editorTabTerminal {
+    padding-inline: var(--cb-space-2-5);
+  }
+
+  .editorLangMeta {
+    display: none;
+  }
+}
+
+@media (max-width: 340px) {
+  .editorTabButton:first-child {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .editorTabTerminal {
+    flex: none;
+  }
+}
+
+@media (max-width: 260px) {
+  .editorTab,
+  .editorTabTerminal {
+    padding-inline: var(--cb-space-1-5);
+  }
+
+  .editorTerminalGlyph {
+    display: none;
+  }
+}
+
+@media (max-height: 440px), (max-width: 340px) and (max-height: 500px) {
+  .editorTabs {
+    display: none;
+  }
+}
+
+.editorBody {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--cb-space-3-5) var(--cb-space-0);
+}
+
+.editorBody:focus-visible {
+  outline: 2px solid var(--cb-focus-ring);
+  outline-offset: -2px;
+}
+
+.code {
+  margin: 0;
+  font-family: var(--shell-font-family, var(--huefy-webview-code-font));
+  font-size: var(--cb-text-13);
+  line-height: 1.65;
+  color: var(--huefy-preview-fg);
+}
+
+.line {
+  display: block;
+  padding-inline: var(--cb-space-4);
+}
+
+.lineActive {
+  background: var(--huefy-preview-line);
+}
+
+.ln {
+  display: inline-block;
+  width: 32px;
+  margin-right: var(--cb-space-3-5);
+  text-align: right;
+  color: var(--huefy-preview-metadata);
+  user-select: none;
+}
+
+.lineActive .ln {
+  color: var(--huefy-preview-fg);
+}
+
+.selectionToken {
+  background: var(--huefy-preview-selection);
+  color: var(--huefy-preview-fg);
+  border-radius: var(--cb-radius-micro);
+  padding-inline: var(--cb-space-half);
+}
+
+.syntaxKeyword {
+  color: var(--huefy-syntax-keyword);
+}
+.syntaxVariable {
+  color: var(--huefy-syntax-variable);
+}
+.syntaxOperator {
+  color: var(--huefy-syntax-operator);
+}
+.syntaxFunction {
+  color: var(--huefy-syntax-function);
+}
+.syntaxString {
+  color: var(--huefy-syntax-string);
+}
+.syntaxComment {
+  color: var(--huefy-syntax-comment);
+  font-style: italic;
+}
+.syntaxType {
+  color: var(--huefy-syntax-type);
+}
+.syntaxProperty {
+  color: var(--huefy-syntax-property);
+}
+.syntaxNumber {
+  color: var(--huefy-syntax-number);
+}
+.syntaxError {
+  color: var(--huefy-syntax-error);
+}
+
+:global([data-route="extension-studio"][data-composer-layout="side"]) .editorShell {
+  padding-bottom: var(--cb-space-0);
+}
+
+@media (max-width: 480px) and (min-height: 421px) {
+  .editorShell {
+    padding-bottom: var(--cb-workspace-dock-clearance-compact);
+  }
+}
+
+@media (max-height: 360px),
+  (max-width: 480px) and (max-height: 420px),
+  (max-width: 340px) and (max-height: 500px) {
+  .editorShell {
+    padding-bottom: var(--cb-space-0);
+    border-width: 0;
+  }
+}

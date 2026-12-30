@@ -7,7 +7,6 @@ import {
   deleteThemeAnon,
   fetchThemeById,
   fetchThemePage,
-  fetchThemes,
   fetchThemesByHandle,
   fetchMyLikedThemeIds,
   incrementInstall,
@@ -676,7 +675,7 @@ describe("supabase feed counters", () => {
 
   it("public theme reads ignore stale local auth tokens", async () => {
     stubFetch([]);
-    await fetchThemes();
+    await fetchThemePage({ sort: "Recent", limit: 60 });
     await fetchThemeById("theme-1");
     await fetchThemesByHandle("demo-user");
 
@@ -894,7 +893,9 @@ describe("supabase feed counters", () => {
   it("does not silently use legacy reads when the unfiltered feed RPC fails", async () => {
     stubFetch([], false);
 
-    await expect(fetchThemes("Trending")).rejects.toThrow("feed_ranked first page failed");
+    await expect(fetchThemePage({ sort: "Trending" })).rejects.toThrow(
+      "feed_ranked first page failed",
+    );
 
     expect(calls).toHaveLength(1);
     expect(calls[0].url).toContain("/rest/v1/rpc/feed_ranked");

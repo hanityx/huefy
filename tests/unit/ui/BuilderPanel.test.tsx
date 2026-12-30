@@ -4,7 +4,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { BuilderPanel } from "../../../src/features/builder/BuilderPanel";
 import { defaultTheme } from "../../../src/shared/model/models";
 import { previewPresets } from "../../../src/shared/model/preview";
-import { famousThemes } from "../../../src/shared/model/famousThemes";
 import { translate, type MessageKey } from "../../../src/shared/model/i18n";
 
 const t = (key: MessageKey, params?: Record<string, string | number>) =>
@@ -14,39 +13,54 @@ describe("BuilderPanel", () => {
   const renderPanel = (translate = t) =>
     renderToStaticMarkup(
       <BuilderPanel
-        theme={defaultTheme}
-        activeTokenKey="keyword"
-        previewText={previewPresets[0].code}
-        previewFileName={previewPresets[0].fileName}
-        previewPresetId={previewPresets[0].id}
-        previewPresets={previewPresets}
-        famousThemes={famousThemes}
-        historyCount={1}
-        futureCount={0}
-        pins={[defaultTheme]}
-        preview={<div>Preview canvas</div>}
-        tokenLabel={(key) => key}
         t={translate}
-        onSetActiveTokenKey={() => {}}
-        onPreviewUiColor={() => {}}
-        onPreviewTokenColor={() => {}}
-        onPreviewPalette={() => {}}
-        onDiscardPalette={() => {}}
-        onSetTypographyValue={() => {}}
-        onCommitThemePreview={() => {}}
-        onRunGlobalAdjust={() => {}}
-        onUndo={() => {}}
-        onRedo={() => {}}
-        onPinCurrent={() => {}}
-        onApplyPin={() => {}}
-        onRemovePin={() => {}}
-        onSetFamousThemeId={() => {}}
-        onApplyPopularTheme={() => {}}
-        onCopyConfig={() => {}}
+        theme={defaultTheme}
+        reference={{
+          theme: defaultTheme,
+          discardPalette: () => {},
+          loadReferenceJson: () => {},
+        }}
+        history={{ canUndo: true, undo: () => {} }}
+        pins={{
+          items: [defaultTheme],
+          pinCurrent: () => {},
+          applyPin: () => {},
+          removePin: () => {},
+        }}
+        mutations={{
+          setUiColor: () => {},
+          setTokenColor: () => {},
+          setLockedRoles: () => {},
+          applyPopularTheme: () => {},
+        }}
+        previewSession={{ previewPalette: () => {}, commitThemePreview: () => {} }}
+        samples={{
+          previewPresetId: previewPresets[0].id,
+          switchPreviewPreset: () => {},
+          resetPreviewText: () => {},
+          setActiveTokenKey: () => {},
+        }}
+        portableSource={{
+          active: false,
+          sourceName: null,
+          editable: null,
+          diverged: false,
+          resumeUnavailable: false,
+          baselineUnavailable: false,
+          storageIssue: false,
+          edits: {},
+          importOriginal: () => false,
+          editOriginal: () => false,
+          downloadOriginal: () => false,
+        }}
+        comparingOriginal={false}
+        colorBlindMode="none"
+        onSetColorBlindMode={() => {}}
+        onAppearanceChange={() => {}}
+        onPreviewActiveChange={() => {}}
         onExportThemeJson={() => {}}
-        onSwitchPreviewPreset={() => {}}
-        onResetPreviewText={() => {}}
-        onSetPreviewText={() => {}}
+        preview={<div>Preview canvas</div>}
+        exportSlot={null}
       />,
     );
 
@@ -56,16 +70,17 @@ describe("BuilderPanel", () => {
     expect(markup).toContain('role="toolbar"');
     expect(markup).not.toContain("Terminal bundle");
     expect(markup).toContain('aria-label="Color composer"');
-    expect(markup).toContain("Copy palette JSON");
-    expect(markup).toContain("Record usage intent");
+    expect(markup).toContain("Apply in VS Code");
+    expect(markup).not.toContain("Copy palette JSON");
+    expect(markup).not.toContain("Record usage intent");
     expect(markup).not.toContain('aria-label="File name"');
   });
 
-  it("keeps source theme actions inside composer presets", () => {
+  it("omits hidden legacy composer presets from the dock", () => {
     const markup = renderPanel();
 
-    expect(markup).toContain('aria-label="Apply VS Code Dark+"');
-    expect(markup).toContain('aria-label="Apply Dracula"');
+    expect(markup).not.toContain('aria-label="Apply VS Code Dark+"');
+    expect(markup).not.toContain('aria-label="Apply Dracula"');
     expect(markup).not.toContain("<span>Loaded</span>");
   });
 

@@ -12,13 +12,6 @@ import {
 export type ColorBlindMode = "none" | "protanopia" | "deuteranopia" | "tritanopia";
 export type ActiveColorBlindMode = Exclude<ColorBlindMode, "none">;
 
-export const COLOR_BLIND_MODES: readonly ColorBlindMode[] = Object.freeze([
-  "none",
-  "protanopia",
-  "deuteranopia",
-  "tritanopia",
-]);
-
 type ColorBlindConflict = {
   roleA: SyntaxConflictRole;
   roleB: SyntaxConflictRole;

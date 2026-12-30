@@ -4,7 +4,7 @@ import { cloneTheme, defaultTheme } from "../../../src/shared/model/models";
 import {
   createStudioDraftStore,
   type StudioDraftTransport,
-} from "../../../src/shared/infra/studioDraftStore";
+} from "../../../src/extension/drafts/studioDraftStore";
 import {
   parseCurrentThemeSnapshotMessage,
   parseInstalledThemesMessage,
@@ -472,15 +472,21 @@ describe("VS Code real-time workspace theme sync", () => {
       },
     });
 
-    // Restored source & pins preserved, editing replaced by deeplink, real apply dispatched!
-    expect(store.getState().source.label).toBe("My Restored Nord");
-    expect(store.getState().source.theme.ui.background).toBe("#2e3440");
+    // Deeplink becomes the active source while pins survive and Undo recovers the restored draft!
+    expect(store.getState().source.label).toBe("Porcelain Cobalt");
+    expect(store.getState().source.theme.ui.background).toBe("#fafbfd");
     expect(store.getState().savedVariants).toHaveLength(1);
     expect(store.getState().savedVariants[0]?.id).toBe("pin-1");
     expect(store.getState().editing.theme.ui.background).toBe("#fafbfd");
     expect(mock.postedApplies).toHaveLength(1);
     expect(dispatchedResult?.sent).toBe(true);
     expect(dispatchedResult?.requestId).toBe(mock.postedApplies[0]?.requestId);
+    expect(store.undo()).toEqual({ changed: true });
+    expect(store.getState().source.label).toBe("My Restored Nord");
+    expect(store.getState().source.theme.ui.background).toBe("#2e3440");
+    expect(store.getState().savedVariants[0]?.id).toBe("pin-1");
+    expect(store.redo()).toEqual({ changed: true });
+    expect(store.getState().editing.theme.ui.background).toBe("#fafbfd");
 
     // 3. Stale manual installed-themes requestId & out-of-order syncSeq are dropped
     const reqList = store.requestInstalledThemes();
@@ -652,7 +658,7 @@ describe("VS Code real-time workspace theme sync", () => {
       },
     });
     expect(store1.getState().draftPersistence.hydrated).toBe(true);
-    expect(store1.getState().source.label).toBe("Recovered Tokyo");
+    expect(store1.getState().source.label).toBe("Mineral Paper");
     expect(store1.getState().savedVariants[0]?.id).toBe("pin-kept");
     expect(store1.getState().editing.theme.ui.background).toBe("#fcfdfe");
     expect(mock1.postedApplies).toHaveLength(1);
@@ -660,6 +666,10 @@ describe("VS Code real-time workspace theme sync", () => {
     expect(dispatchedLog[dispatchedLog.length - 1]?.requestId).toBe(
       mock1.postedApplies[0]?.requestId,
     );
+    expect(store1.undo()).toEqual({ changed: true });
+    expect(store1.getState().source.label).toBe("Recovered Tokyo");
+    expect(store1.getState().source.theme.ui.background).toBe("#1a1b26");
+    expect(store1.getState().savedVariants[0]?.id).toBe("pin-kept");
 
     store1.dispose();
   });

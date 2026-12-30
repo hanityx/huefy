@@ -7,7 +7,7 @@ import {
   parsePortableThemeCandidate,
 } from "../../../src/features/builder/builderThemeImport";
 import { PortableSourceControls } from "../../../src/features/builder/PortableSourceControls";
-import type { PortableSourceEditor } from "../../../src/shared/ui/panelContracts";
+import type { PortableSourceEditor } from "../../../src/features/builder/BuilderPanel.types";
 import { cloneTheme, defaultTheme, type Theme } from "../../../src/shared/model/models";
 import { savePortableSourceBaseline } from "../../../src/shared/infra/storage";
 

@@ -5,15 +5,15 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createStudioDraftStorage } from "../../../extensions/vscode/src/host/studioDraftStorage";
-import { createWebviewMessageHandler } from "../../../extensions/vscode/src/protocol/messageHandler";
-import { ExtensionStudio } from "../../../src/product/ExtensionStudio";
+import { createWebviewMessageHandler } from "../../../extensions/vscode/src/host/messageHandler";
+import { ExtensionStudio } from "../../../src/extension/ExtensionStudio";
 import {
   createStudioDraftStore,
   MAX_STUDIO_SAVED_VARIANTS,
   type StudioDraftPayload,
   type StudioDraftTransport,
   type StudioDraftVariant,
-} from "../../../src/shared/infra/studioDraftStore";
+} from "../../../src/extension/drafts/studioDraftStore";
 import { cloneTheme, defaultTheme } from "../../../src/shared/model/models";
 
 const tempDirs: string[] = [];

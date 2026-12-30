@@ -1,9 +1,22 @@
 import type { SettingsPayload } from "@/shared/infra/vscode";
-import type {
-  StoredStudioDraftPayload,
-  StoredStudioDraftVariant,
-  StoredSourceKind,
-} from "../../../extensions/vscode/src/protocol/studioDraft";
+import {
+  MAX_LOAD_RECIPE_MESSAGE_CHARS,
+  type ApplyThemeMessageOptions,
+  type BridgeResultMessage,
+  type CurrentThemeSnapshotMessage,
+  type HostRevertedMessage,
+  type InstalledFontEntry,
+  type InstalledFontsMessage,
+  type InstalledThemeEntry,
+  type InstalledThemePreview,
+  type InstalledThemesMessage,
+  type LoadRecipeMessage,
+  type StudioDraftPayload,
+  type StudioDraftStateMessage,
+  type WebviewToHostMessage,
+} from "../../../extensions/vscode/src/protocol/messages";
+
+export * from "../../../extensions/vscode/src/protocol/messages";
 
 export type FineTuneSettingsPayload = Partial<
   Pick<
@@ -17,188 +30,7 @@ export type FineTuneSettingsPayload = Partial<
 
 export type VsCodeApplyPayload = SettingsPayload | FineTuneSettingsPayload;
 
-export type ApplyThemeMessageOptions = {
-  colorsOnly?: boolean;
-  live?: boolean;
-  expectedHostThemeId?: string;
-};
-
-export type StudioDraftSourceKind = StoredSourceKind;
-export type StudioDraftVariant = StoredStudioDraftVariant;
-export type StudioDraftPayload = StoredStudioDraftPayload & {
-  afterRequestId?: string;
-  editId?: string;
-  deletedVariantIds?: string[];
-  replacedSource?: boolean;
-};
-
-export type InstalledThemePreview = {
-  kind: "dark" | "light";
-  bg: string;
-  fg: string;
-  keyword: string;
-  function: string;
-  string: string;
-  number: string;
-  comment: string;
-  type: string;
-  variable: string;
-  operator: string;
-  property: string;
-  error: string;
-  rolesFound: number;
-};
-
-export type InstalledThemeEntry = {
-  id: string;
-  label: string;
-  uiTheme?: string;
-  extensionId: string;
-  extensionName?: string;
-  isActive?: boolean;
-  preview?: InstalledThemePreview;
-};
-
-export type InstalledFontEntry = {
-  family: string;
-  isActive?: boolean;
-};
-
-export type VsCodeBridgeMessage =
-  | {
-      type: "apply-theme";
-      payload: VsCodeApplyPayload;
-      requestId?: string;
-      colorsOnly?: boolean;
-      live?: boolean;
-      expectedHostThemeId?: string;
-    }
-  | { type: "revert-theme"; requestId?: string }
-  | { type: "clear-live-apply" }
-  | { type: "request-current-theme-snapshot"; requestId?: string }
-  | { type: "list-installed-themes"; requestId?: string }
-  | { type: "load-installed-theme"; themeId: string; requestId?: string }
-  | { type: "list-installed-fonts"; requestId?: string }
-  | { type: "set-editor-font"; fontFamily: string; restoreRaw?: boolean; requestId?: string }
-  | { type: "request-studio-draft"; requestId?: string; draft?: StudioDraftPayload }
-  | { type: "checkpoint-studio-draft"; draft: StudioDraftPayload }
-  | { type: "save-studio-draft"; draft: StudioDraftPayload; requestId: string }
-  | { type: "clear-studio-draft"; requestId?: string }
-  | { type: "copy-text"; text: string; requestId?: string }
-  | { type: "webview-ready" }
-  | { type: "recipe-consumed"; commandId: string };
-
-export type CurrentThemeSnapshotMessage =
-  | {
-      type: "current-theme-snapshot";
-      payload: unknown;
-      requestId?: string;
-      themeId?: string;
-      liveSync?: boolean;
-      syncSeq?: number;
-    }
-  | {
-      type: "current-theme-snapshot-error";
-      error?: string;
-      requestId?: string;
-      themeId?: string;
-    };
-
-export type InstalledThemesMessage = {
-  type: "installed-themes";
-  themes: InstalledThemeEntry[];
-  activeThemeId?: string;
-  activeThemeLabel?: string;
-  requestId?: string;
-  syncSeq?: number;
-  error?: string;
-};
-
-export type InstalledFontsMessage = {
-  type: "installed-fonts";
-  ok: boolean;
-  fonts: InstalledFontEntry[];
-  activeFontFamily: string;
-  rawFontFamily: string;
-  hasExplicitSetting: boolean;
-  /** Workspace or folder settings override the User value Huefy writes. */
-  hasWorkspaceOverride?: boolean;
-  /** Host-authoritative restore availability; older hosts omit it. */
-  canRestoreOriginal?: boolean;
-  requestId?: string;
-  error?: string;
-};
-
-export type StudioDraftStateMessage = {
-  type: "studio-draft-state";
-  ok: boolean;
-  draft: StudioDraftPayload | null;
-  clearedRevision?: number;
-  resolvedEditIds?: string[];
-  awaitingDecision?: boolean;
-  hasAppliedState?: boolean;
-  activeThemeId?: string;
-  activeThemeLabel?: string;
-  requestId?: string;
-  error?: string;
-};
-
-export type BridgeResultMessage =
-  | {
-      type: "apply-result";
-      requestId: string;
-      ok: boolean;
-      error?: string;
-      reason?: "host-theme-mismatch" | "settings-conflict" | "live-dropped";
-      changed?: boolean;
-      hasAppliedState?: boolean;
-      activeHostThemeId?: string;
-      activeHostThemeLabel?: string;
-      colorsOnly?: boolean;
-      live?: boolean;
-      appliedAt?: number;
-    }
-  | {
-      type: "revert-result";
-      requestId: string;
-      ok: boolean;
-      error?: string;
-      reverted?: boolean;
-      revertedAt?: number;
-    }
-  | {
-      type: "studio-draft-result";
-      requestId: string;
-      ok: boolean;
-      error?: string;
-      savedAt?: number;
-      revision?: number;
-      conflict?: boolean;
-      currentRevision?: number;
-    }
-  | { type: "copy-text-result"; requestId: string; ok: boolean; error?: string }
-  | {
-      type: "set-editor-font-result";
-      requestId: string;
-      ok: boolean;
-      error?: string;
-      activeFontFamily?: string;
-      rawFontFamily?: string;
-      hasExplicitSetting?: boolean;
-      hasWorkspaceOverride?: boolean;
-      canRestoreOriginal?: boolean;
-    };
-
-/** Extension → webview: host-initiated revert completed (e.g. Command Palette). */
-export type HostRevertedMessage = {
-  type: "host-reverted";
-  reverted?: boolean;
-  revertedAt?: number;
-};
-
-/** Extension → webview: load a shared recipe (base64) and apply it (deeplink). */
-export type LoadRecipeMessage = { type: "load-recipe"; recipe: string; commandId?: string };
-export const MAX_LOAD_RECIPE_MESSAGE_CHARS = 4096;
+export type VsCodeBridgeMessage = WebviewToHostMessage<VsCodeApplyPayload>;
 
 type BridgeMessageRecord = Record<string, unknown> & { type: string };
 
@@ -300,6 +132,13 @@ export const buildRequestStudioDraftMessage = (
     },
     requestId,
   );
+
+export const buildCheckpointStudioDraftMessage = (
+  draft: StudioDraftPayload,
+): VsCodeBridgeMessage => ({
+  type: "checkpoint-studio-draft" as const,
+  draft,
+});
 
 export const buildSaveStudioDraftMessage = (
   draft: StudioDraftPayload,

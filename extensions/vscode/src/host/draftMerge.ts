@@ -1,4 +1,5 @@
 import { isDeepStrictEqual as same } from "node:util";
+import { mergeLockedRoles } from "../protocol/studioDraft";
 import type {
   StoredStudioDraftPayload as Draft,
   StoredStudioDraftVariant as Variant,
@@ -6,11 +7,12 @@ import type {
 } from "./studioDraftStorage";
 
 // Compare editor state, not timestamps. A single drag can produce several timestamps.
-const palette = ({ name, ui, tokens, typography }: StoredTheme) => ({
+const palette = ({ name, ui, tokens, typography, meta }: StoredTheme) => ({
   name,
   ui,
   tokens,
   typography,
+  lockedRoles: meta.lockedRoles ?? [],
 });
 const source = (d: Draft) => [d.sourceId, d.sourceLabel, d.sourceKind, palette(d.sourceTheme)];
 const byId = (items: Variant[] = []) => new Map(items.map((v) => [v.id, v]));
@@ -72,6 +74,11 @@ export function planDraftRecovery(pending: PendingEdits, current: Draft | null, 
         conflicts.push(`token.${key}: ${latest} → ${after}`);
       merged.editingTheme.tokens[key].color = after;
     }
+    merged.editingTheme.meta.lockedRoles = mergeLockedRoles(
+      base.editingTheme.meta.lockedRoles,
+      draft.editingTheme.meta.lockedRoles,
+      current.editingTheme.meta.lockedRoles,
+    );
   }
 
   const original = byId(base.savedVariants);

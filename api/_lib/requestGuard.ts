@@ -178,13 +178,27 @@ export const extractClientIp = (req: Pick<ApiRequest, "headers" | "socket">): st
   return null;
 };
 
-export const normalizeSubnetKey = (normalizedIp: string): string => {
+export const normalizeIpKey = (normalizedIp: string): string => {
   const ip = normalizeClientIp(normalizedIp) ?? normalizedIp.trim().toLowerCase();
   if (isIP(ip) === 4) return ip;
   if (isIP(ip) === 6) {
     const hextets = expandIpv6Hextets(ip);
     if (hextets) {
       return `${hextets.slice(0, 4).join(":")}::/64`;
+    }
+  }
+  return ip;
+};
+
+export const normalizeSubnetKey = (normalizedIp: string): string => {
+  const ip = normalizeClientIp(normalizedIp) ?? normalizedIp.trim().toLowerCase();
+  if (isIP(ip) === 4) {
+    return `${ip.split(".").slice(0, 3).join(".")}.0/24`;
+  }
+  if (isIP(ip) === 6) {
+    const hextets = expandIpv6Hextets(ip);
+    if (hextets) {
+      return `${hextets.slice(0, 3).join(":")}::/48`;
     }
   }
   return ip;
@@ -199,10 +213,10 @@ export const computeHmacHash = (domain: string, value: string, secret: string): 
  * IPv4 addresses remain unchanged.
  */
 export const computeIpHash = (normalizedIp: string, secret: string): string =>
-  computeHmacHash("huefy:like:v1", normalizeSubnetKey(normalizedIp), secret);
+  computeHmacHash("huefy:like:v1", normalizeIpKey(normalizedIp), secret);
 
 export const computeScopedIpHash = (scope: string, normalizedIp: string, secret: string): string =>
-  computeHmacHash(`huefy:${scope}`, normalizeSubnetKey(normalizedIp), secret);
+  computeHmacHash(`huefy:${scope}`, normalizeIpKey(normalizedIp), secret);
 
 export const computeSubnetHash = (scope: string, normalizedIp: string, secret: string): string =>
   computeHmacHash(`huefy:${scope}:subnet`, normalizeSubnetKey(normalizedIp), secret);
@@ -213,29 +227,16 @@ const deriveFallbackSecret = (domain: string, serviceRoleKey: string): string =>
 export const hasExplicitIpSalt = (env: Record<string, string | undefined> = process.env): boolean =>
   Boolean((env.HUEFY_IP_SALT || env.HUEFY_LIKE_IP_SALT || "").trim());
 
-export const resolveLikeIpSecret = (
-  env: Record<string, string | undefined> = process.env,
-): string => {
-  const explicitSalt = (env.HUEFY_LIKE_IP_SALT || env.HUEFY_IP_SALT || "").trim();
-  if (explicitSalt) return explicitSalt;
+type ApiEnv = Record<string, string | undefined>;
 
-  const serviceRoleKey = (env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
-  if (!serviceRoleKey) return "";
-
-  return deriveFallbackSecret("huefy-like-ip-salt-v1", serviceRoleKey);
+const resolveSalt = (explicit: string, env: ApiEnv, domain: string): string => {
+  const key = (env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+  return explicit.trim() || (key ? deriveFallbackSecret(domain, key) : "");
 };
-
-export const resolveIpHashSecret = (
-  env: Record<string, string | undefined> = process.env,
-): string => {
-  const explicitSalt = (env.HUEFY_IP_SALT || env.HUEFY_LIKE_IP_SALT || "").trim();
-  if (explicitSalt) return explicitSalt;
-
-  const serviceRoleKey = (env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
-  if (!serviceRoleKey) return "";
-
-  return deriveFallbackSecret("huefy-ip-salt-v1", serviceRoleKey);
-};
+export const resolveLikeIpSecret = (env: ApiEnv = process.env): string =>
+  resolveSalt(env.HUEFY_LIKE_IP_SALT || env.HUEFY_IP_SALT || "", env, "huefy-like-ip-salt-v1");
+export const resolveIpHashSecret = (env: ApiEnv = process.env): string =>
+  resolveSalt(env.HUEFY_IP_SALT || env.HUEFY_LIKE_IP_SALT || "", env, "huefy-ip-salt-v1");
 
 const normalizeEnvOrigin = (
   raw: string | undefined,
@@ -370,4 +371,112 @@ export const parseRequestBody = async (
   const raw = Buffer.concat(chunks).toString("utf8").trim();
   if (!raw) return null;
   return JSON.parse(raw) as unknown;
+};
+
+export type ServiceRpcContext = {
+  normalizedIp: string;
+  supabaseUrl: string;
+  serviceRoleKey: string;
+  hmacSecret: string;
+};
+export type RpcErrorInfo = { status: number; code: unknown; message: string };
+
+const warnedMissingSaltRoutes = new Set<string>();
+const failJson = (res: ApiResponse, status: number, error: string): null => {
+  sendJson(res, status, { error });
+  return null;
+};
+
+export const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  Boolean(value) && typeof value === "object" && !Array.isArray(value);
+
+export const parseGuardedJsonPost = async (
+  req: ApiRequest,
+  res: ApiResponse,
+  env: ApiEnv,
+  opts: { requireOrigin?: boolean; maxBodyBytes?: number; disabledError?: string } = {},
+): Promise<Record<string, unknown> | null> => {
+  if ((req.method ?? "").toUpperCase() !== "POST") {
+    res.setHeader("Allow", "POST");
+    return failJson(res, 405, "method_not_allowed");
+  }
+  const origin = readHeader(req.headers, "origin");
+  if (!isAllowedOrigin(origin, req.headers, env, { requireOrigin: opts.requireOrigin }))
+    return failJson(res, 403, "forbidden_origin");
+  if (!isJsonContentType(req.headers)) return failJson(res, 415, "unsupported_media_type");
+  if (opts.disabledError) return failJson(res, 503, opts.disabledError);
+  try {
+    const payload = await parseRequestBody(req, opts.maxBodyBytes);
+    if (isPlainObject(payload)) return payload;
+  } catch {
+    // Fall through to invalid_payload.
+  }
+  return failJson(res, 400, "invalid_payload");
+};
+
+export const resolveServiceRpcContext = (
+  req: ApiRequest,
+  res: ApiResponse,
+  env: ApiEnv,
+  opts: { routeTag: string; resolveSecret?: (env: ApiEnv) => string },
+): ServiceRpcContext | null => {
+  const normalizedIp = extractClientIp(req);
+  if (!normalizedIp) return failJson(res, 400, "missing_client_ip");
+  const url = (env.SUPABASE_URL || env.VITE_SUPABASE_URL || "").trim().replace(/\/+$/, "");
+  const key = (env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+  const secret = (opts.resolveSecret ?? resolveIpHashSecret)(env);
+  if (!url || !key || !secret) return failJson(res, 503, "service_unavailable");
+  if (
+    !hasExplicitIpSalt(env) &&
+    process.env.NODE_ENV !== "test" &&
+    !warnedMissingSaltRoutes.has(opts.routeTag)
+  ) {
+    warnedMissingSaltRoutes.add(opts.routeTag);
+    console.warn(
+      `[${opts.routeTag}] HUEFY_IP_SALT / HUEFY_LIKE_IP_SALT is unset; using a domain-separated key derived from SUPABASE_SERVICE_ROLE_KEY.`,
+    );
+  }
+  return { normalizedIp, supabaseUrl: url, serviceRoleKey: key, hmacSecret: secret };
+};
+
+const readJson = async (r: Response): Promise<{ data: unknown } | null> => {
+  try {
+    return { data: await r.json() };
+  } catch {
+    return null;
+  }
+};
+
+export const callServiceSupabaseRpc = async (
+  ctx: ServiceRpcContext,
+  rpcName: string,
+  body: Record<string, unknown>,
+  res: ApiResponse,
+  fetchImpl: typeof fetch,
+  onError?: (err: RpcErrorInfo) => [number, string] | null,
+): Promise<{ data: unknown } | null> => {
+  let upstream: Response;
+  try {
+    upstream = await fetchImpl(`${ctx.supabaseUrl}/rest/v1/rpc/${rpcName}`, {
+      method: "POST",
+      headers: {
+        apikey: ctx.serviceRoleKey,
+        Authorization: `Bearer ${ctx.serviceRoleKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    return failJson(res, 503, "upstream_unavailable");
+  }
+  const parsed = await readJson(upstream);
+  if (!upstream.ok) {
+    const err = parsed && isPlainObject(parsed.data) ? parsed.data : null;
+    const message = typeof err?.message === "string" ? err.message : "";
+    if (upstream.status === 429 || err?.code === "42901" || /rate limit exceeded/i.test(message))
+      return failJson(res, 429, "rate_limited");
+    const mapped = onError?.({ status: upstream.status, code: err?.code, message });
+    return failJson(res, ...(mapped ?? ([502, "upstream_error"] as const)));
+  }
+  return parsed ?? failJson(res, 502, "invalid_upstream_response");
 };

@@ -5,7 +5,7 @@ import {
   PRODUCT_ROUTE_CHANGE_EVENT,
   parseLocalePrefixFromPathname,
   replaceLocaleInPathname,
-} from "@/product/productRoute";
+} from "@/shared/infra/productRoute";
 
 export const useLocale = () => {
   const [locale, setLocaleState] = useState<Locale>(() => {

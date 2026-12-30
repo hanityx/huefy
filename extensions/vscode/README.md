@@ -29,7 +29,6 @@ Pick an installed font from the font menu. **Restore original** brings back your
 ## Other commands
 
 - **Huefy: Revert Applied Theme** restores colors even after restarting VS Code.
-- **Huefy: Open Focus Panel** closes open editors, both sidebars, and the bottom panel to give Studio the whole window.
 
 ## Settings
 

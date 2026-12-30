@@ -1,12 +1,14 @@
 import { formatContrastRatio } from "@/shared/domain/wcagAutoFix";
-import { getWcagMilestone } from "@/features/builder/colorComposerLogic";
+import { getWcagMilestone } from "@/features/builder/composer/colorComposerLogic";
 import { getContrastRatio } from "@/shared/domain/colorEngine";
 import type { RecipeRole } from "@/shared/domain/themeRecipe";
 import type { FineTuneUiRole } from "@/shared/infra/vscode";
+import { tokenMessageKey } from "@/shared/model/i18n";
 import { tokenKeys, type Theme, type TokenKey } from "@/shared/model/models";
 import { Button, FineTuneHexField } from "@/shared/ui";
 import type { BuilderPanelProps } from "./BuilderPanel.types";
-import styles from "./BuilderPanel.module.css";
+import dockStyles from "./BuilderStudioDock.module.css";
+import styles from "./BuilderFineTunePanel.module.css";
 
 type FineTuneRole = { kind: "ui"; key: FineTuneUiRole } | { kind: "token"; key: TokenKey };
 
@@ -20,25 +22,21 @@ const EDITOR_ROLES: readonly {
   { key: "activeLine", labelKey: "uiBase.activeLine" },
 ];
 
-type Props = Pick<BuilderPanelProps, "theme" | "tokenLabel" | "t"> & {
-  baseCompareTheme: Theme;
+type Props = Pick<BuilderPanelProps, "theme" | "mutations" | "t"> & {
+  original: Theme;
   changedRoleSet: ReadonlySet<string>;
   activeRoleKey: RecipeRole | null;
   handleSelectRole: (role: RecipeRole) => void;
-  handleUpdateUiRole: (role: FineTuneUiRole, hex: string) => void;
-  handleUpdateTokenRole: (role: TokenKey, hex: string) => void;
 };
 
 export function BuilderFineTunePanel({
   theme,
-  baseCompareTheme,
+  original,
+  mutations,
   changedRoleSet,
   activeRoleKey,
-  tokenLabel,
   t,
   handleSelectRole,
-  handleUpdateUiRole,
-  handleUpdateTokenRole,
 }: Props) {
   const renderFineTuneRow = ({ kind, key }: FineTuneRole, label: string) => {
     const isToken = kind === "token";
@@ -61,8 +59,8 @@ export function BuilderFineTunePanel({
         ? styles["role-grade-warn"]
         : "";
     const commitColor = (next: string) => {
-      if (isToken) handleUpdateTokenRole(key, next);
-      else handleUpdateUiRole(key, next);
+      if (isToken) mutations.setTokenColor(key, next);
+      else mutations.setUiColor(key, next);
     };
     return (
       <div
@@ -105,7 +103,7 @@ export function BuilderFineTunePanel({
             aria-label={`${t("action.reset")} ${label}`}
             onClick={(event) => {
               event.stopPropagation();
-              commitColor(isToken ? baseCompareTheme.tokens[key].color : baseCompareTheme.ui[key]);
+              commitColor(isToken ? original.tokens[key].color : original.ui[key]);
             }}
           >
             ↺
@@ -123,7 +121,7 @@ export function BuilderFineTunePanel({
   return (
     <div className={styles["finetune-cols"]}>
       <section className={styles["finetune-group"]}>
-        <div className={styles["dock-panel-kicker"]}>{t("studio.groupEditor")}</div>
+        <div className={dockStyles["dock-panel-kicker"]}>{t("studio.groupEditor")}</div>
         <div className={styles["finetune-list"]}>
           {EDITOR_ROLES.map(({ key, labelKey }) =>
             renderFineTuneRow({ kind: "ui", key }, t(labelKey)),
@@ -132,16 +130,18 @@ export function BuilderFineTunePanel({
       </section>
 
       <section className={`${styles["finetune-group"]} ${styles["finetune-syntax-section"]}`}>
-        <div className={styles["dock-panel-kicker"]}>{t("studio.groupSyntax")}</div>
+        <div className={dockStyles["dock-panel-kicker"]}>{t("studio.groupSyntax")}</div>
         <div className={styles["finetune-syntax-grid"]}>
           <div className={styles["finetune-syntax-col"]}>
-            {syntaxColLeft.map((key) => renderFineTuneRow({ kind: "token", key }, tokenLabel(key)))}
+            {syntaxColLeft.map((key) =>
+              renderFineTuneRow({ kind: "token", key }, t(tokenMessageKey(key))),
+            )}
           </div>
           <div
             className={`${styles["finetune-syntax-col"]} ${styles["finetune-syntax-col-divider"]}`}
           >
             {syntaxColRight.map((key) =>
-              renderFineTuneRow({ kind: "token", key }, tokenLabel(key)),
+              renderFineTuneRow({ kind: "token", key }, t(tokenMessageKey(key))),
             )}
           </div>
         </div>

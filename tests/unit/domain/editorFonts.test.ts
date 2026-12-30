@@ -1,16 +1,10 @@
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resolvePinStripFadeState } from "../../../src/features/builder/builderPanelThemeItems";
-import {
-  EDITOR_FONT_FAMILIES,
-  EDITOR_FONT_OPTIONS,
-  findEditorFontOption,
-  isOnDemandEditorFont,
-} from "../../../src/shared/model/editorFonts";
+import { EDITOR_FONT_OPTIONS, findEditorFontOption } from "../../../src/shared/model/editorFonts";
 import {
   ensureEditorFontLoaded,
   getEditorFontStatus,
-  isEditorFontCached,
   resetEditorFontLoaderForTests,
   rewriteFontFaceSrcForRetry,
   type EditorFontFaceLike,
@@ -20,7 +14,6 @@ import {
 describe("editorFonts model", () => {
   it("keeps the font registry immutable with verified SIL OFL 1.1 webfonts and local-only SF Mono", () => {
     expect(Object.isFrozen(EDITOR_FONT_OPTIONS)).toBe(true);
-    expect(Object.isFrozen(EDITOR_FONT_FAMILIES)).toBe(true);
 
     const bundledOrOnDemand = EDITOR_FONT_OPTIONS.filter((opt) => opt.source !== "local");
     expect(bundledOrOnDemand.length).toBeGreaterThanOrEqual(15);
@@ -41,24 +34,9 @@ describe("editorFonts model", () => {
 
   it("distinguishes bundled default Geist Mono from on-demand fonts", () => {
     expect(findEditorFontOption("Geist Mono")?.source).toBe("bundled");
-    expect(isOnDemandEditorFont("Geist Mono")).toBe(false);
-    expect(isOnDemandEditorFont("JetBrains Mono")).toBe(true);
-    expect(isOnDemandEditorFont("Fira Code")).toBe(true);
-    expect(isOnDemandEditorFont("Cascadia Code")).toBe(true);
-    expect(isOnDemandEditorFont("Monaspace Neon")).toBe(true);
-    expect(isOnDemandEditorFont("Victor Mono")).toBe(true);
-    expect(isOnDemandEditorFont("Maple Mono")).toBe(true);
-    expect(isOnDemandEditorFont("Commit Mono")).toBe(true);
-    expect(isOnDemandEditorFont("IBM Plex Mono")).toBe(true);
-    expect(isOnDemandEditorFont("Source Code Pro")).toBe(true);
-    expect(isOnDemandEditorFont("Intel One Mono")).toBe(true);
-    expect(isOnDemandEditorFont("Roboto Mono")).toBe(true);
-    expect(isOnDemandEditorFont("Inconsolata")).toBe(true);
-    expect(isOnDemandEditorFont("Martian Mono")).toBe(true);
-    expect(isOnDemandEditorFont("Red Hat Mono")).toBe(true);
-    expect(isOnDemandEditorFont("DM Mono")).toBe(true);
-    expect(isOnDemandEditorFont("Azeret Mono")).toBe(true);
-    expect(isOnDemandEditorFont("SF Mono")).toBe(false);
+    expect(findEditorFontOption("JetBrains Mono")?.source).toBe("on-demand");
+    expect(findEditorFontOption("Fira Code")?.source).toBe("on-demand");
+    expect(findEditorFontOption("SF Mono")?.source).toBe("local");
   });
 });
 
@@ -107,7 +85,7 @@ describe("editorFontLoader", () => {
     loadFace.mockClear();
     expect(await ensureEditorFontLoaded("SF Mono", { fontSet })).toBe(false);
     expect(loadFace).not.toHaveBeenCalled();
-    expect(isEditorFontCached("SF Mono")).toBe(false);
+    expect(getEditorFontStatus("SF Mono")).toBe("idle");
   });
 
   it("returns false for empty or unknown font names", async () => {
@@ -127,7 +105,6 @@ describe("editorFontLoader", () => {
       }),
     ).rejects.toThrow("chunk failed");
 
-    expect(isEditorFontCached("Fira Code")).toBe(false);
     expect(getEditorFontStatus("Fira Code")).toBe("error");
   });
 
@@ -210,7 +187,6 @@ describe("editorFontLoader", () => {
       fontFaceConstructor: FakeFontFace,
     });
     expect(first).toBe(false);
-    expect(isEditorFontCached("Fira Code")).toBe(false);
     expect(getEditorFontStatus("Fira Code")).toBe("error");
     expect(fakeSheet.disabled).toBe(false);
 

@@ -41,7 +41,7 @@ test("Extension Studio discards to its installed-source colors without applying 
   page,
   baseURL,
 }) => {
-  await page.setViewportSize({ width: 1040, height: 800 });
+  await page.setViewportSize({ width: 1100, height: 800 });
   await page.addInitScript(createMockVsCodeExtensionInitScript());
   await page.goto(baseURL ?? "http://127.0.0.1:4174");
   const studio = page.locator('[data-route="extension-studio"]');

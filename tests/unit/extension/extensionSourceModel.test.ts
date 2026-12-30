@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pickerItems } from "../../../src/product/extensionSourceModel";
+import { pickerItems } from "../../../src/extension/extensionSourceModel";
 import { famousThemes } from "../../../src/shared/model/famousThemes";
 import { LOCALE_OPTIONS, translate } from "../../../src/shared/model/i18n";
 import { defaultTheme } from "../../../src/shared/model/models";

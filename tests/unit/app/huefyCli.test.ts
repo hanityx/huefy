@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defaultTheme } from "../../../src/shared/model/models";
-import { serializeStudioDraftExport } from "../../../src/shared/infra/studioDraftPayload";
+import { serializeStudioDraftExport } from "../../../src/extension/drafts/studioDraftPayload";
 import {
   CLI_VERSION,
   buildFormatFiles,
@@ -147,6 +147,25 @@ describe("huefy install CLI", () => {
       })),
     ).toEqual(files);
     expect(archive.targets.flatMap((id) => buildFormatFiles(theme, id))).toEqual(files);
+  });
+
+  it("clamps untrusted recipe overrides and metadata in themeFromRecipe", () => {
+    const maliciousRecipe = JSON.parse(
+      '{"schema":1,"hue":750,"mood":"wild","appearance":"sepia","seed":-5,"overrides":{"__proto__":"#112233","toString":"#445566","background":"not-a-color","keyword":"#7AA2F7"}}',
+    );
+    const theme = themeFromRecipe({
+      id: "row-untrusted",
+      name: `  ${"x".repeat(120)}  `,
+      recipe: maliciousRecipe,
+    });
+
+    expect(theme.name).toHaveLength(96);
+    expect(Object.getPrototypeOf(theme.tokens)).toBe(Object.prototype);
+    expect(Object.hasOwn(theme.tokens, "__proto__")).toBe(false);
+    expect(Object.hasOwn(theme.tokens, "toString")).toBe(false);
+    expect(typeof theme.tokens.toString).toBe("function");
+    expect(theme.ui.background).toMatch(/^#[0-9a-f]{6}$/);
+    expect(theme.tokens.keyword.color).toBe("#7aa2f7");
   });
 
   it("emits raw parseable content for single-target stdout and named headers for multi-file bundles", () => {

@@ -8,7 +8,7 @@ import {
 import {
   buildComposerRecipe,
   restoreComposerRemix,
-} from "../../../src/features/builder/colorComposerRecipe";
+} from "../../../src/features/builder/composer/colorComposerRecipe";
 import { buildVsCodeApplyDeeplink } from "../../../src/shared/infra/vscodeDeeplink";
 
 describe("color composer recipe", () => {

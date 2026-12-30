@@ -171,6 +171,14 @@ test("at 421x673 with 58 installed fonts, clicking the center of Restore origina
 
   // Restore to 421x673 and click the exact center of Restore original with a real pointer click.
   await page.setViewportSize({ width: 421, height: 673 });
+  // The menu moves on the page's own resize event, which can arrive after the call above returns.
+  await expect
+    .poll(async () => {
+      const menuBox = await menu.boundingBox();
+      const railBox = await page.locator('[role="toolbar"]').first().boundingBox();
+      return menuBox && railBox && menuBox.y + menuBox.height <= railBox.y;
+    })
+    .toBe(true);
   const finalCenter = await page.evaluate(() => {
     const restoreEl = document.querySelector<HTMLElement>('[data-testid="ext-font-restore"]');
     if (!restoreEl) throw new Error("Missing restore button");

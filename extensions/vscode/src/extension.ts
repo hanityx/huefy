@@ -7,7 +7,6 @@ import { createPanelController } from "./controllers/panelController";
 
 // VS Code extension host composition root. This only wires local VS Code side effects;
 // Huefy's backend API boundary lives outside the extension host.
-const AUTO_OPEN_FOCUS_PANEL_ENV = "HUEFY_AUTO_OPEN_FOCUS_PANEL";
 const AUTO_APPLY_PREVIEW_TYPOGRAPHY_ENV = "HUEFY_AUTO_APPLY_PREVIEW_TYPOGRAPHY";
 const AUTO_APPLY_QA_FULL_THEME_ENV = "HUEFY_AUTO_APPLY_QA_FULL_THEME";
 const AUTO_REVERT_APPLIED_THEME_ENV = "HUEFY_AUTO_REVERT_APPLIED_THEME";
@@ -79,12 +78,11 @@ export function activate(context: vscode.ExtensionContext) {
           ["huefy.panel", "mainThreadWebview-huefy.panel"].includes(tab.input.viewType),
       );
   };
-  const openStudio = async (immersive = false) => {
+  const openStudio = async () => {
     pendingWelcome?.dispose();
     pendingWelcome = undefined;
     await panelController.openPanel(context, {
-      immersive,
-      reconnect: immersive ? undefined : detachedTabs(),
+      reconnect: detachedTabs(),
     });
     if (state.panel && needsWelcome()) {
       await context.globalState.update(STUDIO_OPENED_KEY, true);
@@ -144,10 +142,6 @@ export function activate(context: vscode.ExtensionContext) {
   );
 
   context.subscriptions.push(
-    vscode.commands.registerCommand("huefy.openFocusPanel", () => openStudio(true)),
-  );
-
-  context.subscriptions.push(
     vscode.commands.registerCommand("huefy.revertAppliedTheme", () =>
       panelController.revertAppliedTheme(),
     ),
@@ -196,10 +190,6 @@ export function activate(context: vscode.ExtensionContext) {
         }
       }),
     );
-  }
-
-  if (shouldRegisterQaCommands(context) && process.env[AUTO_OPEN_FOCUS_PANEL_ENV] === "1") {
-    panelController.ensureFocusPanelOpen(context, [1800, 4200, 7000]);
   }
 
   if (shouldRegisterQaCommands(context) && process.env[AUTO_APPLY_PREVIEW_TYPOGRAPHY_ENV] === "1") {

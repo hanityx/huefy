@@ -16,12 +16,13 @@ import {
   adjustOklch,
   clampHue,
   hexToOklch,
+  mutedForeground,
   normalizeHex,
   oklchToGamutHex,
   type OklchColor,
 } from "@/shared/domain/colorMath";
 import { findMinimalContrastHex } from "@/shared/domain/wcagAutoFix";
-import { mutedForeground, type Theme, type TokenKey } from "@/shared/model/models";
+import type { Theme, TokenKey } from "@/shared/model/models";
 
 /**
  * Standard ANSI 16-color indices.

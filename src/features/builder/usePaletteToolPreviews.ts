@@ -1,4 +1,5 @@
-import { useMemo } from "react";
+import { useMemo, useState, type RefObject } from "react";
+import { themeToComposerPalette, type ComposerPalette } from "@/shared/domain/composerPalette";
 import { detectThemeAppearance, generatePairedTheme } from "@/shared/domain/themePairGenerator";
 import {
   autoFixThemeContrast,
@@ -8,7 +9,8 @@ import {
 import type { RecipeRole } from "@/shared/domain/themeRecipe";
 import type { MessageKey } from "@/shared/model/i18n";
 import { areThemesColorEqual } from "@/shared/infra/vscodePayload";
-import type { Theme } from "@/shared/model/models";
+import { lockedRolesOf, type Theme } from "@/shared/model/models";
+import type { BuilderPanelProps } from "./BuilderPanel.types";
 
 export const buildPaletteToolPreviews = (
   theme: Theme,
@@ -81,3 +83,24 @@ export function usePaletteToolPreviews(
     [theme, wcagTarget, lockedRoles],
   );
 }
+
+/** One contrast target and its fixes, shared by the Tools sheet and the phone buttons. */
+export function usePaletteTools(
+  { theme, onAppearanceChange }: Pick<BuilderPanelProps, "theme" | "onAppearanceChange">,
+  applyPaletteRef: RefObject<((palette: ComposerPalette) => void) | null>,
+) {
+  const [wcagTarget, setWcagTarget] = useState<WcagTargetLevel>("AA");
+  const { contrast, pair } = usePaletteToolPreviews(theme, wcagTarget, lockedRolesOf(theme));
+  return {
+    contrast,
+    pair,
+    setWcagTarget,
+    fixContrast: () => applyPaletteRef.current?.(themeToComposerPalette(contrast.theme)),
+    flipPair: () => {
+      applyPaletteRef.current?.(themeToComposerPalette(pair.theme));
+      onAppearanceChange(detectThemeAppearance(pair.theme));
+    },
+  };
+}
+
+export type PaletteTools = ReturnType<typeof usePaletteTools>;

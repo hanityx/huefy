@@ -1,4 +1,5 @@
 import { converter, formatHex, parse } from "culori";
+import { defaultTheme, type Theme } from "../model/models.js";
 
 const toOklch = converter("oklch");
 const toRgb = converter("rgb");
@@ -153,12 +154,6 @@ export const getContrastRatio = (foreground: string, background: string) => {
   const lighter = Math.max(fg, bg);
   const darker = Math.min(fg, bg);
   return (lighter + 0.05) / (darker + 0.05);
-};
-
-export const getWcagLevel = (ratio: number): "AAA" | "AA" | "Fail" => {
-  if (ratio >= 7) return "AAA";
-  if (ratio >= 4.5) return "AA";
-  return "Fail";
 };
 
 const BINARY_SEARCH_STEPS = 24;
@@ -322,3 +317,7 @@ export const enforceContrast = (
     ? candidate
     : findMinimalContrastHex(color, background, minimumContrast);
 };
+
+// Draft history isn't part of a shared recipe. Keep UI neutrals independent of syntax edits.
+export const mutedForeground = (theme: Theme) =>
+  enforceContrast(defaultTheme.tokens.comment.color, theme.ui.background, 4.5, true);

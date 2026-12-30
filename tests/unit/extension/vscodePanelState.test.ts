@@ -6,7 +6,7 @@ import {
   STUDIO_HOST_TIMEOUT_MS,
   createStudioDraftStore,
   type StudioDraftTransport,
-} from "../../../src/shared/infra/studioDraftStore";
+} from "../../../src/extension/drafts/studioDraftStore";
 import type {
   BridgeResultMessage,
   CurrentThemeSnapshotMessage,
@@ -14,10 +14,10 @@ import type {
   StudioDraftPayload,
   StudioDraftStateMessage,
 } from "../../../src/shared/infra/vscodeBridge";
-import { cloneTheme, defaultTheme } from "../../../src/shared/model/models";
+import { cloneTheme, defaultTheme, lockedRolesOf } from "../../../src/shared/model/models";
 import { buildPreservedVsCodeDocument } from "../../../src/shared/infra/portableVsCodeTheme";
 import { createStudioDraftStorage } from "../../../extensions/vscode/src/host/studioDraftStorage";
-import { createWebviewMessageHandler } from "../../../extensions/vscode/src/protocol/messageHandler";
+import { createWebviewMessageHandler } from "../../../extensions/vscode/src/host/messageHandler";
 import type { ThemePayload } from "../../../extensions/vscode/src/protocol/stateGuards";
 
 type MockWebviewApi = {
@@ -253,7 +253,7 @@ describe("Studio palette history", () => {
     store.dispose();
   });
 
-  it("drops undo, redo and an unfinished preview when replacing the source", () => {
+  it("preserves prior draft and source across a source switch via undo and redo", () => {
     const store = createStudioDraftStore({ transport: createMockTransport().transport });
     store.updatePalette({ background: "#123456" });
     store.setUiColor("background", "#234567");
@@ -263,13 +263,82 @@ describe("Studio palette history", () => {
     imported.ui.background = "#654321";
     store.applyImportedSourceTheme(imported, { kind: "installed", id: "other" });
     store.commitPalettePreview();
+    expect(store.getState()).toMatchObject({
+      canUndo: true,
+      canRedo: false,
+      source: { kind: "installed", id: "other" },
+      editing: { theme: { ui: { background: "#654321" } }, changedRoles: [] },
+    });
+
     store.undo();
+    expect(store.getState()).toMatchObject({
+      canUndo: true,
+      canRedo: true,
+      source: { kind: "default" },
+      editing: {
+        theme: { ui: { background: "#abcdef" } },
+        changedRoles: ["ui.background"],
+        hasChangesFromSource: true,
+      },
+    });
+    expect(store.getState().source.id).toBeUndefined();
+
+    store.undo();
+    expect(store.getState().editing.theme.ui.background).toBe("#123456");
+
+    store.redo();
     store.redo();
     expect(store.getState()).toMatchObject({
-      canUndo: false,
+      canUndo: true,
       canRedo: false,
-      source: { id: "other" },
-      editing: { theme: { ui: { background: "#654321" } }, changedRoles: [] },
+      source: { kind: "installed", id: "other" },
+      editing: {
+        theme: { ui: { background: "#654321" } },
+        changedRoles: [],
+        hasChangesFromSource: false,
+      },
+    });
+    store.dispose();
+  });
+
+  it("restores the prior draft and source when undoing after loading a saved variant", () => {
+    const store = createStudioDraftStore({ transport: createMockTransport().transport });
+    store.updatePalette({ background: "#123456" });
+    const pin = store.saveVariant("Dark Pin");
+
+    const imported = cloneTheme(defaultTheme);
+    imported.name = "Dracula Official";
+    imported.ui.background = "#282a36";
+    store.applyImportedSourceTheme(imported, {
+      kind: "installed",
+      id: "ext.dracula",
+      label: "Dracula Official",
+    });
+    store.setTokenColor("keyword", "#ff79c6");
+
+    expect(store.loadVariant(pin.id)).toBe(true);
+    expect(store.getState()).toMatchObject({
+      canUndo: true,
+      canRedo: false,
+      source: { kind: "default" },
+      editing: { theme: { ui: { background: "#123456" } } },
+    });
+
+    store.undo();
+    expect(store.getState()).toMatchObject({
+      canUndo: true,
+      canRedo: true,
+      source: { kind: "installed", id: "ext.dracula", label: "Dracula Official" },
+      editing: {
+        theme: { ui: { background: "#282a36" }, tokens: { keyword: { color: "#ff79c6" } } },
+        changedRoles: ["token.keyword"],
+      },
+    });
+
+    store.redo();
+    expect(store.getState()).toMatchObject({
+      source: { kind: "default" },
+      editing: { theme: { ui: { background: "#123456" } } },
     });
     store.dispose();
   });
@@ -1456,5 +1525,77 @@ describe("extension host message handler: colorsOnly compatibility & panel ID is
     ).toHaveLength(10);
 
     store.dispose();
+  });
+
+  it("persists meta.lockedRoles to save-studio-draft, rehydrates locks across reopen, supports undo/redo, and clears locks on source switch", () => {
+    const mock1 = createMockTransport();
+    const store1 = createStudioDraftStore({ transport: mock1.transport });
+    store1.start();
+    mock1.emitDraftState({
+      type: "studio-draft-state",
+      ok: true,
+      draft: null,
+      requestId: mock1.postedRestores[0],
+    });
+
+    store1.setTokenColor("keyword", "#e05297");
+    mock1.emitResult({
+      type: "studio-draft-result",
+      requestId: mock1.postedSaves.at(-1)!.requestId,
+      ok: true,
+      revision: 1,
+    });
+
+    expect(store1.setLockedRoles(["keyword", "background"]).changed).toBe(true);
+    expect(lockedRolesOf(store1.getState().editing.theme)).toEqual(["background", "keyword"]);
+    const lockSave = mock1.postedSaves.at(-1)!;
+    expect(lockSave.draft.editingTheme.meta.lockedRoles).toEqual(["background", "keyword"]);
+    expect("locked" in lockSave.draft.editingTheme.tokens.keyword).toBe(false);
+    mock1.emitResult({
+      type: "studio-draft-result",
+      requestId: lockSave.requestId,
+      ok: true,
+      revision: 2,
+    });
+
+    // Lock toggle is a single undoable/redoable step.
+    expect(store1.undo().changed).toBe(true);
+    expect(lockedRolesOf(store1.getState().editing.theme)).toEqual([]);
+    expect(store1.redo().changed).toBe(true);
+    expect(lockedRolesOf(store1.getState().editing.theme)).toEqual(["background", "keyword"]);
+
+    // Switching to another theme clears old locks; Undo restores prior theme + locks.
+    const nextSource = cloneTheme(defaultTheme);
+    nextSource.name = "Dracula Official";
+    nextSource.ui.background = "#282a36";
+    store1.applyImportedSourceTheme(nextSource, {
+      id: "ext.dracula",
+      label: "Dracula Official",
+      kind: "installed",
+    });
+    expect(lockedRolesOf(store1.getState().editing.theme)).toEqual([]);
+    expect(store1.undo().changed).toBe(true);
+    expect(lockedRolesOf(store1.getState().editing.theme)).toEqual(["background", "keyword"]);
+    store1.dispose();
+
+    // Reopening the webview and hydrating from the saved host draft preserves meta.lockedRoles.
+    const mock2 = createMockTransport();
+    const store2 = createStudioDraftStore({ transport: mock2.transport });
+    store2.start();
+    mock2.emitDraftState({
+      type: "studio-draft-state",
+      ok: true,
+      draft: { ...lockSave.draft, revision: 2 },
+      requestId: mock2.postedRestores[0],
+    });
+    expect(lockedRolesOf(store2.getState().editing.theme)).toEqual(["background", "keyword"]);
+    expect(store2.getState().editing.theme.tokens.keyword.color).toBe("#e05297");
+
+    // Unlocking after rehydrate can also be undone cleanly.
+    expect(store2.setLockedRoles([]).changed).toBe(true);
+    expect(lockedRolesOf(store2.getState().editing.theme)).toEqual([]);
+    expect(store2.undo().changed).toBe(true);
+    expect(lockedRolesOf(store2.getState().editing.theme)).toEqual(["background", "keyword"]);
+    store2.dispose();
   });
 });

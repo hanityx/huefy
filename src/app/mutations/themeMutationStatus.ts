@@ -5,8 +5,5 @@ export type ThemeMutationTranslator = (
   params?: Record<string, string | number>,
 ) => string;
 
-export const getGlobalAdjustStatus = (t: ThemeMutationTranslator, mode: "vivid" | "soft") =>
-  mode === "vivid" ? t("status.globalVivid") : t("status.globalSoft");
-
 export const getPopularThemeAppliedStatus = (t: ThemeMutationTranslator, label: string) =>
   t("status.popularThemeApplied", { label });

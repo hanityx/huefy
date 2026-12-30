@@ -1,4 +1,11 @@
-import { tokenKeys, type Theme, type ThemeAppearance, type TokenKey } from "../model/models.js";
+import {
+  lockedRolesOf,
+  tokenKeys,
+  type Theme,
+  type ThemeAppearance,
+  type ThemeRole,
+  type TokenKey,
+} from "../model/models.js";
 import {
   enforceContrast,
   getContrastRatio,
@@ -28,9 +35,6 @@ type RandomizedThemeSlice = {
 };
 
 const randomDirection = (rng: RandomSource) => (rng() < 0.5 ? -1 : 1);
-
-const inferAppearanceFromBackground = (background: string): ThemeAppearance =>
-  hexToOklch(background, { l: 0.12, c: 0.03, h: 0 }).l > 0.5 ? "light" : "dark";
 
 const isWarmEditorHue = (hue: number) => {
   const normalized = clampHue(hue);
@@ -164,13 +168,14 @@ const randomizeTokensFromPalette = (
   palette: Palette,
   allowLowerContrastFor?: (key: TokenKey) => boolean,
   rng: RandomSource = Math.random,
+  lockedRoles?: ReadonlySet<ThemeRole>,
 ): Theme["tokens"] => {
   const bgL = hexToOklch(background, { l: 0.12, c: 0.03, h: 0 }).l;
   const next = { ...tokens };
 
   tokenKeys.forEach((key) => {
     const current = tokens[key];
-    if (current.locked) {
+    if (lockedRoles?.has(key)) {
       next[key] = { ...current };
       return;
     }
@@ -409,63 +414,6 @@ export const buildRandomUi = (
   };
 };
 
-const buildRandomizedThemeCandidate = (
-  theme: Theme,
-  mode: "safe" | "bold",
-  allowLowerContrastFor?: (key: TokenKey) => boolean,
-  rng: RandomSource = Math.random,
-): RandomizedThemeSlice => {
-  const randomizedUi = buildRandomUi(
-    mode,
-    rng,
-    undefined,
-    inferAppearanceFromBackground(theme.ui.background),
-  );
-  const palette = buildPalette(randomizedUi.background, mode, rng);
-  const harmonizedUi = harmonizeUiFromPalette(
-    randomizedUi,
-    randomizedUi.background,
-    mode,
-    palette,
-    rng,
-  );
-
-  return {
-    tokens: randomizeTokensFromPalette(
-      theme.tokens,
-      harmonizedUi.background,
-      mode,
-      palette,
-      allowLowerContrastFor,
-      rng,
-    ),
-    ui: harmonizedUi,
-  };
-};
-
-export const randomizeThemeWithHarmony = (
-  theme: Theme,
-  mode: "safe" | "bold",
-  allowLowerContrastFor?: (key: TokenKey) => boolean,
-  rng: RandomSource = Math.random,
-) => {
-  const candidateCount = mode === "bold" ? 12 : 8;
-  let bestCandidate = buildRandomizedThemeCandidate(theme, mode, allowLowerContrastFor, rng);
-  let bestScore = scoreRandomizedTheme(bestCandidate);
-
-  for (let index = 1; index < candidateCount; index += 1) {
-    const candidate = buildRandomizedThemeCandidate(theme, mode, allowLowerContrastFor, rng);
-    const score = scoreRandomizedTheme(candidate);
-
-    if (score > bestScore) {
-      bestCandidate = candidate;
-      bestScore = score;
-    }
-  }
-
-  return bestCandidate;
-};
-
 /**
  * Generate `count` harmonious theme candidates anchored to a hue (the composer
  * orb's angle). Each candidate shares the steered hue family but varies in
@@ -481,6 +429,7 @@ export const generateAnchoredThemes = (
   rng: RandomSource = Math.random,
   appearance: ThemeAppearance = "dark",
 ): RandomizedThemeSlice[] => {
+  const locked = new Set(lockedRolesOf(theme));
   const out: RandomizedThemeSlice[] = [];
   for (let i = 0; i < count; i += 1) {
     const ui = buildRandomUi(mode, rng, anchorHue, appearance);
@@ -493,6 +442,7 @@ export const generateAnchoredThemes = (
       palette,
       undefined,
       rng,
+      locked,
     );
     out.push({ ui: harmonizedUi, tokens });
   }
@@ -504,12 +454,14 @@ export const applyGlobalAdjust = (
   tokens: Theme["tokens"],
   background: string,
   mode: "vivid" | "soft",
+  lockedRoles?: Iterable<ThemeRole>,
 ): Theme["tokens"] => {
+  const locked = lockedRoles ? new Set(lockedRoles) : null;
   const next = { ...tokens };
 
   tokenKeys.forEach((key) => {
     const current = tokens[key];
-    if (current.locked) {
+    if (locked?.has(key)) {
       next[key] = { ...current };
       return;
     }

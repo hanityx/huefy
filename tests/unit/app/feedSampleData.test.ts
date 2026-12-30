@@ -10,8 +10,8 @@ import {
   type FeedHueTag,
   type FeedItem,
   type FeedSpecimenKey,
-} from "../../../src/product/feedSamples";
-import { HUE_FILTERS } from "../../../src/product/components/feedHueFilters";
+} from "../../../src/features/gallery/feedSamples";
+import { HUE_FILTERS } from "../../../src/features/gallery/components/feedHueFilters";
 import { getContrastRatio, hexToOklch } from "../../../src/shared/domain/colorMath";
 import { recipeToPalette } from "../../../src/shared/domain/themeRecipe";
 import { SURFACE_DEFAULTS } from "../../../src/shared/model/surfaceDefaults";

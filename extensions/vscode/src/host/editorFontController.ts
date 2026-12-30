@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import type { HostToWebviewMessage } from "../protocol/messages";
 import {
   buildInstalledFontsSnapshot,
   extractPrimaryFontFamily,
@@ -246,7 +247,7 @@ export const createEditorFontController = ({
     });
 
   const postInstalledFonts = async (
-    postToPanel: (message: unknown) => Promise<boolean>,
+    postToPanel: (message: HostToWebviewMessage) => Promise<boolean>,
     requestId?: string,
   ): Promise<void> => {
     try {

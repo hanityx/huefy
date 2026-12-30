@@ -4,7 +4,7 @@ import {
   EXTENSION_STUDIO_COPY,
   translateExtensionStudio,
   type ExtensionStudioCopyKey,
-} from "../../../src/product/extensionStudioCopy";
+} from "../../../src/extension/extensionStudioCopy";
 import { resolveLocale, translate } from "../../../src/shared/model/i18n";
 import { EXTENSION_DISPLAY_LOCALES as locales } from "../../../src/shared/model/i18n/types";
 
@@ -15,7 +15,7 @@ const numbered = (s: string) => s.match(/\{\d+\}/g)?.sort() ?? [];
 
 describe("shipped locale contract", () => {
   it("registers every authored Studio dictionary for the editor and the release audit", () => {
-    const files = readdirSync("src/product/studio-locales")
+    const files = readdirSync("src/extension/studio-locales")
       .filter((f) => f.endsWith(".ts"))
       .map((f) => f.slice(0, -3));
     expect(files.sort()).toEqual([...locales].sort());

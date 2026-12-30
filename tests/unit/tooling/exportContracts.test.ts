@@ -52,16 +52,16 @@ const buildPureWhiteLightTheme = (): Theme => {
     activeLine: "#f4f7fb",
   };
   light.tokens = {
-    keyword: { color: "#2952c7", locked: false },
-    string: { color: "#1d7a46", locked: false },
-    number: { color: "#b45309", locked: false },
-    comment: { color: "#64748b", locked: false },
-    type: { color: "#6d28d9", locked: false },
-    function: { color: "#0369a1", locked: false },
-    variable: { color: "#1f2937", locked: false },
-    operator: { color: "#334155", locked: false },
-    property: { color: "#0f766e", locked: false },
-    error: { color: "#be123c", locked: false },
+    keyword: { color: "#2952c7" },
+    string: { color: "#1d7a46" },
+    number: { color: "#b45309" },
+    comment: { color: "#64748b" },
+    type: { color: "#6d28d9" },
+    function: { color: "#0369a1" },
+    variable: { color: "#1f2937" },
+    operator: { color: "#334155" },
+    property: { color: "#0f766e" },
+    error: { color: "#be123c" },
   };
   return light;
 };

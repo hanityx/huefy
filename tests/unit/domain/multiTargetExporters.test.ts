@@ -7,7 +7,6 @@ import {
   EXPORT_FORMATS,
   FORMAT_CATEGORY,
   FORMAT_KEYS,
-  MULTI_TARGET_EXPORT_FORMATS,
   triggerExportByFormat,
   type ExportHandlers,
 } from "../../../src/features/export/exportFormats";
@@ -42,7 +41,6 @@ const mockT = (key: string) =>
     "export.selectFormat": "Export format",
     "export.compact.download": "Download",
     "export.compact.copy": "Copy",
-    "export.environment.browserTitle": "Browser",
     "export.categoryLabel": "Destination",
     "export.category.editor": "Editor",
     "export.category.terminal": "Terminal",
@@ -176,14 +174,12 @@ describe("multi-target exporters (Ghostty, cmux, JetBrains .icls)", () => {
   it("emits exactly 1 browser download for exportTerminalBundle (no multi-download spam)", () => {
     const capturedResults: ThemeExports[] = [];
     const showToast = vi.fn();
-    const setStatus = vi.fn();
 
     function CaptureHook({ onCapture }: { onCapture: (api: ThemeExports) => void }) {
       const api = useThemeExports({
         theme: defaultTheme,
         t: mockT,
         showToast,
-        setStatus,
       });
       onCapture(api);
       return null;
@@ -274,16 +270,6 @@ describe("multi-target exporters (Ghostty, cmux, JetBrains .icls)", () => {
     expect(FORMAT_KEYS.ghostty).toBe("export.format.ghostty");
     expect(FORMAT_KEYS.cmux).toBe("export.format.cmux");
     expect(FORMAT_KEYS.jetbrains).toBe("export.format.jetbrains");
-    expect(MULTI_TARGET_EXPORT_FORMATS).toEqual([
-      "jetbrains",
-      "iterm2",
-      "windowsterminal",
-      "alacritty",
-      "kitty",
-      "ghostty",
-      "cmux",
-      "terminalbundle",
-    ]);
 
     const handlers: ExportHandlers = {
       onExportThemeJson: vi.fn(),

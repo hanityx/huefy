@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultTheme } from "../../../src/shared/model/models";
+import { defaultTheme, lockedRolesOf, withLockedRoles } from "../../../src/shared/model/models";
 import { sanitizeTheme } from "../../../src/shared/model/sanitize";
 
 describe("sanitizeTheme", () => {
@@ -10,7 +10,7 @@ describe("sanitizeTheme", () => {
     expect(sanitized).not.toBe(defaultTheme);
   });
 
-  it("fills invalid token colors and preserves valid values", () => {
+  it("fills invalid token colors, migrates legacy token locks to meta.lockedRoles, and preserves valid values", () => {
     const sanitized = sanitizeTheme(
       {
         name: " custom ",
@@ -29,9 +29,9 @@ describe("sanitizeTheme", () => {
     expect(sanitized.name).toBe("custom");
     expect(sanitized.ui.background).toBe(defaultTheme.ui.background);
     expect(sanitized.ui.foreground).toBe("#ffffff");
-    expect(sanitized.tokens.keyword.color).toBe(defaultTheme.tokens.keyword.color);
-    expect(sanitized.tokens.keyword.locked).toBe(true);
-    expect(sanitized.tokens.string.color).toBe("#112233");
+    expect(sanitized.tokens.keyword).toEqual({ color: defaultTheme.tokens.keyword.color });
+    expect(sanitized.tokens.string).toEqual({ color: "#112233" });
+    expect(sanitized.meta.lockedRoles).toEqual(["keyword"]);
   });
 
   it("normalizes 3-digit and hashless hex values", () => {
@@ -53,7 +53,7 @@ describe("sanitizeTheme", () => {
     expect(sanitized.ui.activeLine).toBe("#112233");
   });
 
-  it("falls back invalid locked flags to false and trims name", () => {
+  it("ignores invalid legacy locked flags and trims name", () => {
     const sanitized = sanitizeTheme(
       {
         name: "  Example Theme  ",
@@ -65,7 +65,30 @@ describe("sanitizeTheme", () => {
     );
 
     expect(sanitized.name).toBe("Example Theme");
-    expect(sanitized.tokens.keyword.locked).toBe(false);
+    expect(sanitized.tokens.keyword).toEqual({ color: "#445566" });
+    expect(sanitized.meta.lockedRoles).toBeUndefined();
+  });
+
+  it("canonicalizes meta.lockedRoles and prefers explicit meta.lockedRoles over legacy token locks", () => {
+    const canonical = sanitizeTheme(
+      {
+        meta: {
+          lockedRoles: ["keyword", "invalid-role", "background", "keyword"],
+        },
+      },
+      defaultTheme,
+    );
+    expect(canonical.meta.lockedRoles).toEqual(["background", "keyword"]);
+
+    const explicitEmpty = sanitizeTheme(
+      {
+        tokens: { keyword: { color: "#445566", locked: true } },
+        meta: { lockedRoles: [] },
+      },
+      defaultTheme,
+    );
+    expect(explicitEmpty.meta.lockedRoles).toBeUndefined();
+    expect(lockedRolesOf(explicitEmpty)).toEqual([]);
   });
 
   it("maps the legacy draft name to the current default name", () => {
@@ -79,29 +102,22 @@ describe("sanitizeTheme", () => {
     expect(sanitized.name).toBe(defaultTheme.name);
   });
 
-  it("uses fallback locked state when source locked flag is missing/invalid", () => {
-    const fallback = {
-      ...defaultTheme,
-      tokens: {
-        ...defaultTheme.tokens,
-        keyword: {
-          ...defaultTheme.tokens.keyword,
-          locked: true,
-        },
-      },
-    };
+  it("preserves fallback lockedRoles for non-object input without leaking them onto unlocked drafts", () => {
+    const fallback = withLockedRoles(defaultTheme, ["keyword"]);
+
+    expect(sanitizeTheme(null, fallback).meta.lockedRoles).toEqual(["keyword"]);
 
     const sanitized = sanitizeTheme(
       {
         tokens: {
-          keyword: { color: "#445566", locked: "invalid" },
+          keyword: { color: "#445566" },
         },
       },
       fallback,
     );
 
-    expect(sanitized.tokens.keyword.color).toBe("#445566");
-    expect(sanitized.tokens.keyword.locked).toBe(true);
+    expect(sanitized.tokens.keyword).toEqual({ color: "#445566" });
+    expect(sanitized.meta.lockedRoles).toBeUndefined();
   });
 
   it("uses fallback meta values when incoming meta is invalid", () => {

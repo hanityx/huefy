@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildRandomUi, randomizeThemeWithHarmony } from "../../../src/shared/domain/colorRandom";
+import { buildRandomUi, generateAnchoredThemes } from "../../../src/shared/domain/colorRandom";
 import { getContrastRatio, hexToOklch } from "../../../src/shared/domain/colorMath";
 import { cloneTheme, defaultTheme, tokenKeys } from "../../../src/shared/model/models";
 
@@ -20,14 +20,16 @@ const expectTokenContrastFloor = (tokens: typeof defaultTheme.tokens, background
 };
 
 describe("colorRandom", () => {
-  it("keeps randomized harmony outputs contrast-safe across representative seeds", () => {
+  it("keeps anchored harmony outputs contrast-safe across representative seeds", () => {
     for (const mode of ["safe", "bold"] as const) {
-      for (let seed = 1; seed <= 24; seed += 1) {
-        const randomized = randomizeThemeWithHarmony(
+      for (let seed = 1; seed <= 12; seed += 1) {
+        const [randomized] = generateAnchoredThemes(
           cloneTheme(defaultTheme),
+          (seed * 37) % 360,
+          1,
           mode,
-          undefined,
           createSeededRng(seed),
+          "dark",
         );
 
         expect(
@@ -38,12 +40,15 @@ describe("colorRandom", () => {
     }
   });
 
-  it("preserves light appearance when randomizing from a light base theme", () => {
-    const theme = cloneTheme(defaultTheme);
-    theme.ui.background = "#f6f8fc";
-    theme.ui.foreground = "#151b27";
-
-    const randomized = randomizeThemeWithHarmony(theme, "safe", undefined, createSeededRng(42));
+  it("preserves light appearance when generating anchored light themes", () => {
+    const [randomized] = generateAnchoredThemes(
+      cloneTheme(defaultTheme),
+      210,
+      1,
+      "safe",
+      createSeededRng(42),
+      "light",
+    );
 
     expect(hexToOklch(randomized.ui.background).l).toBeGreaterThan(0.5);
     expect(

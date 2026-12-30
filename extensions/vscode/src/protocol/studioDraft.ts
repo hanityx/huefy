@@ -19,6 +19,9 @@ const TOKEN_KEYS = [
 type TokenKey = (typeof TOKEN_KEYS)[number];
 
 export const UI_KEYS = ["background", "foreground", "selection", "activeLine"] as const;
+const THEME_ROLES = [...UI_KEYS, ...TOKEN_KEYS] as const;
+export type StoredThemeRole = (typeof THEME_ROLES)[number];
+const THEME_ROLE_SET: ReadonlySet<string> = new Set(THEME_ROLES);
 
 export type StoredTheme = {
   appearanceHint?: { mode: "dark" | "light"; background: string };
@@ -33,12 +36,23 @@ export type StoredTheme = {
     terminalFontSize: number;
     terminalLineHeight: number;
   };
-  tokens: Record<TokenKey, { color: string; locked?: boolean }>;
+  tokens: Record<TokenKey, { color: string }>;
   meta: {
     createdAt: number;
     updatedAt: number;
+    lockedRoles?: readonly StoredThemeRole[];
   };
 };
+
+/** Replays the locks changed from `base` to `edited`; every other role keeps its `latest` lock. */
+export const mergeLockedRoles = (
+  base: readonly StoredThemeRole[] = [],
+  edited: readonly StoredThemeRole[] = [],
+  latest: readonly StoredThemeRole[] = [],
+): StoredThemeRole[] =>
+  THEME_ROLES.filter((role) =>
+    (base.includes(role) === edited.includes(role) ? latest : edited).includes(role),
+  );
 
 export type StoredSourceKind = "active" | "installed" | "sample" | "default";
 
@@ -110,16 +124,15 @@ export const validateTheme = (input: unknown): StoredTheme | null => {
   }
 
   const tokens = {} as StoredTheme["tokens"];
+  const legacyLocked: StoredThemeRole[] = [];
   for (const key of TOKEN_KEYS) {
     const rawToken = input.tokens[key];
     if (!isPlainObject(rawToken)) return null;
     const color = normalizeHex(rawToken.color);
     if (!color) return null;
     if (rawToken.locked !== undefined && typeof rawToken.locked !== "boolean") return null;
-    tokens[key] = {
-      color,
-      ...(typeof rawToken.locked === "boolean" ? { locked: rawToken.locked } : {}),
-    };
+    if (rawToken.locked === true) legacyLocked.push(key);
+    tokens[key] = { color };
   }
 
   const rawTypo = input.typography;
@@ -151,6 +164,19 @@ export const validateTheme = (input: unknown): StoredTheme | null => {
     return null;
   }
 
+  let lockedRoles: StoredThemeRole[] | undefined;
+  if (rawMeta.lockedRoles !== undefined) {
+    if (!Array.isArray(rawMeta.lockedRoles)) return null;
+    const valid = new Set<StoredThemeRole>();
+    for (const role of rawMeta.lockedRoles) {
+      if (typeof role !== "string" || !THEME_ROLE_SET.has(role)) return null;
+      valid.add(role as StoredThemeRole);
+    }
+    if (valid.size > 0) lockedRoles = THEME_ROLES.filter((role) => valid.has(role));
+  } else if (legacyLocked.length > 0) {
+    lockedRoles = legacyLocked;
+  }
+
   const hint = input.appearanceHint;
   const background = isPlainObject(hint) && normalizeHex(hint.background);
   return {
@@ -172,6 +198,7 @@ export const validateTheme = (input: unknown): StoredTheme | null => {
     meta: {
       createdAt: rawMeta.createdAt,
       updatedAt: rawMeta.updatedAt,
+      ...(lockedRoles ? { lockedRoles } : {}),
     },
   };
 };

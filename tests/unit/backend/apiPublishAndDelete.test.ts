@@ -7,6 +7,7 @@ import {
   isAllowedOrigin,
   isJsonContentType,
   normalizeClientIp,
+  normalizeIpKey,
   normalizeSubnetKey,
   resolveIpHashSecret,
   resolveLikeIpSecret,
@@ -67,35 +68,72 @@ const validRecipe = {
 };
 
 describe("api/_lib/requestGuard subnet, origin, content-type, and secret guards", () => {
-  it("normalizes IPv6 /64 prefixes across :: compression, leading zeros, and collapses IPv6 interface IDs in all IP hashes", () => {
+  it("normalizes per-IP keys (IPv4 exact, IPv6 /64) separately from subnet keys (IPv4 /24, IPv6 /48)", () => {
     const ipA = "2001:db8:abcd:0012::1";
     const ipB = "2001:db8:abcd:12:ffff::99";
-    const ipOtherSubnet = "2001:db8:abcd:0013::1";
+    const ipOther64 = "2001:db8:abcd:0013::1";
+    const ipOther48 = "2001:db8:abce:0012::1";
 
-    expect(normalizeSubnetKey(ipA)).toBe("2001:0db8:abcd:0012::/64");
-    expect(normalizeSubnetKey(ipB)).toBe("2001:0db8:abcd:0012::/64");
-    expect(normalizeSubnetKey("::1")).toBe("0000:0000:0000:0000::/64");
-    expect(normalizeSubnetKey("2001:db8::")).toBe("2001:0db8:0000:0000::/64");
-    expect(normalizeSubnetKey("203.0.113.5")).toBe("203.0.113.5");
-    expect(normalizeSubnetKey("::ffff:203.0.113.5")).toBe("203.0.113.5");
+    expect(normalizeIpKey(ipA)).toBe("2001:0db8:abcd:0012::/64");
+    expect(normalizeIpKey(ipB)).toBe("2001:0db8:abcd:0012::/64");
+    expect(normalizeIpKey(ipOther64)).toBe("2001:0db8:abcd:0013::/64");
+    expect(normalizeIpKey("::1")).toBe("0000:0000:0000:0000::/64");
+    expect(normalizeIpKey("2001:db8::")).toBe("2001:0db8:0000:0000::/64");
+    expect(normalizeIpKey("203.0.113.5")).toBe("203.0.113.5");
+    expect(normalizeIpKey("::ffff:203.0.113.5")).toBe("203.0.113.5");
     expect(normalizeClientIp("::ffff:cb00:7105")).toBe("203.0.113.5");
-    expect(normalizeSubnetKey("::ffff:cb00:7105")).toBe("203.0.113.5");
+    expect(normalizeIpKey("::ffff:cb00:7105")).toBe("203.0.113.5");
+
+    expect(normalizeSubnetKey(ipA)).toBe("2001:0db8:abcd::/48");
+    expect(normalizeSubnetKey(ipB)).toBe("2001:0db8:abcd::/48");
+    expect(normalizeSubnetKey(ipOther64)).toBe("2001:0db8:abcd::/48");
+    expect(normalizeSubnetKey(ipOther48)).toBe("2001:0db8:abce::/48");
+    expect(normalizeSubnetKey("::1")).toBe("0000:0000:0000::/48");
+    expect(normalizeSubnetKey("2001:db8::")).toBe("2001:0db8:0000::/48");
+    expect(normalizeSubnetKey("203.0.113.5")).toBe("203.0.113.0/24");
+    expect(normalizeSubnetKey("203.0.113.99")).toBe("203.0.113.0/24");
+    expect(normalizeSubnetKey("::ffff:203.0.113.5")).toBe("203.0.113.0/24");
+    expect(normalizeSubnetKey("::ffff:cb00:7105")).toBe("203.0.113.0/24");
+    expect(normalizeSubnetKey("203.0.114.5")).toBe("203.0.114.0/24");
 
     const subnetA = computeSubnetHash("publish:v1", ipA, "secret");
     const subnetB = computeSubnetHash("publish:v1", ipB, "secret");
-    const subnetOther = computeSubnetHash("publish:v1", ipOtherSubnet, "secret");
+    const subnetSame48 = computeSubnetHash("publish:v1", ipOther64, "secret");
+    const subnetOther48 = computeSubnetHash("publish:v1", ipOther48, "secret");
     expect(subnetA).toMatch(/^[0-9a-f]{64}$/);
     expect(subnetA).toBe(subnetB);
-    expect(subnetA).not.toBe(subnetOther);
+    expect(subnetA).toBe(subnetSame48);
+    expect(subnetA).not.toBe(subnetOther48);
+
+    // IPv4 hosts keep distinct per-IP hashes while sharing a /24 subnet hash.
+    const v4HostA = "203.0.113.5";
+    const v4HostB = "203.0.113.99";
+    const v4Other24 = "203.0.114.5";
+    expect(computeIpHash(v4HostA, "secret")).not.toBe(computeIpHash(v4HostB, "secret"));
+    expect(computeScopedIpHash("publish:v1", v4HostA, "secret")).not.toBe(
+      computeScopedIpHash("publish:v1", v4HostB, "secret"),
+    );
+    expect(computeSubnetHash("publish:v1", v4HostA, "secret")).toBe(
+      computeSubnetHash("publish:v1", v4HostB, "secret"),
+    );
+    expect(computeSubnetHash("publish:v1", v4HostA, "secret")).toBe(
+      computeSubnetHash("publish:v1", "::ffff:203.0.113.99", "secret"),
+    );
+    expect(computeSubnetHash("publish:v1", v4HostA, "secret")).toBe(
+      computeSubnetHash("publish:v1", "::ffff:cb00:7105", "secret"),
+    );
+    expect(computeSubnetHash("publish:v1", v4HostA, "secret")).not.toBe(
+      computeSubnetHash("publish:v1", v4Other24, "secret"),
+    );
 
     // IPv6 interface-ID rotation within the same /64 collapses for both like & scoped IP hashes.
     expect(computeIpHash(ipA, "secret")).toBe(computeIpHash(ipB, "secret"));
-    expect(computeIpHash(ipA, "secret")).not.toBe(computeIpHash(ipOtherSubnet, "secret"));
+    expect(computeIpHash(ipA, "secret")).not.toBe(computeIpHash(ipOther64, "secret"));
     expect(computeScopedIpHash("publish:v1", ipA, "secret")).toBe(
       computeScopedIpHash("publish:v1", ipB, "secret"),
     );
     expect(computeScopedIpHash("publish:v1", ipA, "secret")).not.toBe(
-      computeScopedIpHash("publish:v1", ipOtherSubnet, "secret"),
+      computeScopedIpHash("publish:v1", ipOther64, "secret"),
     );
     expect(computeScopedIpHash("delete:v1", ipA, "secret")).toBe(
       computeScopedIpHash("delete:v1", ipB, "secret"),

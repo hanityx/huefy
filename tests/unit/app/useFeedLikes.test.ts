@@ -145,7 +145,7 @@ describe("useFeedLikes optimistic state, rollback, and routing", () => {
       isSignedIn: () => false,
     }));
 
-    const { useFeedLikes } = await import("../../../src/product/useFeedLikes");
+    const { useFeedLikes } = await import("../../../src/features/gallery/useFeedLikes");
     const hook = env.mount(() => useFeedLikes());
 
     hook.current().toggleLike("titanium-ice");
@@ -187,7 +187,7 @@ describe("useFeedLikes optimistic state, rollback, and routing", () => {
       isSignedIn: () => false,
     }));
 
-    const { useFeedLikes } = await import("../../../src/product/useFeedLikes");
+    const { useFeedLikes } = await import("../../../src/features/gallery/useFeedLikes");
     const hook = env.mount(() => useFeedLikes());
 
     hook.current().toggleLike("theme-429");
@@ -233,7 +233,7 @@ describe("useFeedLikes optimistic state, rollback, and routing", () => {
       isSignedIn: () => false,
     }));
 
-    const { useFeedLikes } = await import("../../../src/product/useFeedLikes");
+    const { useFeedLikes } = await import("../../../src/features/gallery/useFeedLikes");
     const hook = env.mount(() => useFeedLikes());
 
     expect(hook.current().likedOf("theme-err")).toBe(true);
@@ -269,7 +269,7 @@ describe("useFeedLikes optimistic state, rollback, and routing", () => {
       isSignedIn: () => true,
     }));
 
-    const { useFeedLikes } = await import("../../../src/product/useFeedLikes");
+    const { useFeedLikes } = await import("../../../src/features/gallery/useFeedLikes");
     const hook = env.mount(() => useFeedLikes());
     await flushMicrotasks();
 
@@ -298,7 +298,7 @@ describe("useFeedLikes optimistic state, rollback, and routing", () => {
       isSignedIn: () => false,
     }));
 
-    const { useFeedLikes } = await import("../../../src/product/useFeedLikes");
+    const { useFeedLikes } = await import("../../../src/features/gallery/useFeedLikes");
     const hook = env.mount(() => useFeedLikes());
 
     // Initial Trending row has like_count = 4.
@@ -374,7 +374,7 @@ describe("useFeedLikes optimistic state, rollback, and routing", () => {
       isSignedIn: () => signedIn,
     }));
 
-    const { useFeedLikes } = await import("../../../src/product/useFeedLikes");
+    const { useFeedLikes } = await import("../../../src/features/gallery/useFeedLikes");
     const hook = env.mount(() => useFeedLikes());
 
     expect(hook.current().likedOf("auth-theme")).toBe(true);

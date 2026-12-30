@@ -1,7 +1,7 @@
 import { validateTheme, validateStudioDraft } from "../extensions/vscode/src/protocol/studioDraft";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { recipeToSlice, type ThemeRecipe } from "../src/shared/domain/themeRecipe";
+import { clampRecipe, recipeToSlice, type ThemeRecipe } from "../src/shared/domain/themeRecipe";
 import { fetchAndReadWithTimeout } from "../src/shared/infra/fetchAndReadWithTimeout";
 import {
   hasConvertibleVsCodePalette,
@@ -198,9 +198,10 @@ export const resolveThemeRow = async (
 };
 
 export const themeFromRecipe = (row: Pick<ThemeRow, "id" | "name" | "recipe">): Theme => {
-  const slice = recipeToSlice({ ...row.recipe, id: row.id, name: row.name });
+  const recipe = clampRecipe({ ...row.recipe, id: row.id, name: row.name || row.recipe.name });
+  const slice = recipeToSlice(recipe);
   return {
-    name: row.name || row.recipe.name || "Huefy Theme",
+    name: recipe.name ?? "Huefy Theme",
     ...slice,
     typography: { ...defaultTheme.typography },
     meta: defaultTheme.meta,

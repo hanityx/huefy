@@ -1,46 +1,43 @@
-import { useCallback, useState } from "react";
+import { createElement, useState, type ComponentProps } from "react";
+import { ExportPanel } from "@/features/export/ExportPanel";
 import { hasPendingStorageMigration, migrateStorage } from "@/shared/infra/storage";
-import { tokenMessageKey } from "@/shared/model/i18n";
-import type { TokenKey } from "@/shared/model/models";
-import { createPanelCompositionParams } from "@/app/panel/panelCompositionInputs";
+import type { Toolbar } from "@/shared/ui";
 import { useLocale } from "@/app/locale/useLocale";
-import { usePanelComposition } from "@/app/panel/usePanelComposition";
 import { usePreviewControls } from "@/app/preview/usePreviewControls";
 import { useThemeBuilder } from "@/app/builder/useThemeBuilder";
-import { useThemeSelections } from "@/app/selections/useThemeSelections";
 import { useTranslator } from "@/app/locale/useTranslator";
 
 export const useAppController = () => {
   const { locale, setLocale } = useLocale();
   const t = useTranslator(locale);
   const builder = useThemeBuilder(t);
-  const preview = usePreviewControls({
-    setThemePreview: builder.previewSession.setThemePreview,
-  });
+  const preview = usePreviewControls();
 
   const [migrationPending, setMigrationPending] = useState(hasPendingStorageMigration);
-  const tokenLabel = useCallback((key: TokenKey) => t(tokenMessageKey(key)), [t]);
 
-  const { setFamousThemeId } = useThemeSelections();
+  const toolbarProps: ComponentProps<typeof Toolbar> = {
+    t,
+    locale,
+    onSetLocale: setLocale,
+  };
 
-  const { toolbarProps, builderPanelPropsBase, builderPreviewInput, referenceTheme } =
-    usePanelComposition(
-      createPanelCompositionParams({
-        locale,
-        setLocale,
-        builder,
-        preview,
-        selections: {
-          setFamousThemeId,
-        },
-        tokenLabel,
-        t,
-      }),
-    );
+  const exportSlot = createElement(ExportPanel, {
+    tone: "default",
+    includeMultiTarget: true,
+    t,
+    onExportThemeJson: builder.exports.exportThemeJson,
+    onCopySettings: builder.exports.copyConfig,
+    onExportIterm2: builder.exports.exportIterm2,
+    onExportWindowsTerminalJson: builder.exports.exportWindowsTerminal,
+    onExportAlacrittyToml: builder.exports.exportAlacritty,
+    onExportKittyConf: builder.exports.exportKitty,
+    onExportTerminalBundle: builder.exports.exportTerminalBundle,
+    onExportGhostty: builder.exports.exportGhostty,
+    onExportCmux: builder.exports.exportCmux,
+    onExportJetBrains: builder.exports.exportJetBrains,
+  });
 
   return {
-    toast: builder.themeState.toast,
-    invalidRecipeNotice: builder.invalidRecipeNotice,
     persistence: {
       storageError:
         migrationPending || builder.persistence.storageError || preview.previewSaveError,
@@ -54,11 +51,10 @@ export const useAppController = () => {
         if (preview.previewSaveError) preview.savePreview();
       },
     },
-    isPreviewActive: builder.previewSession.isPreviewActive ?? false,
     t,
     toolbarProps,
-    builderPanelPropsBase,
-    builderPreviewInput,
-    referenceTheme,
+    builder,
+    preview,
+    exportSlot,
   };
 };

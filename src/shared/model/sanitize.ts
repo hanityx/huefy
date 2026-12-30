@@ -1,4 +1,11 @@
-import { appearanceHint, cloneTheme, tokenKeys, type Theme } from "@/shared/model/models";
+import {
+  appearanceHint,
+  cloneTheme,
+  themeRoles,
+  tokenKeys,
+  type Theme,
+  type ThemeRole,
+} from "@/shared/model/models";
 import { normalizeHexStrict } from "@/shared/model/hexUtils";
 
 const toHex = (input: unknown, fallback: string) => {
@@ -33,6 +40,13 @@ const normalizeThemeName = (input: unknown, fallback: string) => {
   return name === legacyDraftName ? fallback : name;
 };
 
+const readLockedRoles = (candidate: Partial<Theme>): ThemeRole[] => {
+  const raw = candidate.meta?.lockedRoles;
+  if (Array.isArray(raw)) return themeRoles.filter((role) => raw.includes(role));
+  const tokens = candidate.tokens as Record<string, { locked?: unknown } | undefined> | undefined;
+  return tokenKeys.filter((key) => tokens?.[key]?.locked === true);
+};
+
 const sanitizePalette = (candidate: Partial<Theme>, base: Theme) => ({
   name: normalizeThemeName(candidate.name, base.name),
   appearanceHint: appearanceHint(
@@ -50,7 +64,6 @@ const sanitizePalette = (candidate: Partial<Theme>, base: Theme) => ({
       const source = candidate.tokens?.[key];
       acc[key] = {
         color: toHex(source?.color, base.tokens[key].color),
-        locked: toBoolean(source?.locked, base.tokens[key].locked ?? false),
       };
       return acc;
     },
@@ -63,6 +76,7 @@ export const sanitizeTheme = (input: unknown, fallback: Theme): Theme => {
   if (!input || typeof input !== "object") return base;
 
   const candidate = input as Partial<Theme>;
+  const lockedRoles = readLockedRoles(candidate);
   const source = candidate.meta?.portableSource;
   const portableSource =
     typeof source?.id === "string" && /^[0-9a-f]{64}$/.test(source.id)
@@ -119,6 +133,7 @@ export const sanitizeTheme = (input: unknown, fallback: Theme): Theme => {
     meta: {
       createdAt: toNumber(candidate.meta?.createdAt, base.meta.createdAt),
       updatedAt: toNumber(candidate.meta?.updatedAt, base.meta.updatedAt),
+      ...(lockedRoles.length > 0 ? { lockedRoles } : {}),
       ...(candidate.meta?.paletteBase?.ui && candidate.meta.paletteBase.tokens
         ? { paletteBase: sanitizePalette(candidate.meta.paletteBase, base) }
         : {}),

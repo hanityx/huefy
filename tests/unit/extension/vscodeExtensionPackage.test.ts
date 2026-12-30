@@ -23,7 +23,6 @@ describe("VS Code extension package scripts", () => {
       "onStartupFinished",
       "onUri",
       "onCommand:huefy.openPanel",
-      "onCommand:huefy.openFocusPanel",
       "onCommand:huefy.revertAppliedTheme",
       "onWebviewPanel:huefy.panel",
     ]);
@@ -31,11 +30,7 @@ describe("VS Code extension package scripts", () => {
     expect(activationEvents).not.toContain("onCommand:huefy.applyPreviewTypography");
     expect(activationEvents).not.toContain("onCommand:huefy.openTestSamples");
 
-    expect(commands).toEqual([
-      "huefy.openPanel",
-      "huefy.openFocusPanel",
-      "huefy.revertAppliedTheme",
-    ]);
+    expect(commands).toEqual(["huefy.openPanel", "huefy.revertAppliedTheme"]);
 
     const defaultNls = JSON.parse(
       readFileSync("extensions/vscode/package.nls.json", "utf8"),
@@ -47,7 +42,6 @@ describe("VS Code extension package scripts", () => {
       })),
     ).toEqual([
       { command: "huefy.openPanel", title: "Huefy: Live Studio" },
-      { command: "huefy.openFocusPanel", title: "Huefy: Open Focus Panel" },
       { command: "huefy.revertAppliedTheme", title: "Huefy: Revert Applied Theme" },
     ]);
   });
@@ -85,5 +79,20 @@ describe("VS Code extension package scripts", () => {
     expect(webNotice).toContain("LICENSES/OFL-1.1-Geist-Sans.txt");
     expect(vscodeIgnore).not.toMatch(/^LICENSES\/\*\*/m);
     expect(vscodeIgnore).not.toMatch(/^THIRD_PARTY_LICENSES\.md$/m);
+  });
+
+  it("scopes huefy.applyIterm2OnApply to application level so untrusted workspaces cannot enable it", () => {
+    const packageJson = JSON.parse(readFileSync("extensions/vscode/package.json", "utf8")) as {
+      contributes?: {
+        configuration?: {
+          properties?: Record<string, { type?: string; default?: unknown; scope?: string }>;
+        };
+      };
+    };
+    const setting =
+      packageJson.contributes?.configuration?.properties?.["huefy.applyIterm2OnApply"];
+    expect(setting?.type).toBe("boolean");
+    expect(setting?.default).toBe(false);
+    expect(setting?.scope).toBe("application");
   });
 });

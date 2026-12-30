@@ -3,12 +3,12 @@ import {
   detectThemeAppearance,
   findMinimalContrastHex,
   hexToOklch,
+  mutedForeground,
   oklchToHex,
 } from "@/shared/domain/colorEngine";
 import { deriveAnsiPalette } from "@/shared/domain/ansiPalette";
 import { normalizeHexStrict } from "@/shared/model/hexUtils";
 import {
-  mutedForeground,
   scopeMap,
   tokenKeys,
   type TextMateRule,

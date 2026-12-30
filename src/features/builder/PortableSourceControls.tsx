@@ -7,7 +7,7 @@ import {
 } from "./usePortableSourceReconnect";
 import type { MessageKey, MessageParams } from "@/shared/model/i18n";
 import type { PortableSourceRole } from "@/shared/model/models";
-import type { PortableSourceEditor } from "@/shared/ui/panelContracts";
+import type { PortableSourceEditor } from "./BuilderPanel.types";
 import styles from "./PortableSourceControls.module.css";
 
 const roles = ["background", "selection", "comment"] as const;

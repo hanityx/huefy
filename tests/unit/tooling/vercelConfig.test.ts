@@ -1,5 +1,7 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { renderStaticThemeOgFallbackHtml } from "../../../scripts/build-static-theme-og.mjs";
 
 const readVercelConfig = () => JSON.parse(readFileSync("vercel.json", "utf8"));
 
@@ -42,8 +44,8 @@ describe("Vercel config", () => {
     ]);
     expect(config.rewrites).toEqual([
       { source: "/sitemap-themes.xml", destination: "/api/sitemap-themes" },
-      { source: "/themes", destination: "/?v=themes" },
-      { source: "/studio", destination: "/?v=studio" },
+      { source: "/themes", destination: "/themes/index.html" },
+      { source: "/studio", destination: "/studio/index.html" },
       {
         source: "/:locale(en|zh-cn|es|pt-br|ja|ko)/themes",
         destination: "/:locale/index.html",
@@ -71,6 +73,8 @@ describe("Vercel config", () => {
       source: string;
       headers: Array<{ key: string; value: string }>;
     }>;
+    const expectedCsp =
+      "default-src 'self'; script-src 'self' 'sha256-mSZJ26m1vbi5nEHyhe5b2tWXokcjujEAb1zOFc2fKAk='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://*.supabase.co https://*.ingest.us.sentry.io https://*.ingest.sentry.io https://*.ingest.de.sentry.io; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
     expect(headers).toEqual([
       {
         source: "/(.*)",
@@ -78,6 +82,7 @@ describe("Vercel config", () => {
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "X-Frame-Options", value: "DENY" },
+          { key: "Content-Security-Policy", value: expectedCsp },
         ],
       },
     ]);
@@ -87,5 +92,30 @@ describe("Vercel config", () => {
         expect(header.value.toLowerCase()).not.toContain("noindex");
       }
     }
+  });
+
+  it("keeps the CSP script-src SHA-256 hash synchronized with the static OG fallback script", () => {
+    const config = readVercelConfig();
+    const headers = (config.headers ?? []) as Array<{
+      source: string;
+      headers: Array<{ key: string; value: string }>;
+    }>;
+    const csp = headers
+      .flatMap((rule) => rule.headers)
+      .find((header) => header.key === "Content-Security-Policy")?.value;
+    expect(csp).toBeTruthy();
+
+    const fallbackHtml = renderStaticThemeOgFallbackHtml("https://huefy.tech");
+    const scriptMatches = [...fallbackHtml.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+    expect(scriptMatches).toHaveLength(1);
+    const expectedHash = `sha256-${createHash("sha256").update(scriptMatches[0][1], "utf8").digest("base64")}`;
+
+    const scriptSrc = csp!
+      .split(";")
+      .map((part) => part.trim())
+      .find((part) => part.startsWith("script-src "));
+    expect(scriptSrc).toContain(`'${expectedHash}'`);
+    expect(scriptSrc).not.toContain("'unsafe-inline'");
+    expect(scriptSrc).not.toContain("'unsafe-eval'");
   });
 });

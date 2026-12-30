@@ -1,9 +1,5 @@
-import { getRelativeLuminance as luminance, isDarkColor } from "@/shared/domain/colorMath";
+import { isDarkColor } from "@/shared/domain/colorMath";
 import { normalizeHexStrict } from "@/shared/model/hexUtils";
-
-// Preserve the export contract: accept RGB and RRGGBB, not CSS names or alpha.
-export const getRelativeLuminance = (input: string) =>
-  luminance(normalizeHexStrict(input) ?? "#000000");
 
 export const inferColorScheme = (background: string): "dark" | "light" =>
   isDarkColor(normalizeHexStrict(background) ?? "#000000") ? "dark" : "light";

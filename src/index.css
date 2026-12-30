@@ -323,13 +323,6 @@
   --cb-layer-glass-tint-md: var(--cb-glass-tint-md);
   --cb-layer-glass-tint-xs: var(--cb-glass-tint-xs);
   /* End compatibility aliases */
-  /* Terminal preview semantic tokens (confined to TerminalLivePreview inside Export) */
-  --cb-terminal-traffic-red: #f4707c;
-  --cb-terminal-traffic-yellow: #d4b86a;
-  --cb-terminal-traffic-green: #5cc48e;
-  --cb-terminal-success: #8ddbaf;
-  --cb-terminal-warning: #d4b86a;
-  --cb-terminal-error: #f4707c;
 }
 
 /* Light theme chrome tokens */

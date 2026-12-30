@@ -1,15 +1,13 @@
-import { useCallback, type Dispatch, type SetStateAction } from "react";
-import type { Theme } from "@/shared/model/models";
-import type { ThemeMutationInput } from "@/app/history/history";
+import { useCallback } from "react";
+import { withLockedRoles, type Theme, type ThemeRole } from "@/shared/model/models";
+import type { ThemeMutationInput } from "@/app/history/useThemeHistory";
 import {
-  buildGlobalAdjustThemePatch,
   buildPopularThemePatch,
   buildTokenColorThemePatch,
   buildTypographyThemePatch,
   buildUiColorThemePatch,
 } from "@/app/mutations/themeMutationHelpers";
 import {
-  getGlobalAdjustStatus,
   getPopularThemeAppliedStatus,
   type ThemeMutationTranslator,
 } from "@/app/mutations/themeMutationStatus";
@@ -17,7 +15,6 @@ import {
 type UseThemeMutationsParams = {
   pushHistory: (next: ThemeMutationInput) => void;
   pushSource: (next: ThemeMutationInput) => void;
-  setStatus: Dispatch<SetStateAction<string>>;
   showToast: (message: string) => void;
   t: ThemeMutationTranslator;
 };
@@ -25,19 +22,10 @@ type UseThemeMutationsParams = {
 export const useThemeMutations = ({
   pushHistory,
   pushSource,
-  setStatus,
   showToast,
   t,
 }: UseThemeMutationsParams) => {
   // Keep this hook focused on history wiring; patch building and status copy stay pure.
-  const publishStatus = useCallback(
-    (message: string) => {
-      setStatus(message);
-      showToast(message);
-    },
-    [setStatus, showToast],
-  );
-
   const setUiColor = useCallback(
     (key: keyof Theme["ui"], color: string) => {
       pushHistory((current) => buildUiColorThemePatch(current, key, color));
@@ -59,27 +47,26 @@ export const useThemeMutations = ({
     [pushHistory],
   );
 
-  const runGlobalAdjust = useCallback(
-    (mode: "vivid" | "soft") => {
-      pushHistory((current) => buildGlobalAdjustThemePatch(current, mode));
-      publishStatus(getGlobalAdjustStatus(t, mode));
+  const setLockedRoles = useCallback(
+    (roles: readonly ThemeRole[]) => {
+      pushHistory((current) => withLockedRoles(current, roles));
     },
-    [publishStatus, pushHistory, t],
+    [pushHistory],
   );
 
   const applyPopularTheme = useCallback(
     (raw: string, label: string) => {
       pushSource((current) => buildPopularThemePatch(current, raw, label));
-      publishStatus(getPopularThemeAppliedStatus(t, label));
+      showToast(getPopularThemeAppliedStatus(t, label));
     },
-    [publishStatus, pushSource, t],
+    [pushSource, showToast, t],
   );
 
   return {
     setUiColor,
     setTokenColor,
     setTypographyValue,
-    runGlobalAdjust,
+    setLockedRoles,
     applyPopularTheme,
   };
 };

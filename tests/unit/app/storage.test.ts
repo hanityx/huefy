@@ -1,11 +1,17 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { cloneTheme, defaultTheme, MAX_PIN_COUNT } from "../../../src/shared/model/models";
+import {
+  cloneTheme,
+  defaultTheme,
+  lockedRolesOf,
+  MAX_PIN_COUNT,
+  withLockedRoles,
+  withPaletteBase,
+} from "../../../src/shared/model/models";
 import { defaultFamousThemeId } from "../../../src/shared/model/famousThemes";
 import { defaultPreviewPresetId, findPreviewPreset } from "../../../src/shared/model/preview";
 import {
   ALL_STORAGE_KEYS,
   appendStoredPin,
-  mergeAndSavePins,
   removeStoredPin,
   FAMOUS_THEME_STORAGE_KEY,
   LOCALE_STORAGE_KEY,
@@ -13,13 +19,15 @@ import {
   loadFamousThemeId,
   loadLocale,
   loadPins,
+  loadPreviousDraft,
   loadPreviewState,
   loadTheme,
   PINS_STORAGE_KEY,
+  PREVIOUS_DRAFT_KEY,
   PREVIEW_STORAGE_KEY,
   saveFamousThemeId,
   saveLocale,
-  savePins,
+  savePreviousDraft,
   savePreviewState,
   STORAGE_KEY_PREFIX,
   STORAGE_MIGRATION_BACKUP_KEY,
@@ -93,12 +101,13 @@ describe("storage infra", () => {
     expect(loadedTheme.name).toBe(defaultTheme.name);
     expect(loadedTheme.ui).toEqual(defaultTheme.ui);
     for (const key of Object.keys(defaultTheme.tokens) as Array<keyof typeof defaultTheme.tokens>) {
-      expect(loadedTheme.tokens[key].color).toBe(defaultTheme.tokens[key].color);
-      expect(loadedTheme.tokens[key].locked).toBe(false);
+      expect(loadedTheme.tokens[key]).toEqual({ color: defaultTheme.tokens[key].color });
     }
+    expect(lockedRolesOf(loadedTheme)).toEqual([]);
     expect(loadedTheme).not.toBe(defaultTheme);
 
     expect(loadPins()).toEqual([]);
+    expect(loadPreviousDraft()).toBeNull();
     expect(loadLocale()).toBe("en");
     expect(loadFamousThemeId()).toBe(defaultFamousThemeId);
     expect(loadPreviewState()).toEqual({
@@ -109,7 +118,8 @@ describe("storage infra", () => {
     });
 
     expect(saveTheme(defaultTheme)).toBe(false);
-    expect(savePins([defaultTheme])).toBe(false);
+    expect(savePreviousDraft(defaultTheme)).toBe(false);
+    expect(appendStoredPin(defaultTheme).ok).toBe(false);
     expect(saveLocale("en")).toBe(false);
     expect(saveFamousThemeId(defaultFamousThemeId)).toBe(false);
     expect(
@@ -175,7 +185,7 @@ describe("storage infra", () => {
 
     const pin = cloneTheme(defaultTheme);
     pin.name = "Pinned";
-    expect(savePins([pin])).toBe(true);
+    expect(appendStoredPin(pin).ok).toBe(true);
 
     const loaded = loadPins();
     expect(loaded).toHaveLength(1);
@@ -315,21 +325,24 @@ describe("storage infra", () => {
     expect(loaded[MAX_PIN_COUNT - 1].name).toBe(`Valid ${MAX_PIN_COUNT - 1}`);
   });
 
-  it("saves only the latest max pin entries", () => {
+  it("caps stored pins at the max pin count", () => {
     const { store } = setupWindow();
-    const entries = Array.from({ length: MAX_PIN_COUNT + 1 }, (_value, index) => {
+    for (let index = 0; index < MAX_PIN_COUNT; index += 1) {
       const pin = cloneTheme(defaultTheme);
       pin.name = `Saved Pin ${index}`;
-      return pin;
-    });
+      expect(appendStoredPin(pin).kind).toBe("append");
+    }
 
-    expect(savePins(entries)).toBe(true);
+    const overflow = cloneTheme(defaultTheme);
+    overflow.name = `Saved Pin ${MAX_PIN_COUNT}`;
+    expect(appendStoredPin(overflow).kind).toBe("limit");
+
     const raw = store.get(PINS_STORAGE_KEY);
     const saved = JSON.parse(raw ?? "[]") as Array<{ name?: string }>;
 
     expect(saved).toHaveLength(MAX_PIN_COUNT);
-    expect(saved[0].name).toBe("Saved Pin 1");
-    expect(saved[MAX_PIN_COUNT - 1].name).toBe(`Saved Pin ${MAX_PIN_COUNT}`);
+    expect(saved[0].name).toBe("Saved Pin 0");
+    expect(saved[MAX_PIN_COUNT - 1].name).toBe(`Saved Pin ${MAX_PIN_COUNT - 1}`);
   });
 
   it("falls back safely when localStorage read throws", () => {
@@ -353,7 +366,8 @@ describe("storage infra", () => {
     });
 
     expect(saveTheme(defaultTheme)).toBe(false);
-    expect(savePins([defaultTheme])).toBe(false);
+    expect(savePreviousDraft(defaultTheme)).toBe(false);
+    expect(appendStoredPin(defaultTheme).ok).toBe(false);
     expect(saveLocale("ko")).toBe(false);
   });
 
@@ -430,7 +444,6 @@ describe("storage infra", () => {
     expect(saveTheme(defaultTheme)).toBe(false);
     expect(appendStoredPin(defaultTheme).kind).toBe("error");
     expect(removeStoredPin(loadPins()[0], 0).ok).toBe(false);
-    expect(mergeAndSavePins(loadPins())).toBe(false);
     expect(store.size).toBe(2);
     expect(store.get(THEME_STORAGE_KEY)).toBe(rawTheme);
     expect(store.get(PINS_STORAGE_KEY)).toBe(rawPins);
@@ -500,17 +513,51 @@ describe("storage infra", () => {
     store.set(PINS_STORAGE_KEY, "[original");
     migrateStorage();
     expect(store.get(PINS_STORAGE_KEY)).toBe("[original");
-    expect(savePins([])).toBe(false);
+    expect(appendStoredPin(defaultTheme).ok).toBe(false);
   });
 
   it("leaves current-format data and its earlier backup untouched", () => {
     const { store } = setupWindow();
     expect(saveTheme(defaultTheme)).toBe(true);
-    expect(savePins([defaultTheme])).toBe(true);
+    expect(appendStoredPin(defaultTheme).ok).toBe(true);
     expect(saveLocale("ko")).toBe(true);
     store.set(STORAGE_MIGRATION_BACKUP_KEY, "keep previous backup");
     const before = new Map(store);
     expect(migrateStorage()).toBe(false);
     expect(store).toEqual(before);
+  });
+
+  it("saves and loads previous draft under its dedicated versioned key", () => {
+    const { store } = setupWindow();
+    expect(PREVIOUS_DRAFT_KEY).toBe("huefy:previous-draft:v1");
+    expect(loadPreviousDraft()).toBeNull();
+
+    const draft = withLockedRoles(withPaletteBase(cloneTheme(defaultTheme)), ["keyword"]);
+    draft.tokens.keyword.color = "#e05297";
+    draft.tokens.string.color = "#59d185";
+
+    expect(savePreviousDraft(draft)).toBe(true);
+    expect(store.has(PREVIOUS_DRAFT_KEY)).toBe(true);
+
+    const loaded = loadPreviousDraft();
+    expect(loaded).not.toBeNull();
+    expect(loaded?.tokens.keyword).toEqual({ color: "#e05297" });
+    expect(loaded ? lockedRolesOf(loaded) : []).toEqual(["keyword"]);
+    expect(loaded?.tokens.string.color).toBe("#59d185");
+    expect(loaded?.meta.paletteBase?.tokens.keyword.color).toBe(defaultTheme.tokens.keyword.color);
+  });
+
+  it("defers saving previous draft while a storage migration is pending", () => {
+    const { store } = setupWindow("en-US", {
+      setItem: (key, value) => {
+        if (key === STORAGE_MIGRATION_BACKUP_KEY) throw new Error("quota");
+        store.set(key, value);
+      },
+    });
+    store.set(THEME_STORAGE_KEY, JSON.stringify({ name: "Legacy" }));
+
+    expect(migrateStorage()).toBe(false);
+    expect(savePreviousDraft(defaultTheme)).toBe(false);
+    expect(store.has(PREVIOUS_DRAFT_KEY)).toBe(false);
   });
 });

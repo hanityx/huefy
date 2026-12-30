@@ -40,9 +40,11 @@ describe("webviewPanel helpers", () => {
     expect(next).toContain('meta http-equiv="Content-Security-Policy"');
   });
 
-  it("keeps Studio and Packs offline", () => {
+  it("keeps Studio and Packs offline and locks down base-uri and form-action", () => {
     const csp = buildWebviewContentSecurityPolicy("vscode-webview://test");
     expect(csp).toContain("connect-src 'none'");
+    expect(csp).toContain("base-uri 'none'");
+    expect(csp).toContain("form-action 'none'");
   });
 
   it("injects VS Code display language without inline script", () => {

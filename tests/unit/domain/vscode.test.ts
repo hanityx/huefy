@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { themeFromRecipe } from "../../../cli/themeSource";
 import { buildHuefyMonacoThemeData } from "../../../src/features/editor/monacoThemeData";
 import { buildJetBrainsIcls } from "../../../src/shared/targets/jetbrainsIcls";
-import { generateComposerPalette } from "../../../src/features/builder/colorComposerLogic";
+import { generateComposerPalette } from "../../../src/features/builder/composer/colorComposerLogic";
 import { FEED_CATALOG_ITEMS } from "../../../src/shared/domain/feedCatalog";
 import {
   encodeRecipeParam,
@@ -19,7 +19,12 @@ import {
   parseVsCodeTheme,
   parseVsCodeThemeValue,
 } from "../../../src/shared/infra/vscode";
-import { cloneTheme, defaultTheme } from "../../../src/shared/model/models";
+import {
+  cloneTheme,
+  defaultTheme,
+  lockedRolesOf,
+  withLockedRoles,
+} from "../../../src/shared/model/models";
 
 describe("explicit appearance belongs to its source background", () => {
   const recipe = {
@@ -126,15 +131,16 @@ describe("derived workbench contrast", () => {
   ])(
     "preserves manual colors on %s with %s text and %s accent",
     (background, foreground, accent) => {
-      const theme = cloneTheme(defaultTheme);
-      theme.tokens.keyword = { color: accent, locked: true };
+      const theme = withLockedRoles(cloneTheme(defaultTheme), ["keyword"]);
+      theme.tokens.keyword = { color: accent };
       theme.ui = { background, foreground, selection: foreground, activeLine: foreground };
       const colors = buildSettingsPayload(theme)["workbench.colorCustomizations"];
       expect(buildVsCodeThemeJson(theme).colors).toEqual(colors);
       expect(colors["editor.foreground"]).toBe(foreground);
       expect(colors["editor.selectionBackground"]).toBe(foreground);
       expect(colors["button.background"]).toBe(accent);
-      expect(theme.tokens.keyword).toEqual({ color: accent, locked: true });
+      expect(theme.tokens.keyword).toEqual({ color: accent });
+      expect(lockedRolesOf(theme)).toEqual(["keyword"]);
       expect(colors["button.hoverBackground"]).not.toBe(accent);
       checkContrast(colors, background);
     },
@@ -320,11 +326,9 @@ describe("parseVsCodeTheme", () => {
   });
 
   it("keeps locked token colors when importing TextMate and semantic token colors", () => {
-    const current = cloneTheme(defaultTheme);
+    const current = withLockedRoles(cloneTheme(defaultTheme), ["keyword", "property"]);
     const lockedKeyword = current.tokens.keyword.color;
     const lockedProperty = current.tokens.property.color;
-    current.tokens.keyword.locked = true;
-    current.tokens.property.locked = true;
 
     const parsed = parseVsCodeTheme(
       JSON.stringify({
@@ -341,9 +345,8 @@ describe("parseVsCodeTheme", () => {
     );
 
     expect(parsed.tokens.keyword.color).toBe(lockedKeyword);
-    expect(parsed.tokens.keyword.locked).toBe(true);
     expect(parsed.tokens.property.color).toBe(lockedProperty);
-    expect(parsed.tokens.property.locked).toBe(true);
+    expect(lockedRolesOf(parsed)).toEqual(["keyword", "property"]);
     expect(parsed.tokens.string.color).toBe("#00ff00");
     expect(parsed.tokens.function.color).toBe("#aabbcc");
   });
@@ -502,17 +505,13 @@ describe("parseVsCodeTheme", () => {
   it("reads explicit editor color keys even when special keys exist", () => {
     const current = cloneTheme(defaultTheme);
     const parsed = parseVsCodeTheme(
-      JSON.stringify({
-        colors: {
-          __proto__: "#ffffff",
-          "editor.background": "#223344",
-        },
-      }),
+      '{"colors":{"__proto__":"#ffffff","editor.background":"#223344"}}',
       current,
     );
 
     expect(parsed.ui.background).toBe("#223344");
     expect(parsed.ui.foreground).toBe(current.ui.foreground);
+    expect(Object.getPrototypeOf(parsed.ui)).toBe(Object.prototype);
   });
 
   it("parses pre-decoded VS Code payload values", () => {

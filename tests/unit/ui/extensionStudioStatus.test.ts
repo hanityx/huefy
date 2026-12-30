@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { translateExtensionStudio } from "../../../src/product/extensionStudioCopy";
-import { presentExtensionStudioStatus } from "../../../src/product/extensionStudioStatus";
+import { translateExtensionStudio } from "../../../src/extension/extensionStudioCopy";
+import { presentExtensionStudioStatus } from "../../../src/extension/extensionStudioStatus";
 import { translate } from "../../../src/shared/model/i18n";
-import { createStudioDraftStore } from "../../../src/shared/infra/studioDraftStore";
+import { createStudioDraftStore } from "../../../src/extension/drafts/studioDraftStore";
 import type {
   HostRevertedMessage,
   StudioDraftPayload,

@@ -1,13 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button, TextField } from "@/shared/ui";
-import { buildFeedHref, buildThemeHref, PRODUCT_ROUTE_CHANGE_EVENT } from "@/product/productRoute";
+import {
+  buildFeedHref,
+  buildThemeHref,
+  PRODUCT_ROUTE_CHANGE_EVENT,
+} from "@/shared/infra/productRoute";
 import {
   canRetry,
   pendingPublications,
   publicationStorage,
   type PendingPublication,
 } from "@/shared/infra/pendingPublications";
+import { readStorageItem, removeStorageItem, writeStorageItem } from "@/shared/infra/storage";
 import {
   publishThemeAnon,
   PublishApiError,
@@ -15,8 +20,8 @@ import {
 } from "@/shared/infra/supabaseFeed";
 import type { ThemeRecipe } from "@/shared/domain/themeRecipe";
 import type { MessageKey } from "@/shared/model/i18n";
-import type { ColorComposerProps } from "./ColorComposer.types";
-import { composerClass } from "./colorComposerStyles";
+import type { ColorComposerProps } from "./composer/ColorComposer.types";
+import { composerClass } from "./composer/colorComposerStyles";
 
 const ANON_HANDLE_STORAGE_KEY = "huefy:anon-handle:v1";
 
@@ -30,26 +35,12 @@ const sanitizeEnglishHandleInput = (raw: string): string =>
     .replace(/[^a-z0-9._-]/g, "")
     .slice(0, 24);
 
-const loadSavedAnonHandle = (): string => {
-  if (typeof window === "undefined") return "";
-  try {
-    return sanitizeEnglishHandleInput(window.localStorage.getItem(ANON_HANDLE_STORAGE_KEY) ?? "");
-  } catch {
-    return "";
-  }
-};
+const loadSavedAnonHandle = (): string =>
+  sanitizeEnglishHandleInput(readStorageItem(ANON_HANDLE_STORAGE_KEY) ?? "");
 
 const saveAnonHandle = (handle: string): void => {
-  if (typeof window === "undefined") return;
-  try {
-    if (!handle) {
-      window.localStorage.removeItem(ANON_HANDLE_STORAGE_KEY);
-      return;
-    }
-    window.localStorage.setItem(ANON_HANDLE_STORAGE_KEY, handle);
-  } catch {
-    /* ignore */
-  }
+  if (handle) writeStorageItem(ANON_HANDLE_STORAGE_KEY, handle);
+  else removeStorageItem(ANON_HANDLE_STORAGE_KEY);
 };
 
 const messages: Record<PublishErrorCode, MessageKey> = {
@@ -183,7 +174,6 @@ export function PublishDialog({ t, recipe, suggestedName, onClose }: PublishDial
         >
           <TextField
             label={t("publish.titleLabel")}
-            hint={publishError === "invalid_title" ? undefined : t("publish.errorInvalidTitle")}
             placeholder={t("publish.titlePlaceholder")}
             value={publishTitleInput}
             maxLength={32}
@@ -235,9 +225,9 @@ export function PublishDialog({ t, recipe, suggestedName, onClose }: PublishDial
               setPublishHandleInput(sanitizeEnglishHandleInput(event.currentTarget.value));
             }}
           />
-          <p className={composerClass("publish-dialog-note")}>
-            {t(storage === "session" ? "publish.sessionOnly" : "publish.keepKey")}
-          </p>
+          {storage === "session" && (
+            <p className={composerClass("publish-dialog-note")}>{t("publish.sessionOnly")}</p>
+          )}
           {pending.map((item) =>
             canRetry(item) ? (
               <Button

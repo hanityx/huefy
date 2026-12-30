@@ -1,7 +1,7 @@
 import { buildVsCodeThemeJson } from "@/shared/infra/vscodePayload";
-import { validateStudioDraftPayload } from "@/shared/infra/studioDraftPayload";
+import { validateStudioDraft } from "../../../extensions/vscode/src/protocol/studioDraft";
 import { hasConvertibleVsCodePalette, parseVsCodeJsonc } from "@/shared/infra/vscodeParser";
-import type { PortableSourceEditor } from "@/shared/ui/panelContracts";
+import type { PortableSourceEditor } from "./BuilderPanel.types";
 
 export type BuilderThemeImportError =
   | "studio.importEmptyError"
@@ -103,9 +103,9 @@ const parseImport = (
       return { ok: false, error: "studio.importCompanionError" };
     }
     if ("editingTheme" in document && "sourceTheme" in document) {
-      const draft = validateStudioDraftPayload(document);
-      if (!draft) return { ok: false, error: "studio.importJsonError" };
-      const palette = buildVsCodeThemeJson(draft.editingTheme);
+      const draft = validateStudioDraft(document);
+      if (!draft.ok) return { ok: false, error: "studio.importJsonError" };
+      const palette = buildVsCodeThemeJson(draft.draft.editingTheme);
       return { ok: true, document: palette, label: palette.name, converted: true };
     }
     if (requireColors && !hasConvertibleVsCodePalette(document)) {

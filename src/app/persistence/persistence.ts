@@ -6,7 +6,14 @@ import {
   samePaletteColor,
 } from "@/app/history/history";
 import type { StoredTheme } from "@/shared/infra/storage";
-import { cloneTheme, tokenKeys, type Theme } from "@/shared/model/models";
+import {
+  cloneTheme,
+  lockedRolesOf,
+  tokenKeys,
+  withLockedRoles,
+  type Theme,
+} from "@/shared/model/models";
+import { mergeLockedRoles } from "../../../extensions/vscode/src/protocol/studioDraft";
 
 const sameSource = (a: Theme, b: Theme) =>
   a.meta.portableSource?.id === b.meta.portableSource?.id &&
@@ -50,9 +57,6 @@ const mergeEdits = (base: Theme, local: Theme, stored: Theme): Theme | null => {
       )
     )
       return null;
-    if (Boolean(base.tokens[key].locked) !== Boolean(local.tokens[key].locked)) {
-      merged.tokens[key].locked = local.tokens[key].locked;
-    }
   }
 
   const source = stored.meta.portableSource;
@@ -72,7 +76,10 @@ const mergeEdits = (base: Theme, local: Theme, stored: Theme): Theme | null => {
   }
 
   merged.meta.updatedAt = Math.max(local.meta.updatedAt, stored.meta.updatedAt);
-  return merged;
+  return withLockedRoles(
+    merged,
+    mergeLockedRoles(lockedRolesOf(base), lockedRolesOf(local), lockedRolesOf(stored)),
+  );
 };
 
 type SavePlan =
@@ -84,9 +91,9 @@ export const planThemeSave = (
   base: StoredTheme,
   local: Theme,
   stored: StoredTheme | null,
-  pinApplied = false,
+  replaced = false,
 ): SavePlan => {
-  if (pinApplied || !sameSource(base, local)) {
+  if (replaced || !sameSource(base, local)) {
     // An explicit import, Remix or pin wins. Protect any intervening edits
     // made in another tab while this replacement was waiting to be saved.
     const intervening =

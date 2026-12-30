@@ -1,5 +1,5 @@
 import type { Theme, TokenKey } from "@/shared/model/models";
-import { cloneTheme, tokenKeys } from "@/shared/model/models";
+import { cloneTheme, lockedRolesOf, tokenKeys } from "@/shared/model/models";
 import { findMinimalContrastHex, getContrastRatio, normalizeHex } from "@/shared/domain/colorMath";
 export { findMinimalContrastHex } from "@/shared/domain/colorMath";
 
@@ -11,7 +11,7 @@ export type WcagAutoFixOptions = {
   level?: WcagTargetLevel;
   /** Optional contrast floor for comments (defaults to targetRatio: 4.5 for AA, 7.0 for AAA). */
   commentMinRatio?: number;
-  /** When true, locked syntax tokens (`token.locked`) and `lockedRoles` are kept unchanged. */
+  /** When true, locked roles (`theme.meta.lockedRoles` and `lockedRoles`) are kept unchanged. */
   respectLocks?: boolean;
   /** Explicitly locked roles (for example from ColorComposer), covering UI and syntax roles. */
   lockedRoles?: Iterable<PaletteLockRole>;
@@ -69,6 +69,7 @@ export const formatContrastRatio = (ratio: number, ceiling?: number): string => 
 };
 
 const normalizeOptions = (
+  theme: Theme,
   levelOrOptions: WcagTargetLevel | WcagAutoFixOptions,
 ): {
   targetLevel: WcagTargetLevel;
@@ -96,8 +97,11 @@ const normalizeOptions = (
     levelOrOptions.commentMinRatio > 1
       ? levelOrOptions.commentMinRatio
       : targetRatio;
-  const lockedRoles = new Set<PaletteLockRole>(levelOrOptions.lockedRoles ?? []);
-  const respectLocks = levelOrOptions.respectLocks ?? lockedRoles.size > 0;
+  const explicit = new Set<PaletteLockRole>(levelOrOptions.lockedRoles ?? []);
+  const respectLocks = levelOrOptions.respectLocks ?? explicit.size > 0;
+  const lockedRoles = respectLocks
+    ? new Set<PaletteLockRole>([...lockedRolesOf(theme), ...explicit])
+    : explicit;
 
   return {
     targetLevel,
@@ -115,8 +119,10 @@ export const autoFixThemeContrast = (
   theme: Theme,
   levelOrOptions: WcagTargetLevel | WcagAutoFixOptions = "AA",
 ): WcagAutoFixResult => {
-  const { targetLevel, targetRatio, commentMinRatio, respectLocks, lockedRoles } =
-    normalizeOptions(levelOrOptions);
+  const { targetLevel, targetRatio, commentMinRatio, respectLocks, lockedRoles } = normalizeOptions(
+    theme,
+    levelOrOptions,
+  );
 
   const next = cloneTheme(theme);
   const bg = normalizeHex(next.ui.background, "#0b1221");
@@ -129,7 +135,7 @@ export const autoFixThemeContrast = (
   for (const role of ["foreground" as const, ...tokenKeys]) {
     const token = role === "foreground" ? undefined : next.tokens[role];
     const minimum = role === "comment" ? commentMinRatio : targetRatio;
-    const locked = respectLocks && (Boolean(token?.locked) || lockedRoles.has(role));
+    const locked = respectLocks && lockedRoles.has(role);
     const beforeHex = normalizeHex(token ? token.color : next.ui.foreground, fallback);
     const afterHex = locked ? beforeHex : findMinimalContrastHex(beforeHex, bg, minimum);
     const changed = beforeHex !== afterHex;

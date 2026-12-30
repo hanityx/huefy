@@ -1,0 +1,450 @@
+/* Floating mini tab rail, pin tray, non-modal dock sheets, export sheet, and mobile sheet */
+.layout-dock .dock-tools {
+  position: fixed;
+  left: 50%;
+  bottom: 162px;
+  transform: translateX(-50%);
+  z-index: 38;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--cb-space-2-5);
+  width: min(1080px, calc(100vw - 88px));
+  pointer-events: none;
+}
+
+.workspace.layout-dock-composer-floating .dock-tools {
+  display: none;
+}
+
+.layout-dock .dock-tools-bar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--cb-space-2);
+  pointer-events: auto;
+}
+
+.layout-dock .dock-rail-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cb-space-half);
+  height: 34px;
+  padding: 0 var(--cb-space-1);
+  border-radius: var(--cb-radius-pill);
+  border: 0;
+  background: var(--cb-rail-surface);
+  backdrop-filter: var(--cb-rail-blur);
+  -webkit-backdrop-filter: var(--cb-rail-blur);
+  box-shadow: var(--cb-rail-shadow);
+}
+
+.layout-dock .dock-tools-tab {
+  height: 26px;
+  min-height: 26px;
+  padding: var(--cb-pad-btn-sm);
+  border-radius: var(--cb-radius-pill);
+  border: 0;
+  background: transparent;
+  color: var(--cb-text-secondary);
+  font-size: var(--cb-text-12);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.layout-dock .dock-rail-tabs button:hover:not(:disabled) {
+  color: var(--cb-text-strong);
+  background: var(--cb-control-subtle);
+}
+
+.layout-dock .dock-tools-tab-active {
+  background: var(--cb-control-active);
+  color: var(--cb-text-strong);
+  font-weight: 500;
+}
+
+.layout-dock .dock-pin-tray {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 0;
+  min-width: 100%;
+  max-width: 100%;
+  height: 28px;
+  padding: var(--cb-space-0);
+  border-radius: var(--cb-radius-sm);
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: hidden;
+}
+
+.workspace.layout-dock-composer-floating .dock-pin-tray {
+  width: 100%;
+  min-width: 0;
+  justify-content: flex-start;
+}
+
+.layout-dock .dock-pin-chip-list {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--cb-space-1);
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.layout-dock .dock-pin-chip-list[data-fade="right"] {
+  -webkit-mask-image: var(--cb-pin-mask-right);
+  mask-image: var(--cb-pin-mask-right);
+}
+
+.layout-dock .dock-pin-chip-list[data-fade="left"] {
+  -webkit-mask-image: var(--cb-pin-mask-left);
+  mask-image: var(--cb-pin-mask-left);
+}
+
+.layout-dock .dock-pin-chip-list[data-fade="both"] {
+  -webkit-mask-image: var(--cb-pin-mask-both);
+  mask-image: var(--cb-pin-mask-both);
+}
+
+.layout-dock .dock-pin-chip-list::-webkit-scrollbar {
+  display: none;
+}
+
+.layout-dock .dock-pin-chip {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  height: 26px;
+  border-radius: var(--cb-radius-xs);
+  background: var(--cb-control-subtle);
+  box-shadow: var(--cb-btn-shadow);
+  transition: background 0.12s ease;
+}
+
+.layout-dock .dock-pin-chip:hover {
+  background: var(--cb-control-hover);
+}
+
+.layout-dock .dock-pin-chip-main {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cb-space-1-5);
+  height: 26px;
+  min-height: 26px;
+  padding: var(--cb-pad-pin-chip);
+  border: 0;
+  border-radius: var(--cb-radius-xs);
+  background: transparent;
+  color: var(--cb-text-secondary);
+  font-size: var(--cb-text-11);
+  font-weight: 500;
+}
+
+.layout-dock .dock-pin-chip:hover .dock-pin-chip-main {
+  color: var(--cb-text-strong);
+}
+
+.layout-dock .dock-pin-chip-swatches {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cb-space-half);
+  flex: 0 0 auto;
+}
+
+.layout-dock .dock-pin-chip-swatches span {
+  width: 2.5px;
+  height: 10px;
+  border-radius: var(--cb-radius-hairline);
+}
+
+.layout-dock .dock-pin-chip-name {
+  max-width: 72px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.layout-dock .dock-pin-chip-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 22px;
+  height: 22px;
+  width: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--cb-radius-2xs);
+  background: transparent;
+  color: var(--cb-muted);
+  font-size: var(--cb-text-11);
+}
+
+.layout-dock .dock-pin-chip-remove:hover:not(:disabled) {
+  color: var(--cb-text-strong);
+  background: var(--cb-control-bg);
+}
+
+.layout-dock .dock-sheet {
+  width: min(1080px, 100%);
+  max-height: var(--cb-sheet-max-h);
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--cb-radius-sheet);
+  border: 0;
+  background: var(--cb-sheet-surface);
+  -webkit-backdrop-filter: var(--cb-sheet-blur);
+  backdrop-filter: var(--cb-sheet-blur);
+  box-shadow: var(--cb-sheet-shadow);
+  overflow: hidden;
+  overscroll-behavior: contain;
+  pointer-events: auto;
+}
+
+.layout-dock .dock-sheet-themes {
+  height: 292px;
+}
+
+.layout-dock .dock-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cb-space-3);
+  height: 48px;
+  min-height: 48px;
+  padding: 0 var(--cb-space-4) 0 var(--cb-space-5);
+  border-bottom: 1px solid var(--cb-divider);
+  flex: 0 0 auto;
+}
+
+.layout-dock .dock-sheet-title-group {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--cb-space-2-5);
+  min-width: 0;
+}
+
+.layout-dock .dock-sheet-title {
+  font-family: var(--cb-font-sans);
+  font-size: var(--cb-text-14);
+  font-weight: 600;
+  color: var(--cb-text-strong);
+  letter-spacing: -0.01em;
+}
+
+.layout-dock .dock-sheet-subtitle {
+  font-size: var(--cb-text-12);
+  color: var(--cb-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.layout-dock .dock-sheet-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cb-space-2);
+}
+
+.layout-dock .dock-sheet-close {
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0;
+  border-radius: var(--cb-radius-control);
+  background: var(--cb-control-subtle);
+  color: var(--cb-text-secondary);
+}
+
+.layout-dock .dock-sheet-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--cb-space-3) var(--cb-space-5) var(--cb-space-4);
+}
+
+.layout-dock .dock-sheet-themes .dock-sheet-body {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.layout-dock .dock-panel-kicker {
+  font-size: var(--cb-text-10);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--cb-muted);
+}
+
+.layout-dock .dock-panel-copy {
+  font-size: var(--cb-text-12);
+  color: var(--cb-text-secondary);
+  line-height: 1.45;
+}
+
+.layout-dock .dock-error-copy {
+  font-size: var(--cb-text-12);
+  color: var(--cb-danger-text);
+}
+
+/* Export sheet */
+.layout-dock .dock-export-panel {
+  display: grid;
+  gap: var(--cb-space-3);
+}
+
+/* Mobile 3-tab thumb-zone sheet (hidden on desktop) */
+.layout-dock .mobile-sheet {
+  display: none;
+}
+
+@media (max-width: 1140px) {
+  .layout-dock .dock-tools {
+    bottom: 232px;
+    width: calc(100vw - 72px);
+  }
+
+  .layout-dock .dock-sheet-themes {
+    height: auto;
+    max-height: min(62vh, 540px);
+  }
+
+  .layout-dock .dock-sheet-themes .dock-sheet-body {
+    display: block;
+    overflow-y: auto;
+  }
+}
+
+@media (max-width: 768px) {
+  .layout-dock .dock-tools {
+    bottom: 240px;
+    width: calc(100vw - 56px);
+  }
+}
+
+@media (max-width: 640px) {
+  .layout-dock .dock-tools {
+    display: none;
+  }
+
+  .layout-dock .mobile-sheet {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    z-index: 42;
+    display: flex;
+    flex-direction: column;
+    gap: var(--cb-space-2-5);
+    padding: var(--cb-space-2-5) var(--cb-space-3-5) var(--cb-space-3-5);
+    border-radius: var(--cb-radius-sheet);
+    border: 0;
+    background: var(--cb-surface-base);
+    box-shadow: var(--cb-dock-shadow);
+    max-height: max(60dvh, calc(100dvh - 20rem));
+  }
+
+  /* The expanded panel owns its scroll area. The fixed mobile bar would
+     otherwise cover the last color roles, even at the end of the scroll. */
+  .workspace.layout-dock-composer-floating .mobile-sheet {
+    display: none;
+  }
+
+  .layout-dock .mobile-sheet-collapsed {
+    padding: var(--cb-space-2) var(--cb-space-2-5);
+    gap: 0;
+  }
+
+  .layout-dock .mobile-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--cb-space-1);
+    padding: var(--cb-space-1);
+    border-radius: var(--cb-radius-pill);
+    background: var(--cb-control-subtle);
+  }
+
+  .layout-dock .mobile-tab {
+    justify-content: center;
+    min-height: 30px;
+    border-radius: var(--cb-radius-pill);
+    color: var(--cb-text-secondary);
+    font-size: var(--cb-text-12);
+    font-weight: 500;
+  }
+
+  .layout-dock .mobile-tab-active {
+    background: var(--cb-control-elevated-bg);
+    color: var(--cb-text-strong);
+    box-shadow: var(--cb-control-elevated-shadow);
+    font-weight: 600;
+  }
+
+  .layout-dock .mobile-pane {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    display: flex;
+    flex-direction: column;
+    gap: var(--cb-space-2-5);
+  }
+
+  .layout-dock .mobile-pane > * {
+    flex-shrink: 0;
+  }
+
+  .layout-dock .mobile-actions {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: var(--cb-space-2);
+  }
+
+  .layout-dock .mobile-tools-strip {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--cb-space-1-5);
+  }
+
+  .layout-dock .mobile-cta-row {
+    display: flex;
+    align-items: center;
+    gap: var(--cb-space-2);
+  }
+
+  .layout-dock .mobile-copy-btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  .layout-dock .mobile-publish-btn {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 360px) {
+  .layout-dock .mobile-sheet {
+    gap: var(--cb-space-2);
+  }
+}
+
+/* There is no room above the composer for the panel in landscape. */
+@media (min-width: 641px) and (max-height: 640px), (min-width: 641px) and (max-width: 700px) {
+  .layout-dock .dock-tools {
+    bottom: var(--cb-space-3);
+  }
+
+  .layout-dock .dock-sheet {
+    max-height: min(var(--cb-sheet-max-h), calc(100dvh - 124px));
+  }
+}

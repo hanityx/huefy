@@ -5,6 +5,7 @@ import {
   recipeToSlice,
   sanitizeRecipeOverrides,
   serializeRecipe,
+  type ThemeRecipe,
 } from "../../../src/shared/domain/themeRecipe";
 import { buildVsCodeThemeJson } from "../../../src/shared/infra/vscode";
 import { cloneTheme, defaultTheme } from "../../../src/shared/model/models";
@@ -109,5 +110,22 @@ describe("recipe lineage round-trip", () => {
     theme.ui = slice.ui;
     theme.tokens = slice.tokens;
     expect(buildVsCodeThemeJson(theme).type).toBe("light");
+  });
+
+  it("ignores inherited prototype keys like __proto__ and toString in raw JSON overrides", () => {
+    const raw =
+      '{"schema":1,"hue":156,"mood":"safe","seed":1,"overrides":{"__proto__":"#112233","toString":"#445566","constructor":"#778899","keyword":"#AAbbCC"}}';
+    const unclamped = JSON.parse(raw) as ThemeRecipe;
+    const directSlice = recipeToSlice(unclamped);
+
+    expect(Object.getPrototypeOf(directSlice.tokens)).toBe(Object.prototype);
+    expect(Object.hasOwn(directSlice.tokens, "__proto__")).toBe(false);
+    expect(Object.hasOwn(directSlice.tokens, "toString")).toBe(false);
+    expect(Object.hasOwn(directSlice.tokens, "constructor")).toBe(false);
+    expect(typeof directSlice.tokens.toString).toBe("function");
+    expect(directSlice.tokens.keyword.color).toBe("#AAbbCC");
+
+    const parsed = parseRecipe(raw);
+    expect(parsed?.overrides).toEqual({ keyword: "#aabbcc" });
   });
 });

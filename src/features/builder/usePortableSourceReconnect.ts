@@ -5,7 +5,7 @@ import {
   parsePortableThemeCandidate,
   type BuilderThemeImportError,
 } from "./builderThemeImport";
-import type { PortableSourceEditor } from "@/shared/ui/panelContracts";
+import type { PortableSourceEditor } from "./BuilderPanel.types";
 
 type Candidate = { document: Record<string, unknown>; label: string; id: string };
 type Feedback = { error: BuilderThemeImportError } | { candidate: Candidate } | null;

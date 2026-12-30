@@ -8,18 +8,14 @@ import {
 import { createEditorFontController, type EditorFontMemento } from "../host/editorFontController";
 import { ExtensionState } from "../host/extensionState";
 import { createWorkspaceThemeSyncController } from "../host/liveThemeSync";
-import {
-  resolvePanelColumnIntent,
-  resolvePanelPreOpenLayoutActions,
-  type ViewColumnIntent,
-} from "../host/layout";
+import { resolvePanelColumnIntent, type ViewColumnIntent } from "../host/layout";
 import type { StudioDraftStorage } from "../host/studioDraftStorage";
 import { getDistFsPath, getWebviewHtml as loadWebviewHtml } from "../host/webviewPanel";
+import type { HostToWebviewMessage } from "../protocol/messages";
 import type { AppliedState, ApplyPayload } from "../protocol/stateGuards";
 import { registerWebviewMessageController } from "./messageController";
 
 type OpenPanelOptions = {
-  immersive?: boolean;
   restore?: vscode.WebviewPanel;
   reconnect?: vscode.Tab[];
 };
@@ -52,7 +48,7 @@ export const createPanelController = ({
   // One controller per extension host so font writes stay serialized across panel instances.
   const editorFontController = createEditorFontController({ getStore: getEditorFontStore });
   type ActivePanelRegistration = {
-    postToPanel: (message: unknown) => Promise<boolean>;
+    postToPanel: (message: HostToWebviewMessage) => Promise<boolean>;
     liveApplyQueue: ReturnType<typeof registerWebviewMessageController>["liveApplyQueue"];
   };
   const activePanels = new Set<ActivePanelRegistration>();
@@ -105,39 +101,13 @@ export const createPanelController = ({
     ];
   };
 
-  const prepareFocusLayout = async (immersive: boolean) => {
-    const actions = resolvePanelPreOpenLayoutActions({ immersive });
-
-    if (actions.closeAllEditors) {
-      const closed = await vscode.commands.executeCommand("workbench.action.closeAllEditors");
-      if (
-        closed === false ||
-        vscode.window.tabGroups?.all.some((group) =>
-          group.tabs.some((tab) => tab.isDirty && !tab.isPinned),
-        )
-      )
-        return false;
-    }
-    if (actions.joinAllGroups) {
-      await vscode.commands.executeCommand("workbench.action.joinAllGroups");
-    }
-    if (actions.closePrimarySideBar) {
-      await vscode.commands.executeCommand("workbench.action.closeSidebar");
-    }
-    if (actions.closeAuxiliaryBar) {
-      await vscode.commands.executeCommand("workbench.action.closeAuxiliaryBar");
-    }
-    if (actions.closePanel) {
-      await vscode.commands.executeCommand("workbench.action.closePanel");
-    }
-  };
-
   const flushPendingApplyRecipe = async () => {
     if (!state.panel || state.readyPanelId !== state.panelId || !state.pendingApplyRecipe) {
       return;
     }
     const { commandId, recipe } = state.pendingApplyRecipe;
-    await state.panel.webview.postMessage({ type: "load-recipe", recipe, commandId });
+    const message: HostToWebviewMessage = { type: "load-recipe", recipe, commandId };
+    await state.panel.webview.postMessage(message);
   };
 
   const acknowledgePendingApplyRecipe = (commandId: string) => {
@@ -147,25 +117,21 @@ export const createPanelController = ({
   };
 
   const openPanel = async (context: vscode.ExtensionContext, options: OpenPanelOptions = {}) => {
-    const immersive = Boolean(options.immersive);
-    if (immersive && (await prepareFocusLayout(immersive)) === false) return;
     const editorColumn = vscode.window.activeTextEditor?.viewColumn;
     const hasEditor = editorColumn !== undefined;
-    const preserveFocus = !immersive && hasEditor;
+    const preserveFocus = hasEditor;
     const viewColumn = toVsCodeViewColumn(
       resolvePanelColumnIntent({
         hasActiveTextEditor: hasEditor,
-        immersive,
       }),
     );
 
     if (state.panel) {
       // A late serializer may race an explicit Open or host restart recovery.
       if (options.restore && options.restore !== state.panel) options.restore.dispose();
-      if (!immersive && state.panel.visible) return;
+      if (state.panel.visible) return;
       const existingColumn = state.panel.viewColumn;
-      const keepGroup =
-        !immersive && existingColumn !== undefined && existingColumn !== editorColumn;
+      const keepGroup = existingColumn !== undefined && existingColumn !== editorColumn;
       state.panel.reveal(keepGroup ? existingColumn : viewColumn, preserveFocus);
       return;
     }
@@ -183,7 +149,7 @@ export const createPanelController = ({
       options.restore ??
       vscode.window.createWebviewPanel(
         "huefy.panel",
-        vscode.l10n.t("Huefy Live Apply"),
+        "Huefy",
         {
           viewColumn: target?.group.viewColumn ?? viewColumn,
           preserveFocus: target ? !target.group.isActive : preserveFocus,
@@ -198,7 +164,7 @@ export const createPanelController = ({
     let heartbeat: NodeJS.Timeout | undefined;
 
     // Panel ID isolation: completions from a disposed or replaced panel never leak to a new panel.
-    const postToPanel = async (message: unknown): Promise<boolean> => {
+    const postToPanel = async (message: HostToWebviewMessage): Promise<boolean> => {
       if (isPanelDisposed || state.panel !== panel || state.panelId !== panelId) {
         return false;
       }
@@ -388,30 +354,8 @@ export const createPanelController = ({
     }
   };
 
-  const ensureFocusPanelOpen = (context: vscode.ExtensionContext, delaysMs: number[]) => {
-    for (const delayMs of delaysMs) {
-      setTimeout(() => {
-        void (async () => {
-          if (!state.panel) {
-            await openPanel(context, { immersive: true });
-            return;
-          }
-
-          if (state.readyPanelId === state.panelId) {
-            state.readyPanelId = null;
-          }
-          state.panel.webview.html = await getWebviewHtml(
-            state.panel.webview,
-            context.extensionUri,
-          );
-          state.panel.reveal(vscode.ViewColumn.One, false);
-        })();
-      }, delayMs);
-    }
-  };
-
   const notifyHostReverted = async (reverted = true) => {
-    const message = {
+    const message: HostToWebviewMessage = {
       type: "host-reverted",
       reverted,
       revertedAt: Date.now(),
@@ -461,7 +405,6 @@ export const createPanelController = ({
   };
 
   return {
-    ensureFocusPanelOpen,
     flushPendingApplyRecipe,
     getLiveApplyQueue: () => webviewMessageController?.liveApplyQueue ?? null,
     notifyHostReverted,

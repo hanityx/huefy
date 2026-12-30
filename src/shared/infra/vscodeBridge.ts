@@ -6,6 +6,7 @@ import {
 } from "@/shared/infra/vscodeBridgeApi";
 import {
   buildApplyThemeMessage,
+  buildCheckpointStudioDraftMessage,
   buildClearLiveApplyMessage,
   buildClearStudioDraftMessage,
   buildCopyTextMessage,
@@ -39,7 +40,6 @@ import type {
   InstalledThemesMessage,
   LoadRecipeMessage,
   StudioDraftPayload,
-  StudioDraftSourceKind,
   StudioDraftStateMessage,
   StudioDraftVariant,
   VsCodeApplyPayload,
@@ -57,7 +57,6 @@ export type {
   InstalledThemesMessage,
   LoadRecipeMessage,
   StudioDraftPayload,
-  StudioDraftSourceKind,
   StudioDraftStateMessage,
   StudioDraftVariant,
   VsCodeApplyPayload,
@@ -122,7 +121,7 @@ export const requestStudioDraft = (requestId?: string, cached?: StudioDraftPaylo
   postVsCodeBridgeMessage(buildRequestStudioDraftMessage(requestId, cached));
 
 export const checkpointStudioDraft = (draft: StudioDraftPayload): boolean =>
-  postVsCodeBridgeMessage({ type: "checkpoint-studio-draft", draft });
+  postVsCodeBridgeMessage(buildCheckpointStudioDraftMessage(draft));
 
 export const saveStudioDraft = (draft: StudioDraftPayload, requestId: string): boolean =>
   postVsCodeBridgeMessage(buildSaveStudioDraftMessage(draft, requestId));
@@ -139,105 +138,42 @@ export const postWebviewReadyToVsCode = (): boolean =>
 export const postRecipeConsumedToVsCode = (commandId: string): boolean =>
   postVsCodeBridgeMessage(buildRecipeConsumedMessage(commandId));
 
-export const subscribeToLoadRecipeMessages = (onMessage: (message: LoadRecipeMessage) => void) => {
+const subscribeToWindowMessages = <T>(
+  parse: (data: unknown) => T | null,
+  onMessage: (message: T) => void,
+): (() => void) => {
   if (!canSubscribeToWindowMessages()) return () => {};
-
   const handleMessage = (event: MessageEvent<unknown>) => {
-    const message = parseLoadRecipeMessage(event.data);
-    if (!message) return;
-    onMessage(message);
+    const message = parse(event.data);
+    if (message) onMessage(message);
   };
-
   window.addEventListener("message", handleMessage);
   return () => window.removeEventListener("message", handleMessage);
 };
+
+export const subscribeToLoadRecipeMessages = (onMessage: (message: LoadRecipeMessage) => void) =>
+  subscribeToWindowMessages(parseLoadRecipeMessage, onMessage);
 
 export const subscribeToVsCodeBridgeMessages = (
   onMessage: (message: CurrentThemeSnapshotMessage) => void,
-) => {
-  if (!canSubscribeToWindowMessages()) return () => {};
-
-  const handleMessage = (event: MessageEvent<unknown>) => {
-    const message = parseCurrentThemeSnapshotMessage(event.data);
-    if (!message) return;
-    onMessage(message);
-  };
-
-  window.addEventListener("message", handleMessage);
-  return () => window.removeEventListener("message", handleMessage);
-};
+) => subscribeToWindowMessages(parseCurrentThemeSnapshotMessage, onMessage);
 
 export const subscribeToVsCodeBridgeResultMessages = (
   onMessage: (message: BridgeResultMessage) => void,
-) => {
-  if (!canSubscribeToWindowMessages()) return () => {};
-
-  const handleMessage = (event: MessageEvent<unknown>) => {
-    const message = parseBridgeResultMessage(event.data);
-    if (!message) return;
-    onMessage(message);
-  };
-
-  window.addEventListener("message", handleMessage);
-  return () => window.removeEventListener("message", handleMessage);
-};
+) => subscribeToWindowMessages(parseBridgeResultMessage, onMessage);
 
 export const subscribeToInstalledThemesMessages = (
   onMessage: (message: InstalledThemesMessage) => void,
-) => {
-  if (!canSubscribeToWindowMessages()) return () => {};
-
-  const handleMessage = (event: MessageEvent<unknown>) => {
-    const message = parseInstalledThemesMessage(event.data);
-    if (!message) return;
-    onMessage(message);
-  };
-
-  window.addEventListener("message", handleMessage);
-  return () => window.removeEventListener("message", handleMessage);
-};
+) => subscribeToWindowMessages(parseInstalledThemesMessage, onMessage);
 
 export const subscribeToInstalledFontsMessages = (
   onMessage: (message: InstalledFontsMessage) => void,
-) => {
-  if (!canSubscribeToWindowMessages()) return () => {};
-
-  const handleMessage = (event: MessageEvent<unknown>) => {
-    const message = parseInstalledFontsMessage(event.data);
-    if (!message) return;
-    onMessage(message);
-  };
-
-  window.addEventListener("message", handleMessage);
-  return () => window.removeEventListener("message", handleMessage);
-};
+) => subscribeToWindowMessages(parseInstalledFontsMessage, onMessage);
 
 export const subscribeToStudioDraftStateMessages = (
   onMessage: (message: StudioDraftStateMessage) => void,
-) => {
-  if (!canSubscribeToWindowMessages()) return () => {};
-
-  const handleMessage = (event: MessageEvent<unknown>) => {
-    const message = parseStudioDraftStateMessage(event.data);
-    if (!message) return;
-    onMessage(message);
-  };
-
-  window.addEventListener("message", handleMessage);
-  return () => window.removeEventListener("message", handleMessage);
-};
+) => subscribeToWindowMessages(parseStudioDraftStateMessage, onMessage);
 
 export const subscribeToHostRevertedMessages = (
   onMessage: (message: HostRevertedMessage) => void,
-) => {
-  if (!canSubscribeToWindowMessages()) return () => {};
-
-  const handleMessage = (event: MessageEvent<unknown>) => {
-    const message = parseHostRevertedMessage(event.data);
-    if (!message) return;
-    onMessage(message);
-  };
-
-  window.addEventListener("message", handleMessage);
-  return () => window.removeEventListener("message", handleMessage);
-};
+) => subscribeToWindowMessages(parseHostRevertedMessage, onMessage);

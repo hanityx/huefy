@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { inflateSync } from "node:zlib";
 import { describe, expect, it, vi } from "vitest";
 import { lookupPublicTheme, type PublicApiResponse } from "../../../api/_lib/themeLookup";
@@ -487,6 +489,21 @@ describe("api/theme-page handler", () => {
     const html = out.text();
     expect(html).not.toContain("noindex");
     expect(html).toContain('<div id="root"></div>');
+  });
+
+  it("preserves browser auto-translate opt-out attributes from the SPA shell", async () => {
+    const handler = createThemePageHandler({
+      env: BASE_ENV,
+      readShellHtml: () => readFileSync(path.resolve("index.html"), "utf8"),
+    });
+    const out = makeResponse();
+
+    await handler({ method: "GET", url: "/theme/mineral-paper?id=mineral-paper" }, out.res);
+
+    expect(out.res.statusCode).toBe(200);
+    const html = out.text();
+    expect(html).toContain('<html lang="en" translate="no" class="notranslate">');
+    expect(html).toContain('<meta name="google" content="notranslate" />');
   });
 
   it("handles HEAD with empty body and rejects POST with 405", async () => {

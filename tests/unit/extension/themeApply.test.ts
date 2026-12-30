@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   BASE_COLOR_THEME,
   buildApplyPlan,
-  buildLiveApplyPlan,
   buildRevertPlan,
   HUEFY_THEME_LABEL,
   hasThemePayloadEntries,
@@ -118,7 +117,7 @@ describe("theme overlay apply plan (base preservation & absent original settings
   });
 
   it("reverts absent original roots to undefined without touching workbench.colorTheme", () => {
-    const plan = buildLiveApplyPlan({
+    const plan = buildApplyPlan({
       appliedState: null,
       current: {
         colorThemeExisted: false,
@@ -132,6 +131,7 @@ describe("theme overlay apply plan (base preservation & absent original settings
         ...EMPTY_PAYLOAD,
         "workbench.colorCustomizations": { "editor.background": "#101010" },
       },
+      colorsOnly: true,
     });
 
     expect(plan.shouldWriteColorTheme).toBe(false);
@@ -155,7 +155,7 @@ describe("theme overlay apply plan (base preservation & absent original settings
   });
 
   it("preserves the first backup across repeated live updates while advancing appliedValue", () => {
-    const first = buildLiveApplyPlan({
+    const first = buildApplyPlan({
       appliedState: null,
       current: {
         colorTheme: "Solarized Dark",
@@ -168,9 +168,10 @@ describe("theme overlay apply plan (base preservation & absent original settings
         ...EMPTY_PAYLOAD,
         "workbench.colorCustomizations": { "editor.background": "#101010" },
       },
+      colorsOnly: true,
     });
 
-    const second = buildLiveApplyPlan({
+    const second = buildApplyPlan({
       appliedState: first.appliedState,
       current: {
         colorTheme: "Solarized Dark",
@@ -183,6 +184,7 @@ describe("theme overlay apply plan (base preservation & absent original settings
         ...EMPTY_PAYLOAD,
         "workbench.colorCustomizations": { "editor.background": "#202020" },
       },
+      colorsOnly: true,
     });
 
     expect(second.appliedState.workbench["editor.background"]).toEqual({

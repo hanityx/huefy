@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createStudioDraftStore,
   type StudioDraftTransport,
-} from "../../../src/shared/infra/studioDraftStore";
+} from "../../../src/extension/drafts/studioDraftStore";
 import { parseHostRevertedMessage } from "../../../src/shared/infra/vscodeBridgeMessages";
 import type {
   BridgeResultMessage,
@@ -12,7 +12,7 @@ import type {
   StudioDraftPayload,
   StudioDraftStateMessage,
 } from "../../../src/shared/infra/vscodeBridge";
-import { createWebviewMessageHandler } from "../../../extensions/vscode/src/protocol/messageHandler";
+import { createWebviewMessageHandler } from "../../../extensions/vscode/src/host/messageHandler";
 import { createStudioDraftStorage } from "../../../extensions/vscode/src/host/studioDraftStorage";
 import { ExtensionState } from "../../../extensions/vscode/src/host/extensionState";
 import type { ThemePayload } from "../../../extensions/vscode/src/protocol/stateGuards";

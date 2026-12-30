@@ -1,7 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "@/baseStyles";
-import { WebviewShell } from "@/product/WebviewShell";
+import { WebviewShell } from "@/extension/WebviewShell";
 import { applyDocumentLocale, loadDisplayLocale } from "@/shared/infra/storage";
 import { translate } from "@/shared/model/i18n";
 import { ErrorBoundary } from "@/shared/ui";

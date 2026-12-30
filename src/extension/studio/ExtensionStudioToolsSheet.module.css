@@ -1,0 +1,290 @@
+/* 3-column accessibility tools sheet and 2-column export/variants sheet. */
+
+.toolsGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--cb-space-5);
+}
+
+.toolsCol {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--cb-space-3);
+  min-width: 0;
+}
+
+.toolsHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cb-space-2);
+  min-height: 28px;
+}
+
+.toolsSeg {
+  display: inline-flex;
+  gap: var(--cb-space-half);
+  padding: var(--cb-space-half);
+  border-radius: var(--cb-radius-sm);
+  background: var(--cb-control-subtle);
+}
+
+.toolsSegBtn {
+  height: 22px;
+  min-height: 22px;
+  padding: var(--cb-pad-pill-xs);
+  border: 0;
+  border-radius: var(--cb-radius-xs);
+  font-size: var(--cb-text-11);
+  color: var(--cb-text-secondary);
+}
+
+.toolsSegBtnActive {
+  background: var(--cb-control-elevated-bg);
+  color: var(--cb-text-strong);
+  box-shadow: var(--cb-control-elevated-shadow);
+  font-weight: 500;
+}
+
+.toolsList {
+  display: grid;
+  gap: var(--cb-space-1);
+}
+
+.toolsRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cb-space-2);
+  min-height: 30px;
+  padding: var(--cb-pad-pill-xs);
+  border-radius: var(--cb-radius-sm);
+  background: var(--cb-control-subtle);
+  font-size: var(--cb-text-12);
+  color: var(--cb-text);
+}
+
+.toolsRowLead {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cb-space-1-5);
+  min-width: 0;
+}
+
+.toolsMiniSwatch {
+  width: 12px;
+  height: 12px;
+  border-radius: var(--cb-radius-micro);
+  background: var(--swatch-color);
+  box-shadow: var(--cb-swatch-inset-border);
+  flex: 0 0 12px;
+}
+
+.toolsDiff {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cb-space-1);
+  font-family: var(--cb-font-mono);
+  font-size: var(--cb-text-11);
+  font-variant-numeric: tabular-nums;
+}
+
+.roleCrFail {
+  color: var(--cb-danger-text);
+  font-weight: 600;
+}
+
+.toolsMuted {
+  margin: 0;
+  font-size: var(--cb-text-12);
+  color: var(--cb-muted-readable);
+}
+
+.toolsWarnBadge {
+  padding: var(--cb-space-half) var(--cb-space-1-5);
+  border-radius: var(--cb-radius-2xs);
+  background: var(--cb-badge-warn-bg);
+  color: var(--cb-badge-warn-fg);
+  font-size: var(--cb-text-11);
+  font-weight: 500;
+}
+
+.toolsBtnRow {
+  display: flex;
+  align-items: center;
+  gap: var(--cb-space-2);
+}
+
+.toolsPrimaryBtn {
+  height: 30px;
+  min-height: 30px;
+  padding: var(--cb-pad-btn-md);
+  border: 0;
+  border-radius: var(--cb-radius-sm);
+  background: var(--cb-cta-bg);
+  color: var(--cb-cta-fg);
+  box-shadow: var(--cb-cta-shadow);
+  font-size: var(--cb-text-12);
+  font-weight: 600;
+}
+
+.toolsSecondaryBtn {
+  height: 30px;
+  min-height: 30px;
+  padding: var(--cb-pad-btn-sm);
+  border: 0;
+  border-radius: var(--cb-radius-sm);
+  background: var(--cb-control-bg);
+  color: var(--cb-text);
+  box-shadow: var(--cb-btn-shadow);
+  font-size: var(--cb-text-12);
+  font-weight: 500;
+}
+
+.toolsSecondaryBtn:hover {
+  background: var(--cb-control-hover);
+  color: var(--cb-text-strong);
+}
+
+.pairRow {
+  display: flex;
+  align-items: center;
+  gap: var(--cb-space-2);
+}
+
+.pairPreviewPill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cb-space-1);
+  height: 30px;
+  padding: var(--cb-space-0) var(--cb-space-2);
+  border-radius: var(--cb-radius-sm);
+  background: var(--cb-control-subtle);
+  flex: 0 0 auto;
+}
+
+.pairSwatchDot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--swatch-color);
+  box-shadow: var(--cb-swatch-inset-border);
+}
+
+.cvdGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--cb-space-1);
+}
+
+.cvdBtn {
+  height: 28px;
+  min-height: 28px;
+  border: 0;
+  border-radius: var(--cb-radius-sm);
+  background: transparent;
+  color: var(--cb-text-secondary);
+  font-size: var(--cb-text-12);
+  font-weight: 500;
+  justify-content: center;
+}
+
+.cvdBtn:hover {
+  background: var(--cb-control-subtle);
+  color: var(--cb-text);
+}
+
+.cvdBtnActive {
+  background: var(--cb-control-hover);
+  color: var(--cb-text-strong);
+}
+
+.cvdStrip {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: var(--cb-space-1);
+}
+
+.cvdStripCell {
+  height: 8px;
+  border-radius: var(--cb-radius-micro);
+  background: var(--swatch-color);
+  box-shadow: var(--cb-swatch-inset-border);
+}
+
+.cvdFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--cb-text-12);
+  color: var(--cb-muted-readable);
+}
+
+.cvdFoot strong {
+  color: var(--cb-text-strong);
+  font-family: var(--cb-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Export sheet */
+.exportSheet {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--cb-space-5);
+}
+
+.exportCol {
+  display: grid;
+  align-content: start;
+  gap: var(--cb-space-2-5);
+}
+
+.exportBtnList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cb-space-2);
+}
+
+.variantList {
+  display: grid;
+  gap: var(--cb-space-1);
+}
+
+.variantRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cb-space-1-5);
+  padding: var(--cb-pad-pill-xs);
+  border-radius: var(--cb-radius-sm);
+  background: var(--cb-control-subtle);
+}
+
+.variantLoadBtn {
+  flex: 1 1 auto;
+  justify-content: flex-start;
+  font-size: var(--cb-text-12);
+}
+
+@media (max-width: 960px) {
+  .toolsGrid,
+  .exportSheet {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--cb-space-4);
+  }
+}
+
+@media (max-width: 340px) {
+  .exportBtnList .toolsSecondaryBtn,
+  .variantLoadBtn {
+    height: auto;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .toolsHead,
+  .pairRow {
+    flex-wrap: wrap;
+  }
+}

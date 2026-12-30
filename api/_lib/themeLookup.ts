@@ -70,9 +70,6 @@ export const isUuidThemeId = (value: unknown): value is string =>
 export const isCatalogSlugThemeId = (value: unknown): value is string =>
   typeof value === "string" && CATALOG_SLUG_RE.test(value);
 
-export const isPublicThemeId = (value: unknown): value is string =>
-  isUuidThemeId(value) || isCatalogSlugThemeId(value);
-
 export const stripUnsafeControlChars = (value: string): string => {
   let out = "";
   for (const ch of value) {

@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   appendStoredPin,
   loadPins,
-  mergeAndSavePins,
   PIN_ITEM_KEY_PREFIX,
   PINS_STORAGE_EVENT_KEY,
   removeStoredPin,
@@ -93,12 +92,12 @@ describe("Multi-tab web pin persistence, migration, and capacity races", () => {
         .sort(),
     ).toEqual(["Pin A", "Pin B"]);
 
-    // Delete Pin A -> tombstone prevents a stale tab merge from resurrecting Pin A.
+    // Delete Pin A -> tombstone prevents a stale tab mirror from resurrecting Pin A.
     const current = loadPins();
     const pinAIndex = current.findIndex((p) => p.name === "Pin A");
     const removed = removeStoredPin(current[pinAIndex], pinAIndex);
     expect(removed.removed).toBe(true);
-    mergeAndSavePins(current);
+    backing.set(PINS_STORAGE_EVENT_KEY, JSON.stringify(current));
     expect(loadPins().map((p) => p.name)).toEqual(["Pin B"]);
   });
 
@@ -256,9 +255,9 @@ describe("Multi-tab web pin persistence, migration, and capacity races", () => {
     appendStoredPin(pin10);
     storageMock.setItem = origSet;
 
-    // Stale sibling now runs mergeAndSavePins with overflowPin and writes a delayed mirror containing overflowPin.
-    mergeAndSavePins([...loadPins().slice(0, 9), overflowPin]);
+    // Stale sibling writes a delayed mirror containing overflowPin and tries to append past capacity.
     backing.set(PINS_STORAGE_EVENT_KEY, JSON.stringify([...loadPins().slice(0, 9), overflowPin]));
+    expect(appendStoredPin(overflowPin).kind).toBe("limit");
 
     const visible = loadPins();
     expect(visible).toHaveLength(MAX_PIN_COUNT);

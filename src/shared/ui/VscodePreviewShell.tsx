@@ -7,9 +7,9 @@ import {
   type ReactNode,
 } from "react";
 import { deriveAnsiPalette } from "@/shared/domain/ansiPalette";
-import { findMinimalContrastHex } from "@/shared/domain/colorEngine";
+import { findMinimalContrastHex, mutedForeground } from "@/shared/domain/colorEngine";
 import { type PreviewLanguage } from "@/shared/model/preview";
-import { mutedForeground, type Theme } from "@/shared/model/models";
+import type { Theme } from "@/shared/model/models";
 import styles from "./VscodePreviewShell.module.css";
 import { toFileBaseName } from "@/shared/infra/fileName";
 import { buildWorkbenchColorCustomizations } from "@/shared/infra/vscodePayload";

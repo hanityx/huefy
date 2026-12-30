@@ -1,5 +1,6 @@
 import {
   defaultTheme,
+  lockedRolesOf,
   MAX_PIN_COUNT,
   resolveTokenKey,
   tokenKeys,
@@ -33,6 +34,7 @@ export const LOCALE_STORAGE_KEY = buildStorageKey("locale");
 export const PREVIEW_STORAGE_KEY = buildStorageKey("preview");
 export const FAMOUS_THEME_STORAGE_KEY = buildStorageKey("famous-theme");
 export const STORAGE_MIGRATION_BACKUP_KEY = buildStorageKey("migration-backup");
+export const PREVIOUS_DRAFT_KEY = buildStorageKey("previous-draft");
 
 export const ALL_STORAGE_KEYS = [
   THEME_STORAGE_KEY,
@@ -55,11 +57,27 @@ type StorageMigrationBackup = {
   entries: Record<string, string>;
 };
 
+export type StorageArea = "local" | "session";
+
 const isBrowser = () => typeof window !== "undefined";
 
-const safeStorageGetItem = (key: string): string | null => {
+const resolveStorage = (area: StorageArea): Storage | null =>
+  isBrowser() ? ((area === "session" ? window.sessionStorage : window.localStorage) ?? null) : null;
+
+const mutateStorage = (area: StorageArea, run: (storage: Storage) => void): boolean => {
   try {
-    return window.localStorage.getItem(key);
+    const storage = resolveStorage(area);
+    if (!storage) return false;
+    run(storage);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+export const readStorageItem = (key: string, area: StorageArea = "local"): string | null => {
+  try {
+    return resolveStorage(area)?.getItem(key) ?? null;
   } catch {
     return null;
   }
@@ -72,16 +90,11 @@ const blockedMigrations = new WeakMap<Window, MigrationChanges>();
 const isBlocked = (key: string) => isBrowser() && blockedMigrations.get(window)?.has(key);
 export const hasPendingStorageMigration = () => isBrowser() && blockedMigrations.has(window);
 
-const safeStorageSetItem = (key: string, value: string): boolean => {
-  if (isBlocked(key)) return false;
-  try {
-    window.localStorage.setItem(key, value);
-    return true;
-  } catch {
-    // Ignore storage write failures (quota/private mode/policy restrictions).
-    return false;
-  }
-};
+export const writeStorageItem = (key: string, value: string, area: StorageArea = "local") =>
+  !(area === "local" && isBlocked(key)) && mutateStorage(area, (s) => s.setItem(key, value));
+
+export const removeStorageItem = (key: string, area: StorageArea = "local") =>
+  mutateStorage(area, (s) => s.removeItem(key));
 
 const safeNavigatorLanguage = (): string | null => {
   try {
@@ -169,7 +182,7 @@ const ensureStorageMigrated = () => {
 
 export const readStoredTheme = (fallback = defaultTheme): StoredTheme | null => {
   ensureStorageMigrated();
-  const raw = isBrowser() ? safeStorageGetItem(THEME_STORAGE_KEY) : null;
+  const raw = readStorageItem(THEME_STORAGE_KEY);
   return raw === null ? null : normalizeTheme(raw, fallback);
 };
 
@@ -177,49 +190,48 @@ export const loadTheme = (fallback: Theme): StoredTheme =>
   readStoredTheme(fallback) ?? sanitizeTheme(fallback, fallback);
 
 export const saveTheme = (theme: StoredTheme): boolean => {
-  if (!isBrowser()) return false;
   const { revision, sourceRevision } = theme;
   const snapshot = { ...sanitizeTheme(theme, defaultTheme), revision, sourceRevision };
-  return safeStorageSetItem(THEME_STORAGE_KEY, JSON.stringify(snapshot));
+  return writeStorageItem(THEME_STORAGE_KEY, JSON.stringify(snapshot));
+};
+
+export const loadPreviousDraft = (): Theme | null => {
+  const raw = readStorageItem(PREVIOUS_DRAFT_KEY);
+  return raw === null ? null : normalizeTheme(raw);
+};
+
+export const savePreviousDraft = (theme: Theme): boolean => {
+  if (hasPendingStorageMigration()) return false;
+  return writeStorageItem(PREVIOUS_DRAFT_KEY, JSON.stringify(sanitizeTheme(theme, defaultTheme)));
 };
 
 // Keep a small projected comparison snapshot, never the imported source text.
 const PORTABLE_BASELINE_KEY = "huefy:portable-source-baseline:v1";
 const portableId = (id: string) => /^[0-9a-f]{64}$/.test(id);
 export const loadPortableSourceBaseline = (id: string): Theme | null => {
-  if (!isBrowser() || !portableId(id)) return null;
+  if (!portableId(id)) return null;
   const value = safeParse<{ id?: string; theme?: unknown } | null>(
-    safeStorageGetItem(PORTABLE_BASELINE_KEY),
+    readStorageItem(PORTABLE_BASELINE_KEY),
     null,
   );
   if (value?.id !== id || !isThemeLikeCandidate(value.theme)) return null;
   return sanitizeTheme(value.theme, defaultTheme);
 };
 export const savePortableSourceBaseline = (id: string, theme: Theme): boolean => {
-  if (!isBrowser() || !portableId(id) || hasPendingStorageMigration()) return false;
+  if (!portableId(id) || hasPendingStorageMigration()) return false;
   const payload = JSON.stringify({ id, theme: sanitizeTheme(theme, defaultTheme) });
   // An unusually large theme label/settings payload must not crowd out the
   // edited palette. The source stays usable in the current session.
-  return payload.length <= 8192 && safeStorageSetItem(PORTABLE_BASELINE_KEY, payload);
+  return payload.length <= 8192 && writeStorageItem(PORTABLE_BASELINE_KEY, payload);
 };
 
 export const PINS_STORAGE_EVENT_KEY = PINS_STORAGE_KEY;
 export const PIN_ITEM_KEY_PREFIX = "huefy.pin.item.v1.";
 export const PIN_DELETE_TOMBSTONE_PREFIX = "huefy.pin.del.v1.";
 
-const safeStorageRemoveItem = (key: string): boolean => {
-  try {
-    window.localStorage.removeItem(key);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
 const listLocalStorageKeys = (): string[] => {
-  if (!isBrowser()) return [];
   try {
-    const storage = window.localStorage;
+    const storage = resolveStorage("local");
     if (!storage) return [];
     if (typeof storage.key === "function" && typeof storage.length === "number") {
       const keys: string[] = [];
@@ -269,14 +281,11 @@ const fnv1a32 = (input: string, seed: number): string => {
 };
 
 const canonicalLegacyPinSignature = (theme: Theme): string => {
-  const uiPart = [
-    theme.ui.background,
-    theme.ui.foreground,
-    theme.ui.selection,
-    theme.ui.activeLine,
-  ].join("|");
+  const { background, foreground, selection, activeLine } = theme.ui;
+  const uiPart = [background, foreground, selection, activeLine].join("|");
+  const locks = lockedRolesOf(theme);
   const tokensPart = tokenKeys
-    .map((key) => `${key}:${theme.tokens[key].color}:${theme.tokens[key].locked ? "1" : "0"}`)
+    .map((key) => `${key}:${theme.tokens[key].color}:${locks.includes(key) ? "1" : "0"}`)
     .join("|");
   const typo = theme.typography;
   const typoPart = [
@@ -310,7 +319,7 @@ const readLiveAtomicPins = (): Theme[] => {
     if (!key.startsWith(PIN_ITEM_KEY_PREFIX)) continue;
     const pinId = key.slice(PIN_ITEM_KEY_PREFIX.length);
     if (!pinId || deletedIds.has(pinId)) continue;
-    const raw = safeStorageGetItem(key);
+    const raw = readStorageItem(key);
     const parsed = safeParse<unknown>(raw, null);
     if (!isThemeLikeCandidate(parsed)) continue;
     const sanitized = sanitizeTheme(parsed, defaultTheme);
@@ -318,7 +327,7 @@ const readLiveAtomicPins = (): Theme[] => {
     byId.set(pinId, sanitized);
   }
 
-  for (const pin of normalizePins(safeStorageGetItem(PINS_STORAGE_KEY))) {
+  for (const pin of normalizePins(readStorageItem(PINS_STORAGE_KEY))) {
     const pinId = pin.meta.pinId;
     if (pinId) {
       if (deletedIds.has(pinId) || byId.has(pinId)) continue;
@@ -347,7 +356,7 @@ const readLiveAtomicPins = (): Theme[] => {
 const migrateLegacyPinsToAtomicKeys = (): void => {
   if (!isBrowser()) return;
   const deletedIds = readDeletedPinIds();
-  const rawLegacy = normalizePins(safeStorageGetItem(PINS_STORAGE_KEY));
+  const rawLegacy = normalizePins(readStorageItem(PINS_STORAGE_KEY));
   let migratedAny = false;
   const legacySigCounts = new Map<string, number>();
 
@@ -368,52 +377,21 @@ const migrateLegacyPinsToAtomicKeys = (): void => {
       meta: { ...pin.meta, pinId: stableId },
     };
     const key = `${PIN_ITEM_KEY_PREFIX}${stableId}`;
-    if (!safeStorageGetItem(key)) {
-      safeStorageSetItem(key, JSON.stringify(migrated));
+    if (!readStorageItem(key)) {
+      writeStorageItem(key, JSON.stringify(migrated));
     }
     migratedAny = true;
   }
 
   if (migratedAny) {
     const refreshed = readLiveAtomicPins().slice(0, MAX_PIN_COUNT);
-    safeStorageSetItem(PINS_STORAGE_KEY, JSON.stringify(refreshed));
+    writeStorageItem(PINS_STORAGE_KEY, JSON.stringify(refreshed));
   }
 };
 
 export const loadPins = (): Theme[] => {
   ensureStorageMigrated();
-  if (!isBrowser()) return [];
   return readLiveAtomicPins().slice(0, MAX_PIN_COUNT);
-};
-
-export const savePins = (pins: Theme[]): boolean => {
-  if (!isBrowser()) return false;
-  const safePins = pins.slice(-MAX_PIN_COUNT).map((theme) => sanitizeTheme(theme, defaultTheme));
-  const ok = safeStorageSetItem(PINS_STORAGE_KEY, JSON.stringify(safePins));
-  if (!ok) return false;
-
-  const keepIds = new Set(
-    safePins.map((pin) => pin.meta.pinId).filter((id): id is string => Boolean(id)),
-  );
-  for (const key of listLocalStorageKeys()) {
-    if (key.startsWith(PIN_ITEM_KEY_PREFIX)) {
-      const id = key.slice(PIN_ITEM_KEY_PREFIX.length);
-      if (!keepIds.has(id)) {
-        safeStorageRemoveItem(key);
-      }
-    } else if (key.startsWith(PIN_DELETE_TOMBSTONE_PREFIX)) {
-      const id = key.slice(PIN_DELETE_TOMBSTONE_PREFIX.length);
-      if (keepIds.has(id)) {
-        safeStorageRemoveItem(key);
-      }
-    }
-  }
-  for (const pin of safePins) {
-    if (pin.meta.pinId) {
-      safeStorageSetItem(`${PIN_ITEM_KEY_PREFIX}${pin.meta.pinId}`, JSON.stringify(pin));
-    }
-  }
-  return true;
 };
 
 /**
@@ -447,7 +425,7 @@ export const appendStoredPin = (
   );
 
   const itemKey = `${PIN_ITEM_KEY_PREFIX}${pinId}`;
-  const itemWritten = safeStorageSetItem(itemKey, JSON.stringify(snapshot));
+  const itemWritten = writeStorageItem(itemKey, JSON.stringify(snapshot));
   if (!itemWritten) {
     return { ok: false, kind: "error", pins: current.slice(0, cap) };
   }
@@ -462,14 +440,14 @@ export const appendStoredPin = (
     const pruneTs = String(Date.now());
     for (const extraPin of overflow) {
       if (extraPin.meta.pinId) {
-        safeStorageSetItem(`${PIN_DELETE_TOMBSTONE_PREFIX}${extraPin.meta.pinId}`, pruneTs);
-        safeStorageRemoveItem(`${PIN_ITEM_KEY_PREFIX}${extraPin.meta.pinId}`);
+        writeStorageItem(`${PIN_DELETE_TOMBSTONE_PREFIX}${extraPin.meta.pinId}`, pruneTs);
+        removeStorageItem(`${PIN_ITEM_KEY_PREFIX}${extraPin.meta.pinId}`);
       }
     }
-    safeStorageSetItem(PINS_STORAGE_KEY, JSON.stringify(accepted));
+    writeStorageItem(PINS_STORAGE_KEY, JSON.stringify(accepted));
     if (!accepted.some((pin) => pin.meta.pinId === pinId)) {
-      safeStorageSetItem(`${PIN_DELETE_TOMBSTONE_PREFIX}${pinId}`, pruneTs);
-      safeStorageRemoveItem(itemKey);
+      writeStorageItem(`${PIN_DELETE_TOMBSTONE_PREFIX}${pinId}`, pruneTs);
+      removeStorageItem(itemKey);
       return { ok: true, kind: "limit", pins: accepted };
     }
   }
@@ -477,7 +455,7 @@ export const appendStoredPin = (
   const nextPins = accepted.some((pin) => pin.meta.pinId === pinId)
     ? accepted
     : [...current, snapshot].slice(0, cap);
-  const mirrorWritten = safeStorageSetItem(PINS_STORAGE_KEY, JSON.stringify(nextPins));
+  const mirrorWritten = writeStorageItem(PINS_STORAGE_KEY, JSON.stringify(nextPins));
   return {
     ok: itemWritten && mirrorWritten,
     kind: "append",
@@ -491,11 +469,11 @@ export const appendStoredPin = (
 export const saveRecoveryPin = (theme: Theme, previousId?: string) => {
   if (previousId && !isBlocked(PINS_STORAGE_KEY)) {
     const key = PIN_ITEM_KEY_PREFIX + previousId;
-    if (safeStorageGetItem(key) && !safeStorageGetItem(PIN_DELETE_TOMBSTONE_PREFIX + previousId)) {
+    if (readStorageItem(key) && !readStorageItem(PIN_DELETE_TOMBSTONE_PREFIX + previousId)) {
       const snapshot = sanitizeTheme(theme, defaultTheme);
       snapshot.meta.pinId = previousId;
-      if (!safeStorageSetItem(key, JSON.stringify(snapshot))) return undefined;
-      safeStorageSetItem(PINS_STORAGE_KEY, JSON.stringify(loadPins()));
+      if (!writeStorageItem(key, JSON.stringify(snapshot))) return undefined;
+      writeStorageItem(PINS_STORAGE_KEY, JSON.stringify(loadPins()));
       return previousId;
     }
   }
@@ -520,16 +498,16 @@ export const removeStoredPin = (
     if (!exists) {
       return { ok: true, pins: current, removed: false };
     }
-    const tombstoned = safeStorageSetItem(
+    const tombstoned = writeStorageItem(
       `${PIN_DELETE_TOMBSTONE_PREFIX}${targetId}`,
       String(Date.now()),
     );
     if (!tombstoned) {
       return { ok: false, pins: current, removed: false };
     }
-    safeStorageRemoveItem(`${PIN_ITEM_KEY_PREFIX}${targetId}`);
+    removeStorageItem(`${PIN_ITEM_KEY_PREFIX}${targetId}`);
     const nextPins = loadPins().filter((pin) => pin.meta.pinId !== targetId);
-    const mirrorOk = safeStorageSetItem(PINS_STORAGE_KEY, JSON.stringify(nextPins));
+    const mirrorOk = writeStorageItem(PINS_STORAGE_KEY, JSON.stringify(nextPins));
     return { ok: tombstoned && mirrorOk, pins: nextPins, removed: true };
   }
 
@@ -549,54 +527,8 @@ export const removeStoredPin = (
     return { ok: true, pins: current, removed: false };
   }
   const nextPins = current.filter((_, idx) => idx !== removeIndex);
-  const ok = safeStorageSetItem(PINS_STORAGE_KEY, JSON.stringify(nextPins));
+  const ok = writeStorageItem(PINS_STORAGE_KEY, JSON.stringify(nextPins));
   return { ok, pins: ok ? nextPins : current, removed: ok };
-};
-
-/**
- * Merge tab-local pins onto the freshest shared localStorage pins by stable pinId,
- * respecting delete tombstones so deleted pins are never resurrected.
- */
-export const mergeAndSavePins = (localPins: Theme[], cap = MAX_PIN_COUNT): boolean => {
-  ensureStorageMigrated();
-  if (!isBrowser() || isBlocked(PINS_STORAGE_KEY)) return false;
-  migrateLegacyPinsToAtomicKeys();
-  const deletedIds = readDeletedPinIds();
-  let allOk = true;
-
-  for (const pin of localPins) {
-    const id = pin.meta.pinId;
-    if (id) {
-      if (deletedIds.has(id)) continue;
-      if (!safeStorageGetItem(`${PIN_ITEM_KEY_PREFIX}${id}`)) {
-        const currentLive = readLiveAtomicPins();
-        if (currentLive.length >= cap) {
-          // Never recreate over-cap keys from a stale sibling flush; tombstone so future flushes skip it too.
-          safeStorageSetItem(`${PIN_DELETE_TOMBSTONE_PREFIX}${id}`, String(Date.now()));
-          continue;
-        }
-        const wrote = safeStorageSetItem(
-          `${PIN_ITEM_KEY_PREFIX}${id}`,
-          JSON.stringify(sanitizeTheme(pin, defaultTheme)),
-        );
-        if (!wrote) allOk = false;
-      }
-    }
-  }
-
-  const allLive = readLiveAtomicPins();
-  const accepted = allLive.slice(0, cap);
-  if (allLive.length > cap) {
-    const pruneTs = String(Date.now());
-    for (const extraPin of allLive.slice(cap)) {
-      if (extraPin.meta.pinId) {
-        safeStorageSetItem(`${PIN_DELETE_TOMBSTONE_PREFIX}${extraPin.meta.pinId}`, pruneTs);
-        safeStorageRemoveItem(`${PIN_ITEM_KEY_PREFIX}${extraPin.meta.pinId}`);
-      }
-    }
-  }
-  const mirrorOk = safeStorageSetItem(PINS_STORAGE_KEY, JSON.stringify(accepted));
-  return allOk && mirrorOk;
 };
 
 const safeWindowPathname = (): string | null => {
@@ -616,7 +548,7 @@ export const loadLocale = (): Locale => {
     const urlLocale = parseLocalePrefixFromPathname(pathname);
     if (urlLocale) return urlLocale;
   }
-  return normalizeLocaleValue(safeStorageGetItem(LOCALE_STORAGE_KEY));
+  return normalizeLocaleValue(readStorageItem(LOCALE_STORAGE_KEY));
 };
 
 /** VS Code owns its display language; never use browser preferences to override the editor. */
@@ -629,10 +561,7 @@ export const loadDisplayLocale = (): Locale => {
   return EXTENSION_DISPLAY_LOCALES.find((locale) => locale === normalized) ?? "en";
 };
 
-export const saveLocale = (locale: Locale): boolean => {
-  if (!isBrowser()) return false;
-  return safeStorageSetItem(LOCALE_STORAGE_KEY, locale);
-};
+export const saveLocale = (locale: Locale): boolean => writeStorageItem(LOCALE_STORAGE_KEY, locale);
 
 export const applyDocumentLocale = (locale: Locale): boolean => {
   if (typeof document === "undefined") return false;
@@ -642,15 +571,11 @@ export const applyDocumentLocale = (locale: Locale): boolean => {
 
 export const loadFamousThemeId = (): FamousThemeId => {
   ensureStorageMigrated();
-  if (!isBrowser()) return defaultFamousThemeId;
-  const saved = safeStorageGetItem(FAMOUS_THEME_STORAGE_KEY);
-  return resolveFamousThemeId(saved ?? defaultFamousThemeId);
+  return resolveFamousThemeId(readStorageItem(FAMOUS_THEME_STORAGE_KEY) ?? defaultFamousThemeId);
 };
 
-export const saveFamousThemeId = (id: FamousThemeId): boolean => {
-  if (!isBrowser()) return false;
-  return safeStorageSetItem(FAMOUS_THEME_STORAGE_KEY, resolveFamousThemeId(id));
-};
+export const saveFamousThemeId = (id: FamousThemeId): boolean =>
+  writeStorageItem(FAMOUS_THEME_STORAGE_KEY, resolveFamousThemeId(id));
 
 const defaultPreviewStorageState = (): PreviewStorageState => ({
   presetId: defaultPreviewPresetId,
@@ -706,7 +631,7 @@ export const migrateStorage = (): boolean => {
   const pending = blockedMigrations.get(window);
   const changes: MigrationChanges = new Map();
   const stage = (key: string, normalize: (raw: string) => string) => {
-    const raw = safeStorageGetItem(key);
+    const raw = readStorageItem(key);
     if (raw === null) return;
     const next = normalize(raw);
     if (next !== raw) changes.set(key, { raw, next });
@@ -718,13 +643,13 @@ export const migrateStorage = (): boolean => {
   stage(FAMOUS_THEME_STORAGE_KEY, resolveFamousThemeId);
   stage(PREVIEW_STORAGE_KEY, (raw) => serializePreviewState(normalizePreviewState(raw)));
 
-  let backupRaw = changes.size || pending ? safeStorageGetItem(STORAGE_MIGRATION_BACKUP_KEY) : null;
+  let backupRaw = changes.size || pending ? readStorageItem(STORAGE_MIGRATION_BACKUP_KEY) : null;
   const previous = safeParse<StorageMigrationBackup | null>(backupRaw, null)?.entries;
   // Retry only our own snapshot or a migration completed by another tab.
   // A newer edit must not be replaced by this tab's deferred autosave.
   if (pending) {
     for (const [key, { raw, next }] of pending) {
-      const current = safeStorageGetItem(key);
+      const current = readStorageItem(key);
       if (current !== raw && !(current === next && previous?.[key] === raw)) return false;
     }
   }
@@ -744,7 +669,7 @@ export const migrateStorage = (): boolean => {
     for (const [key, { raw }] of changes) entries[key] = raw;
     const backup: StorageMigrationBackup = { migratedAt: new Date().toISOString(), entries };
     backupRaw = JSON.stringify(backup);
-    if (!safeStorageSetItem(STORAGE_MIGRATION_BACKUP_KEY, backupRaw)) {
+    if (!writeStorageItem(STORAGE_MIGRATION_BACKUP_KEY, backupRaw)) {
       blockedMigrations.set(window, changes);
       return false;
     }
@@ -755,9 +680,9 @@ export const migrateStorage = (): boolean => {
   for (const [key, change] of changes) {
     // Read back the backup and guard against sibling writes before each rewrite.
     if (
-      safeStorageGetItem(key) !== change.raw ||
-      safeStorageGetItem(STORAGE_MIGRATION_BACKUP_KEY) !== backupRaw ||
-      !safeStorageSetItem(key, change.next)
+      readStorageItem(key) !== change.raw ||
+      readStorageItem(STORAGE_MIGRATION_BACKUP_KEY) !== backupRaw ||
+      !writeStorageItem(key, change.next)
     ) {
       failed.set(key, change);
     }
@@ -770,14 +695,10 @@ export const migrateStorage = (): boolean => {
 
 export const loadPreviewState = (): PreviewStorageState => {
   ensureStorageMigrated();
-  const fallback = defaultPreviewStorageState();
-  if (!isBrowser()) return fallback;
-  return normalizePreviewState(safeStorageGetItem(PREVIEW_STORAGE_KEY));
+  return normalizePreviewState(readStorageItem(PREVIEW_STORAGE_KEY));
 };
 
 export const savePreviewState = (preview: PreviewStorageState): boolean => {
-  if (!isBrowser()) return false;
-
   const presetId = resolvePreviewPresetId(preview.presetId);
   const fallbackText = findPreviewPreset(presetId).code;
   const fallbackFileName = findPreviewPreset(presetId).fileName;
@@ -791,5 +712,5 @@ export const savePreviewState = (preview: PreviewStorageState): boolean => {
     activeTokenKey: resolveTokenKey(preview.activeTokenKey),
   };
 
-  return safeStorageSetItem(PREVIEW_STORAGE_KEY, serializePreviewState(safePreview));
+  return writeStorageItem(PREVIEW_STORAGE_KEY, serializePreviewState(safePreview));
 };

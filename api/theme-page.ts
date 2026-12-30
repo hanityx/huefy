@@ -17,10 +17,11 @@ export type ThemePageHandlerDeps = ThemeLookupDeps & {
 };
 
 const MINIMAL_SPA_SHELL = `<!doctype html>
-<html lang="en">
+<html lang="en" translate="no" class="notranslate">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="google" content="notranslate" />
     <meta name="robots" content="index,follow" />
     <title>Huefy — color workbench for editor themes</title>
   </head>

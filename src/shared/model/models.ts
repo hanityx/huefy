@@ -1,4 +1,3 @@
-import { enforceContrast } from "../domain/colorMath.js";
 import { SURFACE_DEFAULTS } from "./surfaceDefaults.js";
 
 export type TokenKey =
@@ -19,8 +18,9 @@ export type PortableSourceEdits = Partial<Record<PortableSourceRole, string>>;
 
 type TokenColor = {
   color: string;
-  locked?: boolean;
 };
+
+export type ThemeRole = keyof Theme["ui"] | TokenKey;
 
 export type Theme = {
   name: string;
@@ -46,6 +46,7 @@ export type Theme = {
     createdAt: number;
     updatedAt: number;
     pinId?: string;
+    lockedRoles?: readonly ThemeRole[];
     paletteBase?: Pick<Theme, "name" | "ui" | "tokens" | "appearanceHint">;
     portableSource?: { id: string; edits: PortableSourceEdits };
   };
@@ -68,6 +69,36 @@ export const tokenKeys = Object.freeze<TokenKey[]>([
   "property",
   "error",
 ]);
+
+export const themeRoles: readonly ThemeRole[] = Object.freeze([
+  "background",
+  "foreground",
+  "selection",
+  "activeLine",
+  ...tokenKeys,
+]);
+
+export const isTokenRole = (role: ThemeRole): role is TokenKey =>
+  tokenKeys.includes(role as TokenKey);
+
+const NO_LOCKS: readonly ThemeRole[] = Object.freeze([]);
+
+export const lockedRolesOf = (theme: Theme): readonly ThemeRole[] =>
+  theme.meta?.lockedRoles ?? NO_LOCKS;
+
+export const withLockedRoles = (theme: Theme, roles: readonly ThemeRole[]): Theme => {
+  const next = themeRoles.filter((role) => roles.includes(role));
+  const meta = { ...theme.meta };
+  if (next.length) meta.lockedRoles = next;
+  else delete meta.lockedRoles;
+  return { ...theme, meta };
+};
+
+export const sameLocks = (left: Theme, right: Theme): boolean => {
+  const a = lockedRolesOf(left);
+  const b = lockedRolesOf(right);
+  return a === b || (a.every((role) => b.includes(role)) && b.every((role) => a.includes(role)));
+};
 
 export const MAX_PIN_COUNT = 10;
 export const MAX_HISTORY_COUNT = 100;
@@ -122,7 +153,10 @@ export const cloneTheme = (theme: Theme): Theme => ({
     },
     {} as Theme["tokens"],
   ),
-  meta: { ...theme.meta },
+  meta: {
+    ...theme.meta,
+    ...(theme.meta.lockedRoles?.length ? { lockedRoles: [...theme.meta.lockedRoles] } : {}),
+  },
 });
 
 // Keep comparison colors with the draft, never the imported document or another snapshot.
@@ -130,10 +164,6 @@ export const withPaletteBase = (theme: Theme, original = theme): Theme => {
   const { name, ui, tokens, appearanceHint } = cloneTheme(original);
   return { ...theme, meta: { ...theme.meta, paletteBase: { name, ui, tokens, appearanceHint } } };
 };
-
-// Draft history isn't part of a shared recipe. Keep UI neutrals independent of syntax edits.
-export const mutedForeground = (theme: Theme) =>
-  enforceContrast(defaultTheme.tokens.comment.color, theme.ui.background, 4.5, true);
 
 // Pins and stock palettes intentionally do not inherit the active raw source.
 export const withoutPortableSource = (theme: Theme): Theme => {

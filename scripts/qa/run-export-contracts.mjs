@@ -62,7 +62,7 @@ const main = async () => {
   let cliReport = null;
   let nativeValidators = [];
 
-  try {
+  const runModeInFreshContext = async (mode) => {
     const context = await browser.newContext({
       viewport: { width: 1440, height: 900 },
       locale: "en-US",
@@ -70,15 +70,21 @@ const main = async () => {
       colorScheme: "dark",
       permissions: ["clipboard-read", "clipboard-write"],
     });
+    try {
+      const page = await context.newPage();
+      await page.goto(`${baseUrl}/studio`, { waitUntil: "networkidle" });
+      await page
+        .locator(".monaco-editor .view-lines")
+        .waitFor({ state: "visible", timeout: 20_000 });
+      return await runWebExportsForMode({ page, mode, samplesDir: args.samplesDir });
+    } finally {
+      await context.close();
+    }
+  };
 
-    const page = await context.newPage();
-    await page.goto(`${baseUrl}/studio`, { waitUntil: "networkidle" });
-    await page.locator(".monaco-editor .view-lines").waitFor({ state: "visible", timeout: 20_000 });
-
-    webDark = await runWebExportsForMode({ page, mode: "dark", samplesDir: args.samplesDir });
-    webLight = await runWebExportsForMode({ page, mode: "light", samplesDir: args.samplesDir });
-
-    await context.close();
+  try {
+    webDark = await runModeInFreshContext("dark");
+    webLight = await runModeInFreshContext("light");
 
     const cliPath = path.join(process.cwd(), "dist-cli", "huefy.mjs");
     cliReport = await runCliExportsVerification({
