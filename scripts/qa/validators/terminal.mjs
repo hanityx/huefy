@@ -3,6 +3,7 @@ import {
   assertExpectedPalette,
   getWcagContrastRatio,
   hexColorsMatch,
+  isValidSingleLineLabel,
   normalizeHexLower,
   rgbFloatsToHex,
 } from "./colors.mjs";
@@ -510,4 +511,130 @@ export const validateWindowsTerminalJson = (content, expectedPalette = null) => 
 
   assertExpectedPalette(issues, "windowsterminal", parsed, expectedPalette, 0);
   return { ok: issues.length === 0, target: "windowsterminal", issues, parsed };
+};
+
+export const validateWezTermToml = (content, expectedPalette = null) => {
+  const issues = [];
+  const pyRes = runPythonJson(
+    "import json, sys, tomllib\nprint(json.dumps(tomllib.loads(sys.stdin.read())))",
+    content,
+  );
+  if (!pyRes.ok || !pyRes.data?.colors) {
+    return {
+      ok: false,
+      target: "wezterm",
+      issues: [`wezterm: tomllib failed: ${pyRes.error ?? "missing [colors]"}`],
+      parsed: null,
+    };
+  }
+  const { colors, metadata } = pyRes.data;
+  if (!isValidSingleLineLabel(metadata?.name)) issues.push("wezterm: invalid [metadata].name");
+
+  const readHex = (k) =>
+    typeof colors[k] === "string" && HEX6_RE.test(colors[k])
+      ? colors[k].toLowerCase()
+      : (issues.push(`wezterm: invalid colors.${k}`), null);
+  const readArr = (k) =>
+    Array.isArray(colors[k]) && colors[k].length === 8
+      ? colors[k].map((v, i) =>
+          typeof v === "string" && HEX6_RE.test(v)
+            ? v.toLowerCase()
+            : (issues.push(`wezterm: invalid colors.${k}[${i}]`), null),
+        )
+      : (issues.push(`wezterm: colors.${k} must have 8 hex items`), new Array(8).fill(null));
+
+  const cursor = readHex("cursor_bg");
+  const cursorText = readHex("cursor_fg");
+  readHex("cursor_border");
+  if (cursor && cursorText && getWcagContrastRatio(cursor, cursorText) < 3.0) {
+    issues.push(`wezterm: low cursor contrast (${cursorText} on ${cursor})`);
+  }
+
+  const parsed = {
+    name: metadata?.name ?? null,
+    background: readHex("background"),
+    foreground: readHex("foreground"),
+    cursor,
+    cursorText,
+    selectionBackground: readHex("selection_bg"),
+    selectionForeground: readHex("selection_fg"),
+    ansi: [...readArr("ansi"), ...readArr("brights")],
+  };
+  assertExpectedPalette(issues, "wezterm", parsed, expectedPalette, 0);
+  return { ok: issues.length === 0, target: "wezterm", issues, parsed };
+};
+
+const WARP_ANSI_KEYS = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"];
+
+export const validateWarpYaml = (content, expectedPalette = null) => {
+  const issues = [];
+  const top = new Map();
+  const sections = { normal: new Map(), bright: new Map() };
+  let sub = null;
+
+  content.split(/\r?\n/).forEach((rawLine, idx) => {
+    if (!rawLine.trim()) return;
+    const indent = rawLine.length - rawLine.trimStart().length;
+    const t = rawLine.trim();
+    if (indent === 0) {
+      sub = t === "terminal_colors:" ? "root" : null;
+      if (sub) return;
+      const m = /^([a-z_]+): (.+)$/.exec(t);
+      if (!m || top.has(m[1])) return void issues.push(`warp:${idx + 1}: invalid/duplicate "${t}"`);
+      const [, k, v] = m;
+      if (k === "name") {
+        try {
+          const parsedName = JSON.parse(v);
+          if (!isValidSingleLineLabel(parsedName)) issues.push(`warp:${idx + 1}: invalid name`);
+          else top.set(k, parsedName);
+        } catch {
+          issues.push(`warp:${idx + 1}: name must be double-quoted`);
+        }
+      } else if (k === "details" && (v === "darker" || v === "lighter")) {
+        top.set(k, v);
+      } else if (
+        ["accent", "cursor", "background", "foreground"].includes(k) &&
+        /^"#[0-9a-f]{6}"$/i.test(v)
+      ) {
+        top.set(k, v.slice(1, -1).toLowerCase());
+      } else {
+        issues.push(`warp:${idx + 1}: unexpected key/value "${t}"`);
+      }
+    } else if (indent === 2 && sub && (t === "normal:" || t === "bright:")) {
+      sub = t.slice(0, -1);
+    } else if (indent === 4 && (sub === "normal" || sub === "bright")) {
+      const m = /^([a-z]+): "(#[0-9a-f]{6})"$/i.exec(t);
+      if (!m || !WARP_ANSI_KEYS.includes(m[1]) || sections[sub].has(m[1])) {
+        issues.push(`warp:${idx + 1}: invalid ANSI entry "${t}"`);
+      } else {
+        sections[sub].set(m[1], m[2].toLowerCase());
+      }
+    } else {
+      issues.push(`warp:${idx + 1}: unexpected YAML line "${rawLine}"`);
+    }
+  });
+
+  for (const k of ["name", "accent", "cursor", "background", "foreground", "details"]) {
+    if (!top.has(k)) issues.push(`warp: missing "${k}"`);
+  }
+  const ansi = ["normal", "bright"].flatMap((s) =>
+    WARP_ANSI_KEYS.map((k) => sections[s].get(k) ?? (issues.push(`warp: missing ${s}.${k}`), null)),
+  );
+  const parsed = {
+    name: top.get("name") ?? null,
+    accent: top.get("accent") ?? null,
+    details: top.get("details") ?? null,
+    background: top.get("background") ?? null,
+    foreground: top.get("foreground") ?? null,
+    cursor: top.get("cursor") ?? null,
+    ansi,
+  };
+  assertExpectedPalette(
+    issues,
+    "warp",
+    parsed,
+    expectedPalette ? { ...expectedPalette, selectionBackground: null } : null,
+    0,
+  );
+  return { ok: issues.length === 0, target: "warp", issues, parsed };
 };

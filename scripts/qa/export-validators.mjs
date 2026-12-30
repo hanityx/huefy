@@ -1,4 +1,6 @@
+import { terminalTargets } from "./export-targets.mjs";
 import { hexColorsMatch } from "./validators/colors.mjs";
+import { validateNvimLua, validateZedThemeJson } from "./validators/editors.mjs";
 import { validateJetBrainsIcls } from "./validators/jetbrains.mjs";
 import {
   validateAlacrittyToml,
@@ -6,6 +8,8 @@ import {
   validateGhosttyConfig,
   validateIterm2Plist,
   validateKittyConf,
+  validateWarpYaml,
+  validateWezTermToml,
   validateWindowsTerminalJson,
 } from "./validators/terminal.mjs";
 import { validateVsCodeSettingsSnippet, validateVsCodeThemeJson } from "./validators/vscode.mjs";
@@ -23,9 +27,13 @@ export {
   validateIterm2Plist,
   validateJetBrainsIcls,
   validateKittyConf,
+  validateNvimLua,
   validateVsCodeSettingsSnippet,
   validateVsCodeThemeJson,
+  validateWarpYaml,
+  validateWezTermToml,
   validateWindowsTerminalJson,
+  validateZedThemeJson,
 };
 
 export const validateTerminalBundleArchive = (content, expectedPalette = null) => {
@@ -52,7 +60,6 @@ export const validateTerminalBundleArchive = (content, expectedPalette = null) =
     return { ok: false, target: "terminalbundle", issues, parsed: null };
   }
 
-  const requiredTargets = ["iterm2", "windowsterminal", "alacritty", "kitty", "ghostty", "cmux"];
   const byTarget = new Map();
   for (const file of data.files) {
     if (file && typeof file.target === "string") {
@@ -61,7 +68,7 @@ export const validateTerminalBundleArchive = (content, expectedPalette = null) =
   }
 
   const subResults = {};
-  for (const target of requiredTargets) {
+  for (const target of terminalTargets) {
     const entry = byTarget.get(target);
     if (!entry || typeof entry.content !== "string") {
       issues.push(`terminalbundle: missing embedded file for target "${target}"`);
@@ -89,6 +96,10 @@ export const validateByTargetId = (
       return validateVsCodeSettingsSnippet(content, expectedTheme, expectedPalette);
     case "jetbrains":
       return validateJetBrainsIcls(content, expectedTheme);
+    case "nvim":
+      return validateNvimLua(content, expectedTheme, expectedPalette);
+    case "zed":
+      return validateZedThemeJson(content, expectedTheme, expectedPalette);
     case "iterm2":
       return validateIterm2Plist(content, expectedPalette);
     case "windowsterminal":
@@ -101,6 +112,10 @@ export const validateByTargetId = (
       return validateGhosttyConfig(content, expectedPalette, "ghostty");
     case "cmux":
       return validateCmuxConfig(content, expectedPalette);
+    case "wezterm":
+      return validateWezTermToml(content, expectedPalette);
+    case "warp":
+      return validateWarpYaml(content, expectedPalette);
     case "terminalbundle":
       return validateTerminalBundleArchive(content, expectedPalette);
     default:
@@ -115,7 +130,16 @@ export const validateByTargetId = (
 
 export const validateCrossTargetConsistency = (parsedByTarget) => {
   const issues = [];
-  const targets = ["ghostty", "cmux", "iterm2", "alacritty", "kitty", "windowsterminal"];
+  const targets = [
+    "ghostty",
+    "cmux",
+    "iterm2",
+    "alacritty",
+    "kitty",
+    "windowsterminal",
+    "wezterm",
+    "warp",
+  ];
   const present = targets.filter((t) => parsedByTarget?.[t]?.parsed);
   if (present.length < targets.length) {
     const missing = targets.filter((t) => !parsedByTarget?.[t]?.parsed);
@@ -130,8 +154,12 @@ export const validateCrossTargetConsistency = (parsedByTarget) => {
     if (target === refTarget) continue;
     const cur = parsedByTarget[target].parsed;
     const delta = target === "iterm2" ? 1 : 0;
+    const fields =
+      target === "warp"
+        ? ["background", "foreground", "cursor"]
+        : ["background", "foreground", "cursor", "selectionBackground"];
 
-    for (const field of ["background", "foreground", "cursor", "selectionBackground"]) {
+    for (const field of fields) {
       if (!hexColorsMatch(cur[field], ref[field], delta)) {
         issues.push(
           `cross-target: ${target}.${field} (${cur[field]}) != ${refTarget}.${field} (${ref[field]})`,

@@ -16,7 +16,11 @@ import {
   buildCmuxConfig,
   buildGhosttyConfig,
   buildJetBrainsIcls,
+  buildNvimTheme,
   buildTerminalBundleArchive,
+  buildWarpYaml,
+  buildWezTermToml,
+  buildZedThemeJson,
 } from "../../../src/shared/targets/index";
 import {
   buildExpectedTerminalPalette,
@@ -29,10 +33,14 @@ import {
   validateIterm2Plist,
   validateJetBrainsIcls,
   validateKittyConf,
+  validateNvimLua,
   validateTerminalBundleArchive,
   validateVsCodeSettingsSnippet,
   validateVsCodeThemeJson,
+  validateWarpYaml,
+  validateWezTermToml,
   validateWindowsTerminalJson,
+  validateZedThemeJson,
 } from "../../../scripts/qa/export-validators.mjs";
 
 type ValidationResult = {
@@ -68,7 +76,7 @@ const buildPureWhiteLightTheme = (): Theme => {
 
 const buildEdgeCaseTheme = (): Theme => {
   const edge = cloneTheme(defaultTheme);
-  edge.name = 'Quartz & "Ice" <v2>\u0007\uFFFE\uFFFF\n#injected = bad';
+  edge.name = 'Quartz & "Ice" <v2>\u0007\u0085\uD800\uFFFE\uFFFF\n#injected = bad';
   return edge;
 };
 
@@ -84,7 +92,11 @@ const runFullSuiteForTheme = (theme: Theme) => {
   const alacrittyStr = buildAlacrittyToml(theme);
   const kittyStr = buildKittyConf(theme);
   const winTermStr = buildWindowsTerminalJson(theme);
+  const weztermStr = buildWezTermToml(theme);
+  const warpStr = buildWarpYaml(theme);
   const jetbrainsStr = buildJetBrainsIcls(theme);
+  const nvimStr = buildNvimTheme(theme);
+  const zedStr = buildZedThemeJson(theme);
   const bundleStr = buildTerminalBundleArchive(theme).content;
 
   const results: Record<string, ValidationResult> = {
@@ -96,7 +108,11 @@ const runFullSuiteForTheme = (theme: Theme) => {
     alacritty: validateAlacrittyToml(alacrittyStr, expectedPalette),
     kitty: validateKittyConf(kittyStr, expectedPalette),
     windowsterminal: validateWindowsTerminalJson(winTermStr, expectedPalette),
+    wezterm: validateWezTermToml(weztermStr, expectedPalette),
+    warp: validateWarpYaml(warpStr, expectedPalette),
     jetbrains: validateJetBrainsIcls(jetbrainsStr, theme),
+    nvim: validateNvimLua(nvimStr, theme, expectedPalette),
+    zed: validateZedThemeJson(zedStr, theme, expectedPalette),
     terminalbundle: validateTerminalBundleArchive(bundleStr, expectedPalette),
   };
 
@@ -117,7 +133,7 @@ const runFullSuiteForTheme = (theme: Theme) => {
 
 describe("Strict multi-target export format contracts", () => {
   it(
-    "validates ALL 8+ targets and cross-target ANSI 16 consistency for Dark theme",
+    "validates ALL 12 targets and cross-target ANSI 16 consistency for Dark theme",
     { timeout: 15_000 },
     () => {
       runFullSuiteForTheme(defaultTheme);
@@ -125,23 +141,28 @@ describe("Strict multi-target export format contracts", () => {
   );
 
   it(
-    "validates ALL 8+ targets and cross-target ANSI 16 consistency for Pure White Light theme",
+    "validates ALL 12 targets and cross-target ANSI 16 consistency for Pure White Light theme",
     { timeout: 15_000 },
     () => {
       runFullSuiteForTheme(buildPureWhiteLightTheme());
     },
   );
 
-  it("safely escapes XML 1.0 illegal codepoints, quotes, TOML/JSON/comment-injection names across ALL targets", () => {
+  it("safely escapes XML 1.0 illegal codepoints, lone surrogates, quotes, TOML/YAML/Lua/JSON/comment-injection names across ALL targets", () => {
     runFullSuiteForTheme(buildEdgeCaseTheme());
   });
 
-  it("enforces contrasting iTerm2 Cursor Text Color even when fg === bg === cursor", () => {
+  it("enforces contrasting cursor text even when fg === bg === cursor", () => {
     const monochrome = cloneTheme(defaultTheme);
     monochrome.ui.background = "#181b20";
     monochrome.ui.foreground = "#181b20";
     const res = validateIterm2Plist(buildItermcolors(monochrome)) as ValidationResult;
     expect(res.ok, `iTerm2 equal-fg/bg cursor check failed:\n${res.issues.join("\n")}`).toBe(true);
+    const wezMono = validateWezTermToml(buildWezTermToml(monochrome)) as ValidationResult;
+    expect(
+      wezMono.ok,
+      `WezTerm equal-fg/bg cursor check failed:\n${wezMono.issues.join("\n")}`,
+    ).toBe(true);
 
     const midGray = cloneTheme(defaultTheme);
     midGray.ui.background = "#a9a9a9";
@@ -150,6 +171,11 @@ describe("Strict multi-target export format contracts", () => {
     expect(
       midGrayRes.ok,
       `iTerm2 mid-gray #a9a9a9 cursor check failed:\n${midGrayRes.issues.join("\n")}`,
+    ).toBe(true);
+    const wezGray = validateWezTermToml(buildWezTermToml(midGray)) as ValidationResult;
+    expect(
+      wezGray.ok,
+      `WezTerm mid-gray #a9a9a9 cursor check failed:\n${wezGray.issues.join("\n")}`,
     ).toBe(true);
   });
 
@@ -182,6 +208,23 @@ describe("Strict multi-target export format contracts", () => {
     const kittyRes = validateKittyConf(badKitty) as ValidationResult;
     expect(kittyRes.ok).toBe(false);
 
+    const badNvim = `${buildNvimTheme(defaultTheme)}os.execute("id")\n`;
+    const nvimRes = validateNvimLua(badNvim) as ValidationResult;
+    expect(nvimRes.ok).toBe(false);
+    expect(nvimRes.issues.some((i) => i.includes("unexpected Lua statement"))).toBe(true);
+
+    const badZed = JSON.stringify({ name: "Broken", author: "Huefy", themes: [] });
+    const zedRes = validateZedThemeJson(badZed) as ValidationResult;
+    expect(zedRes.ok).toBe(false);
+
+    const badWezTerm = `[colors]\nbackground = "#000000"\n[metadata]\nname = "unterminated\n`;
+    const wezRes = validateWezTermToml(badWezTerm) as ValidationResult;
+    expect(wezRes.ok).toBe(false);
+
+    const badWarp = `name: unquoted\naccent: "#112233"\ninjected: bad\n`;
+    const warpRes = validateWarpYaml(badWarp) as ValidationResult;
+    expect(warpRes.ok).toBe(false);
+
     // Reject VS Code settings missing explicit terminalCursor.foreground or swapped polarity
     const settingsObj = JSON.parse(buildSettingsSnippet(defaultTheme)) as Record<string, unknown>;
     const wb = { ...(settingsObj["workbench.colorCustomizations"] as Record<string, string>) };
@@ -209,7 +252,7 @@ describe("Strict multi-target export format contracts", () => {
     expect(swappedRes.ok).toBe(false);
   });
 
-  it("parses CRLF-encoded outputs cleanly across all 8 export targets", () => {
+  it("parses CRLF-encoded outputs cleanly across all 12 export targets", () => {
     const toCrlf = (text: string) => text.replace(/\r?\n/g, "\r\n");
     const expectedPalette = buildExpectedTerminalPalette(
       deriveAnsiPalette(defaultTheme),
@@ -225,6 +268,16 @@ describe("Strict multi-target export format contracts", () => {
       validateJetBrainsIcls(
         toCrlf(buildJetBrainsIcls(defaultTheme)),
         defaultTheme,
+      ) as ValidationResult,
+      validateNvimLua(
+        toCrlf(buildNvimTheme(defaultTheme)),
+        defaultTheme,
+        expectedPalette,
+      ) as ValidationResult,
+      validateZedThemeJson(
+        toCrlf(buildZedThemeJson(defaultTheme)),
+        defaultTheme,
+        expectedPalette,
       ) as ValidationResult,
       validateIterm2Plist(
         toCrlf(buildItermcolors(defaultTheme)),
@@ -247,6 +300,11 @@ describe("Strict multi-target export format contracts", () => {
         toCrlf(buildCmuxConfig(defaultTheme)),
         expectedPalette,
       ) as ValidationResult,
+      validateWezTermToml(
+        toCrlf(buildWezTermToml(defaultTheme)),
+        expectedPalette,
+      ) as ValidationResult,
+      validateWarpYaml(toCrlf(buildWarpYaml(defaultTheme)), expectedPalette) as ValidationResult,
     ];
 
     for (const res of results) {
