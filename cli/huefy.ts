@@ -19,7 +19,7 @@ import {
 
 export { resolveThemeRow, themeFromRecipe };
 
-type TerminalFormat = ExportTargetId | "bundle" | "all" | "vscode" | "windows";
+type TerminalFormat = ExportTargetId | "bundle" | "all" | "vscode" | "windows" | "neovim";
 
 export const CLI_VERSION = "0.1.0";
 
@@ -32,7 +32,14 @@ type ExportOptions = {
 type InstallOptions = ExportOptions & SupabaseConfig;
 
 const targetIds = listExportTargets().map((target) => target.id);
-const FORMATS = new Set<TerminalFormat>(["bundle", "all", "vscode", "windows", ...targetIds]);
+const FORMATS = new Set<TerminalFormat>([
+  "bundle",
+  "all",
+  "vscode",
+  "windows",
+  "neovim",
+  ...targetIds,
+]);
 const formatHelp = Array.from(FORMATS).join("|");
 
 const usage = `Usage:
@@ -116,7 +123,7 @@ export const parseExportArgs = (argv: string[]): { source: string; options: Expo
 
 export const buildFormatFiles = (theme: Theme, format: TerminalFormat) => {
   if (format === "bundle") return buildTerminalBundleFiles(theme);
-  const target = format === "windows" ? "windowsterminal" : format;
+  const target = format === "windows" ? "windowsterminal" : format === "neovim" ? "nvim" : format;
   const targets = target === "all" ? ["vscode" as const, ...targetIds] : [target];
   return targets.map((id) => {
     if (id === "vscode") {

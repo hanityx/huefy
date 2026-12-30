@@ -16,7 +16,11 @@ import {
   buildCmuxConfig,
   buildGhosttyConfig,
   buildJetBrainsIcls,
+  buildNvimTheme,
   buildTerminalBundleArchive,
+  buildWarpYaml,
+  buildWezTermToml,
+  buildZedThemeJson,
   exportThemeTarget,
   getCmuxFilename,
   getGhosttyFilename,
@@ -32,6 +36,8 @@ const TERMINAL_TARGET_IDS = [
   "kitty",
   "ghostty",
   "cmux",
+  "wezterm",
+  "warp",
 ] as const;
 
 const mockT = (key: string) =>
@@ -45,12 +51,16 @@ const mockT = (key: string) =>
     "export.format.vscodejson": "VS Code theme.json",
     "export.format.settings": "VS Code settings snippet",
     "export.format.jetbrains": "JetBrains .icls",
+    "export.format.nvim": "Neovim .lua",
+    "export.format.zed": "Zed .json",
     "export.format.iterm2": "iTerm2 .itermcolors",
     "export.format.windowsterminal": "Windows Terminal JSON",
     "export.format.alacritty": "Alacritty TOML",
     "export.format.kitty": "kitty conf",
     "export.format.ghostty": "Ghostty config",
     "export.format.cmux": "cmux config",
+    "export.format.wezterm": "WezTerm TOML",
+    "export.format.warp": "Warp YAML",
     "export.format.terminalbundle": "Terminal Bundle (all formats)",
   })[key] ?? key;
 
@@ -58,7 +68,67 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("multi-target exporters (Ghostty, cmux, JetBrains .icls)", () => {
+describe("multi-target exporters (Ghostty, cmux, WezTerm, Warp, JetBrains, Neovim, Zed)", () => {
+  it("exports Neovim Lua, Zed JSON, WezTerm TOML, and Warp YAML safely across dark, light, and adversarial inputs", () => {
+    const ghosttySlots = (t: typeof defaultTheme) =>
+      [...buildGhosttyConfig(t).matchAll(/^palette = \d+=(#\w+)$/gm)].map((m) => m[1]);
+
+    for (const appearance of ["dark", "light"] as const) {
+      const theme =
+        appearance === "light"
+          ? generatePairedTheme(defaultTheme, "light")
+          : cloneTheme(defaultTheme);
+      const expectedAnsi = ghosttySlots(theme);
+
+      const lua = exportThemeTarget(theme, "nvim");
+      expect(lua.filename).toBe(appearance === "light" ? "huefy-light.lua" : "huefy.lua");
+      expect(buildFormatFiles(theme, "neovim")[0]?.content).toBe(lua.content);
+      expect(lua.content).toContain(`vim.o.background = "${appearance}"`);
+      expect(lua.content).toContain(`hl(0, "@keyword", { fg = "${theme.tokens.keyword.color}" })`);
+      expect(lua.content).not.toMatch(/vim\.loop|fs_unlink/);
+
+      theme.name = 'Slate "Pro"';
+      const zed = exportThemeTarget(theme, "zed");
+      const family = JSON.parse(zed.content);
+      expect(zed.filename).toBe("slate-pro-zed.json");
+      expect(family.$schema).toBe("https://zed.dev/schema/themes/v0.2.0.json");
+      expect(family.themes[0]).toMatchObject({ name: theme.name, appearance });
+      expect(family.themes[0].style.syntax.keyword.color).toBe(theme.tokens.keyword.color);
+      expect(
+        Object.keys(family.themes[0].style).filter((k) => k.startsWith("terminal.ansi.")),
+      ).toHaveLength(16);
+
+      theme.name = 'Winter "雪"\naccent: [colors]';
+      const wez = exportThemeTarget(theme, "wezterm");
+      expect(wez.content).toContain('name = "Winter \\"雪\\" accent: [colors]"');
+      const wezSlots = ["ansi", "brights"].flatMap((k) =>
+        JSON.parse(wez.content.split(`${k} = `)[1].split("\n")[0]),
+      );
+      expect(wezSlots).toEqual(expectedAnsi);
+      expect(
+        buildFormatFiles(theme, "bundle").find((f) => f.filename === wez.filename)?.content,
+      ).toBe(wez.content);
+
+      const warp = exportThemeTarget(theme, "warp");
+      expect(warp.content).toContain('name: "Winter \\"雪\\" accent: [colors]"');
+      expect(warp.content).toContain(`details: ${appearance === "dark" ? "darker" : "lighter"}`);
+      expect(
+        [...warp.content.matchAll(/^ {4}[a-z]+: "(#[a-f0-9]{6})"$/gm)].map((m) => m[1]),
+      ).toEqual(expectedAnsi);
+      expect(
+        buildFormatFiles(theme, "all").find((f) => f.filename === warp.filename)?.content,
+      ).toBe(warp.content);
+    }
+
+    const injected = cloneTheme(defaultTheme);
+    injected.name = 'Bad"\nos.execute("id")\u0007\u0085\uD800\uFFFE\uFFFF';
+    injected.ui.background = '#000000"\nos.execute("id")';
+    expect(buildNvimTheme(injected)).not.toContain("os.execute");
+    expect(JSON.parse(buildZedThemeJson(injected)).name).toBe('Bad" os.execute("id") \uFFFD');
+    expect(buildWezTermToml(injected)).toContain('name = "Bad\\" os.execute(\\"id\\") \uFFFD"');
+    expect(buildWarpYaml(injected)).toContain('name: "Bad\\" os.execute(\\"id\\") \uFFFD"');
+  });
+
   it("generates a valid Ghostty config with 16 ANSI palette entries and filename", () => {
     const theme = cloneTheme(defaultTheme);
     theme.name = "Midnight\nInject";
@@ -137,21 +207,25 @@ describe("multi-target exporters (Ghostty, cmux, JetBrains .icls)", () => {
     expect(lightXml).toContain('parent_scheme="Default"');
   });
 
-  it("exposes unified target registry and single-file terminal bundle archive (1 download, all 6 terminals)", () => {
+  it("exposes unified target registry and single-file terminal bundle archive (1 download, all 8 terminals)", () => {
     const allTargets = listExportTargets();
     const editorTargets = listExportTargets("editor");
     const terminalTargets = listExportTargets("terminal");
 
     expect(allTargets.map((t) => t.id)).toEqual([
       "jetbrains",
+      "nvim",
+      "zed",
       "iterm2",
       "windowsterminal",
       "alacritty",
       "kitty",
       "ghostty",
       "cmux",
+      "wezterm",
+      "warp",
     ]);
-    expect(editorTargets.map((t) => t.id)).toEqual(["jetbrains"]);
+    expect(editorTargets.map((t) => t.id)).toEqual(["jetbrains", "nvim", "zed"]);
     expect(terminalTargets.map((t) => t.id)).toEqual([...TERMINAL_TARGET_IDS]);
 
     const ghostty = exportThemeTarget(defaultTheme, "ghostty");
@@ -164,12 +238,14 @@ describe("multi-target exporters (Ghostty, cmux, JetBrains .icls)", () => {
     const parsed = JSON.parse(archive.content) as TerminalBundleArchivePayload;
     expect(parsed.schema).toBe(1);
     expect(parsed.targets).toEqual([...TERMINAL_TARGET_IDS]);
-    expect(parsed.files).toHaveLength(6);
+    expect(parsed.files).toHaveLength(8);
     expect(parsed.files.map((f) => f.target)).toContain("ghostty");
     expect(parsed.files.map((f) => f.target)).toContain("cmux");
+    expect(parsed.files.map((f) => f.target)).toContain("wezterm");
+    expect(parsed.files.map((f) => f.target)).toContain("warp");
   });
 
-  it("emits exactly 1 browser download for exportTerminalBundle (no multi-download spam)", () => {
+  it("dispatches all 13 downloadable formats cleanly via unified exportFormat (no multi-download spam)", () => {
     const capturedResults: ThemeExports[] = [];
     const showToast = vi.fn();
 
@@ -228,50 +304,46 @@ describe("multi-target exporters (Ghostty, cmux, JetBrains .icls)", () => {
     };
 
     try {
-      const exportsApi = captured as ThemeExports | null;
-      for (const fmt of [
-        "terminalbundle",
-        "vscodejson",
-        "iterm2",
-        "windowsterminal",
-        "alacritty",
-        "kitty",
-        "ghostty",
-        "cmux",
-        "jetbrains",
-      ] as const) {
-        exportsApi?.exportFormat(fmt);
+      const exportsApi = captured as ThemeExports;
+      for (const format of EXPORT_FORMATS) {
+        if (format === "settings") continue;
+        exportsApi.exportFormat(format);
       }
     } finally {
       globalObj.document = prevDocument;
       globalObj.window = prevWindow;
     }
 
-    expect(createObjectURLSpy).toHaveBeenCalledTimes(9);
-    expect(revokeObjectURLSpy).toHaveBeenCalledTimes(9);
+    expect(createObjectURLSpy).toHaveBeenCalledTimes(13);
+    expect(revokeObjectURLSpy).toHaveBeenCalledTimes(13);
     expect(clickedDownloads).toEqual([
-      "huefy-terminal-bundle.json",
       "huefy-color-theme.json",
+      "huefy.icls",
+      "huefy.lua",
+      "huefy-zed.json",
       "huefy.itermcolors",
       "huefy-windows-terminal.json",
       "huefy-alacritty.toml",
       "huefy-kitty.conf",
       "huefy-ghostty.conf",
       "huefy-cmux.conf",
-      "huefy.icls",
+      "huefy-wezterm.toml",
+      "huefy-warp.yaml",
+      "huefy-terminal-bundle.json",
     ]);
   });
 
-  it("wires ghostty, cmux, and jetbrains into exportFormats and ExportPanel multi-target mode", () => {
-    expect(EXPORT_FORMATS).toContain("ghostty");
-    expect(EXPORT_FORMATS).toContain("cmux");
-    expect(EXPORT_FORMATS).toContain("jetbrains");
-    expect(FORMAT_CATEGORY.jetbrains).toBe("editor");
-    expect(FORMAT_CATEGORY.ghostty).toBe("terminal");
-    expect(FORMAT_CATEGORY.cmux).toBe("terminal");
-    expect(FORMAT_KEYS.ghostty).toBe("export.format.ghostty");
-    expect(FORMAT_KEYS.cmux).toBe("export.format.cmux");
-    expect(FORMAT_KEYS.jetbrains).toBe("export.format.jetbrains");
+  it("wires all multi-target formats into exportFormats and ExportPanel", () => {
+    for (const id of ["jetbrains", "nvim", "zed"] as const) {
+      expect(EXPORT_FORMATS).toContain(id);
+      expect(FORMAT_CATEGORY[id]).toBe("editor");
+      expect(FORMAT_KEYS[id]).toBe(`export.format.${id}`);
+    }
+    for (const id of ["ghostty", "cmux", "wezterm", "warp"] as const) {
+      expect(EXPORT_FORMATS).toContain(id);
+      expect(FORMAT_CATEGORY[id]).toBe("terminal");
+      expect(FORMAT_KEYS[id]).toBe(`export.format.${id}`);
+    }
 
     const markup = renderToStaticMarkup(
       createElement(ExportPanel, {
@@ -280,20 +352,29 @@ describe("multi-target exporters (Ghostty, cmux, JetBrains .icls)", () => {
         onExport: vi.fn(),
       }),
     );
+    expect(markup).toContain("JetBrains .icls");
+    expect(markup).toContain("Neovim .lua");
+    expect(markup).toContain("Zed .json");
     expect(markup).toContain("Ghostty config");
     expect(markup).toContain("cmux config");
-    expect(markup).toContain("JetBrains .icls");
+    expect(markup).toContain("WezTerm TOML");
+    expect(markup).toContain("Warp YAML");
   });
 
-  it("supports ghostty, cmux, jetbrains, and all formats in CLI", () => {
-    expect(parseInstallArgs(["install", "id-1", "--format", "ghostty"]).options.format).toBe(
+  it("supports all editor and terminal formats in CLI", () => {
+    for (const fmt of [
       "ghostty",
-    );
-    expect(parseInstallArgs(["install", "id-1", "--format", "cmux"]).options.format).toBe("cmux");
-    expect(parseInstallArgs(["install", "id-1", "--format", "jetbrains"]).options.format).toBe(
+      "cmux",
       "jetbrains",
-    );
-    expect(parseInstallArgs(["install", "id-1", "--format", "all"]).options.format).toBe("all");
+      "nvim",
+      "neovim",
+      "zed",
+      "wezterm",
+      "warp",
+      "all",
+    ] as const) {
+      expect(parseInstallArgs(["install", "id-1", "--format", fmt]).options.format).toBe(fmt);
+    }
 
     const ghosttyFiles = buildFormatFiles(defaultTheme, "ghostty");
     expect(ghosttyFiles).toHaveLength(1);
@@ -313,8 +394,17 @@ describe("multi-target exporters (Ghostty, cmux, JetBrains .icls)", () => {
     expect(vscodeFiles[0]?.filename).toBe("huefy-color-theme.json");
 
     const allFiles = buildFormatFiles(defaultTheme, "all");
-    expect(allFiles).toHaveLength(8);
-    expect(allFiles.map((f) => f.filename)).toContain("huefy-color-theme.json");
+    expect(allFiles).toHaveLength(12);
+    expect(allFiles.map((f) => f.filename)).toEqual(
+      expect.arrayContaining([
+        "huefy-color-theme.json",
+        "huefy.icls",
+        "huefy.lua",
+        "huefy-zed.json",
+        "huefy-wezterm.toml",
+        "huefy-warp.yaml",
+      ]),
+    );
   });
 
   it("strips illegal XML 1.0 codepoints from .icls names and matches VS Code dark/light parity on #888888", () => {
@@ -336,5 +426,6 @@ describe("multi-target exporters (Ghostty, cmux, JetBrains .icls)", () => {
     midGray.ui.foreground = "#a9a9a9";
     expect(buildGhosttyConfig(midGray)).toContain("cursor-text = #000000");
     expect(buildCmuxConfig(midGray)).toContain("cursor-text = #000000");
+    expect(buildWezTermToml(midGray)).toContain('cursor_fg = "#000000"');
   });
 });

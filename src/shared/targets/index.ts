@@ -8,11 +8,19 @@ import type { Theme } from "@/shared/model/models";
 import { buildCmuxConfig, getCmuxFilename } from "@/shared/targets/cmux";
 import { buildGhosttyConfig, getGhosttyFilename } from "@/shared/targets/ghostty";
 import { buildJetBrainsIcls, getJetBrainsFilename } from "@/shared/targets/jetbrainsIcls";
+import { buildNvimTheme } from "@/shared/targets/nvim";
+import { buildWarpYaml } from "@/shared/targets/warp";
+import { buildWezTermToml } from "@/shared/targets/wezterm";
+import { buildZedThemeJson } from "@/shared/targets/zed";
 
 export {
   buildCmuxConfig,
   buildGhosttyConfig,
   buildJetBrainsIcls,
+  buildNvimTheme,
+  buildWarpYaml,
+  buildWezTermToml,
+  buildZedThemeJson,
   getCmuxFilename,
   getGhosttyFilename,
   getJetBrainsFilename,
@@ -50,6 +58,24 @@ const targets = [
     mimeType: "application/xml;charset=utf-8",
     filename: getJetBrainsFilename,
     render: buildJetBrainsIcls,
+  },
+  {
+    id: "nvim",
+    label: "Neovim .lua",
+    category: "editor",
+    extension: ".lua",
+    mimeType: "text/plain;charset=utf-8",
+    filename: withSuffix(".lua"),
+    render: buildNvimTheme,
+  },
+  {
+    id: "zed",
+    label: "Zed .json",
+    category: "editor",
+    extension: ".json",
+    mimeType: "application/json",
+    filename: withSuffix("-zed.json"),
+    render: buildZedThemeJson,
   },
   {
     id: "iterm2",
@@ -104,6 +130,24 @@ const targets = [
     mimeType: "text/plain;charset=utf-8",
     filename: getCmuxFilename,
     render: buildCmuxConfig,
+  },
+  {
+    id: "wezterm",
+    label: "WezTerm TOML",
+    category: "terminal",
+    extension: ".toml",
+    mimeType: "application/toml",
+    filename: withSuffix("-wezterm.toml"),
+    render: buildWezTermToml,
+  },
+  {
+    id: "warp",
+    label: "Warp YAML",
+    category: "terminal",
+    extension: ".yaml",
+    mimeType: "application/yaml",
+    filename: withSuffix("-warp.yaml"),
+    render: buildWarpYaml,
   },
 ] as const;
 

@@ -28,13 +28,17 @@ export type ThemeExports = {
 };
 
 const TARGET_TOAST_KEYS: Readonly<Record<ExportTargetId, MessageKey>> = Object.freeze({
+  jetbrains: "export.actionHelper.jetbrains",
+  nvim: "export.actionHelper.nvim",
+  zed: "export.actionHelper.zed",
   iterm2: "toast.iterm2Downloaded",
   windowsterminal: "toast.windowsTerminalDownloaded",
   alacritty: "toast.alacrittyDownloaded",
   kitty: "toast.kittyDownloaded",
   ghostty: "export.actionHelper.ghostty",
   cmux: "export.actionHelper.cmux",
-  jetbrains: "export.actionHelper.jetbrains",
+  wezterm: "export.actionHelper.wezterm",
+  warp: "export.actionHelper.warp",
 });
 
 export { downloadContent };

@@ -23,14 +23,18 @@ describe("ExportPanel", () => {
     expect(markup).not.toContain("kitty");
   });
 
-  it("labels all ten multi-target formats and shows the helper note once", () => {
+  it("labels all fourteen multi-target formats and shows the helper note once", () => {
     const markup = renderPanel(true);
+    expect(markup).toContain('value="jetbrains"');
+    expect(markup).toContain('value="nvim"');
+    expect(markup).toContain('value="zed"');
     expect(markup).toContain('value="ghostty"');
     expect(markup).toContain('value="cmux"');
-    expect(markup).toContain('value="jetbrains"');
+    expect(markup).toContain('value="wezterm"');
+    expect(markup).toContain('value="warp"');
     expect(markup).toContain('aria-label="Export format"');
-    expect(markup.match(/<option\b/g)).toHaveLength(10);
-    expect(markup).toContain("Export format · 10");
+    expect(markup.match(/<option\b/g)).toHaveLength(14);
+    expect(markup).toContain("Export format · 14");
     expect(markup).toContain("Destination · Editor");
     expect(markup).toContain(">Save</span>");
     expect(markup).not.toContain("Browser mode");

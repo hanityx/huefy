@@ -18,6 +18,7 @@ import {
   type ExportCategory,
   type ExportFormat,
 } from "../../../src/features/export/exportFormats";
+import { listExportTargets } from "../../../src/shared/targets";
 
 type MockWindow = {
   localStorage: {
@@ -61,15 +62,15 @@ describe("exportFormats", () => {
       { editor: 0, terminal: 0 },
     );
 
-    expect(categoryCount.editor).toBeGreaterThan(0);
-    expect(categoryCount.terminal).toBeGreaterThan(0);
+    expect(categoryCount.editor).toBe(5);
+    expect(categoryCount.terminal).toBe(9);
     expect(FORMAT_PRIMARY_ACTION.settings).toBe("copy");
     expect(FORMAT_PRIMARY_ACTION.terminalbundle).toBe("download");
     expect(CATEGORY_KEYS.editor).toBe("export.category.editor");
     expect(CATEGORY_KEYS.terminal).toBe("export.category.terminal");
   });
 
-  it("keeps exported format registry immutable", () => {
+  it("keeps exported format registry immutable and aligned with target registry", () => {
     expect(Object.isFrozen(EXPORT_FORMATS)).toBe(true);
     expect(Object.isFrozen(PRODUCT_EXPORT_FORMATS)).toBe(true);
     expect(Object.isFrozen(FORMAT_KEYS)).toBe(true);
@@ -87,10 +88,15 @@ describe("exportFormats", () => {
     expect(() => {
       (FORMAT_PRIMARY_LABEL_KEYS as Record<ExportFormat, string>).vscodejson = "mutated";
     }).toThrow();
-    expect(EXPORT_FORMATS).toHaveLength(10);
+    expect(EXPORT_FORMATS).toHaveLength(14);
     expect(PRODUCT_EXPORT_FORMATS).toEqual(["vscodejson", "settings"]);
     expect(FORMAT_KEYS.vscodejson).toBe("export.format.vscodejson");
     expect(FORMAT_PRIMARY_LABEL_KEYS.iterm2).toBe("export.primary.iterm2");
+
+    for (const target of listExportTargets()) {
+      expect(EXPORT_FORMATS).toContain(target.id);
+      expect(FORMAT_CATEGORY[target.id]).toBe(target.category);
+    }
   });
 
   it("resolves invalid format input to vscodejson", () => {
@@ -106,6 +112,10 @@ describe("exportFormats", () => {
   it("limits product export format resolution to VS Code formats", () => {
     expect(resolveProductExportFormat("settings")).toBe("settings");
     expect(resolveProductExportFormat("kitty")).toBe("vscodejson");
+    expect(resolveProductExportFormat("nvim")).toBe("vscodejson");
+    expect(resolveProductExportFormat("zed")).toBe("vscodejson");
+    expect(resolveProductExportFormat("wezterm")).toBe("vscodejson");
+    expect(resolveProductExportFormat("warp")).toBe("vscodejson");
     expect(resolveProductExportFormat("legacy-editor-css")).toBe("vscodejson");
     expect(resolveProductExportFormat("unknown")).toBe("vscodejson");
   });
@@ -121,6 +131,9 @@ describe("exportFormats", () => {
     expect(saveExportFormatPreference("alacritty")).toBe(true);
     expect(store.get(EXPORT_FORMAT_STORAGE_KEY)).toBe("alacritty");
     expect(loadExportFormatPreference()).toBe("alacritty");
+
+    expect(saveExportFormatPreference("wezterm")).toBe(true);
+    expect(loadExportFormatPreference()).toBe("wezterm");
   });
 
   it("loads legacy product preferences through the public VS Code surface only", () => {

@@ -134,6 +134,8 @@ describe("huefy install CLI", () => {
       "coral-pulse-kitty.conf",
       "coral-pulse-ghostty.conf",
       "coral-pulse-cmux.conf",
+      "coral-pulse-wezterm.toml",
+      "coral-pulse-warp.yaml",
     ]);
     expect(files[3].content).toContain("foreground #");
     const archive = JSON.parse(
@@ -278,6 +280,11 @@ describe("huefy install CLI", () => {
     const winAlias = buildFormatFiles(theme, "windowsterminal")[0];
     const winLegacy = buildFormatFiles(theme, "windows")[0];
     expect(winAlias).toEqual(winLegacy);
+
+    const nvimDirect = buildFormatFiles(theme, "nvim")[0];
+    const neovimAlias = buildFormatFiles(theme, "neovim")[0];
+    expect(neovimAlias).toEqual(nvimDirect);
+    expect(nvimDirect?.filename).toBe("coral-pulse.lua");
   });
 
   it("distinguishes non-ASCII Unicode theme names and rejects ambiguous handle matches", async () => {
@@ -558,7 +565,11 @@ describe("huefy standalone VS Code theme conversion", () => {
       await writeFile(source, "\ufeff" + jsonc);
       await runCli(["export", source, "--format", "all", "--out", out]);
       const files = await readdir(out);
-      expect(files).toHaveLength(8);
+      expect(files).toHaveLength(12);
+      expect(files).toContain("mercury-editorial.lua");
+      expect(files).toContain("mercury-editorial-zed.json");
+      expect(files).toContain("mercury-editorial-wezterm.toml");
+      expect(files).toContain("mercury-editorial-warp.yaml");
       const vscode = JSON.parse(
         await readFile(path.join(out, "mercury-editorial-color-theme.json"), "utf8"),
       );

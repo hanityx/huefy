@@ -8,7 +8,7 @@ Design a theme for your editor and terminal.
 
 If the comments in a theme are hard to read, select **Comment** and drag the color wheel to change just that color. Choose **All** to adjust the unlocked colors together. Switch between **Original** and **Edited** to compare the same code.
 
-Start with one of 30 palettes or import a VS Code theme. Adjust 14 colors in OKLCH, preview them in the terminal, and export to VS Code, JetBrains, iTerm2, Windows Terminal, Alacritty, Kitty, Ghostty, or cmux.
+Start with one of 30 palettes or import a VS Code theme. Adjust 14 colors in OKLCH, preview them in the terminal, and export to VS Code, JetBrains, Neovim, Zed, iTerm2, Windows Terminal, Alacritty, Kitty, Ghostty, cmux, WezTerm, or Warp.
 
 Studio includes WCAG contrast auto-fix, color-vision deficiency preview, and paired light/dark generation.
 
@@ -22,7 +22,7 @@ npm run cli:build
 node dist-cli/huefy.mjs export --default --format all --out ./dist-theme
 ```
 
-This writes eight files to `dist-theme/`. Replace `--default` with a Huefy recipe or a self-contained VS Code theme file (JSON or JSONC). Use `--format bundle` for just the six terminals.
+This writes twelve files to `dist-theme/`. Replace `--default` with a Huefy recipe or a self-contained VS Code theme file (JSON or JSONC). Use `--format bundle` for just the eight terminals.
 
 ## License
 
