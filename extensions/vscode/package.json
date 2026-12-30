@@ -2,7 +2,7 @@
   "name": "huefy",
   "displayName": "Huefy",
   "description": "%ext.description%",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "publisher": "huefy",
   "license": "MIT",
   "icon": "icon.png",

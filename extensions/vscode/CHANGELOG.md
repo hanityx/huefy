@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.3
+
+- Unified Studio undo and redo history across theme switches, and aligned **Reset draft** after opening a shared link to that link's colors.
+- Preserved color locks across draft recovery, multi-window merges, save-conflict replays, resets, and VS Code theme switches.
+- Scoped `huefy.applyIterm2OnApply` to application settings and tightened webview CSP.
+- Unified settings apply and revert tracking while keeping compatibility with existing recovery journals.
+- Removed the separate Focus Panel command, renamed the Studio tab to **Huefy**, and kept the theme title and role swatches visible at narrower split widths.
+
 ## 0.1.2
 
 - **Live** now stays smooth while dragging the wheel: dock buttons no longer flash disabled, the status header stays on one line, and live writes pace cleanly with an immediate flush on release.

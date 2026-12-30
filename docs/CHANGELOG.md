@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.3
+
+- Preserved edited web Studio drafts for **Undo** after opening or reopening a shared link, including when backup storage fails.
+- Unified color locks and Studio undo/redo history across the web app and the VS Code extension, keeping locks intact on reload.
+- Preserved gallery search and filters after navigating Back in Safari, kept typed characters intact under load in the code editor, and added dedicated canonical URLs for `/studio` and `/themes`.
+- Disabled browser auto-translation to prevent DOM crashes, simplified publish dialog validation copy, and tightened web CSP and request validation.
+
+[VS Code extension changes](../extensions/vscode/CHANGELOG.md)
+
 ## 0.1.2
 
 - Two Studio tabs editing the same draft now merge safely instead of overwriting each other; conflicting edits are kept as a pin.
