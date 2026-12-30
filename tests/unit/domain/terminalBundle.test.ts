@@ -4,11 +4,11 @@ import { toFileBaseName } from "../../../src/shared/infra/fileName";
 import { defaultTheme } from "../../../src/shared/model/models";
 
 describe("terminal bundle exporter", () => {
-  it("builds one-click bundle with all 6 terminal formats", () => {
+  it("builds one-click bundle with all 8 terminal formats", () => {
     const files = buildTerminalBundleFiles(defaultTheme);
     const baseName = toFileBaseName(defaultTheme.name);
 
-    expect(files).toHaveLength(6);
+    expect(files).toHaveLength(8);
     expect(files.map((file) => file.filename)).toEqual([
       `${baseName}.itermcolors`,
       `${baseName}-windows-terminal.json`,
@@ -16,10 +16,12 @@ describe("terminal bundle exporter", () => {
       `${baseName}-kitty.conf`,
       `${baseName}-ghostty.conf`,
       `${baseName}-cmux.conf`,
+      `${baseName}-wezterm.toml`,
+      `${baseName}-warp.yaml`,
     ]);
   });
 
-  it("includes format-specific payloads for iTerm2/Windows/Alacritty/kitty/Ghostty/cmux", () => {
+  it("includes format-specific payloads for iTerm2/Windows/Alacritty/kitty/Ghostty/cmux/WezTerm/Warp", () => {
     const files = buildTerminalBundleFiles(defaultTheme);
     const baseName = toFileBaseName(defaultTheme.name);
 
@@ -30,5 +32,7 @@ describe("terminal bundle exporter", () => {
     expect(byName[`${baseName}-kitty.conf`]?.content).toContain("color15");
     expect(byName[`${baseName}-ghostty.conf`]?.content).toContain("palette = 15=#");
     expect(byName[`${baseName}-cmux.conf`]?.content).toContain("palette = 15=#");
+    expect(byName[`${baseName}-wezterm.toml`]?.content).toContain("[metadata]");
+    expect(byName[`${baseName}-warp.yaml`]?.content).toContain("terminal_colors:");
   });
 });

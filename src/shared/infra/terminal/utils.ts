@@ -55,8 +55,20 @@ const replaceControlChars = (input: string, replacement: string): string => {
   let out = "";
   for (let i = 0; i < input.length; i += 1) {
     const code = input.charCodeAt(i);
-    if (code < 0x20 || code === 0x7f) {
+    if (code < 0x20 || (code >= 0x7f && code <= 0x9f)) {
       out += replacement;
+    } else if (code === 0xfffe || code === 0xffff) {
+      continue;
+    } else if (code >= 0xd800 && code <= 0xdbff) {
+      const next = i + 1 < input.length ? input.charCodeAt(i + 1) : 0;
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        out += input[i] + input[i + 1];
+        i += 1;
+      } else {
+        out += "\uFFFD";
+      }
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      out += "\uFFFD";
     } else {
       out += input[i];
     }

@@ -35,17 +35,25 @@ export const runWebExportsForMode = async ({ page, mode, samplesDir }) => {
   }
   const activeTheme = await readDraft();
 
-  const selectLocator = page
-    .locator("select")
-    .filter({ has: page.locator('option[value="ghostty"]') })
-    .first();
-  if (!(await selectLocator.isVisible())) {
-    await page
-      .getByRole("button", { name: /^Export$/ })
-      .first()
-      .click();
-    await selectLocator.waitFor({ state: "visible", timeout: 10_000 });
-  }
+  const openExportPanel = async () => {
+    const select = page
+      .locator("select")
+      .filter({ has: page.locator('option[value="ghostty"]') })
+      .first();
+    if (!(await select.isVisible())) {
+      await page
+        .getByRole("button", { name: /^Export$/ })
+        .first()
+        .click();
+      await select.waitFor({ state: "visible", timeout: 10_000 });
+    }
+    return {
+      select,
+      primaryActionBtn: select.locator("xpath=ancestor::section[1]").locator("button").last(),
+    };
+  };
+
+  let { select: selectLocator, primaryActionBtn } = await openExportPanel();
 
   const availableOptions = await selectLocator.evaluate((el) =>
     Array.from(el.options).map((opt) => opt.value),
@@ -55,9 +63,6 @@ export const runWebExportsForMode = async ({ page, mode, samplesDir }) => {
       issues.push(`web-${mode}: ExportPanel select missing option "${expectedOpt}"`);
     }
   }
-
-  const exportCard = selectLocator.locator("xpath=ancestor::section[1]");
-  const primaryActionBtn = exportCard.locator("button").last();
 
   const fixtureSurfaceExpectation = buildFixtureSurfaceExpectation(activeTheme);
 
@@ -81,13 +86,20 @@ export const runWebExportsForMode = async ({ page, mode, samplesDir }) => {
     issues.push(...errors.map((message) => `web-${mode}: ${message}`));
   };
 
+  let downloadsOnPage = 0;
   for (const formatId of WEB_DOWNLOAD_FORMATS) {
     if (!availableOptions.includes(formatId)) continue;
+    // Chromium throttles after 10 downloads per document; reload before hitting the cap.
+    if (downloadsOnPage > 0 && downloadsOnPage % 8 === 0) {
+      await page.reload({ waitUntil: "networkidle" });
+      ({ select: selectLocator, primaryActionBtn } = await openExportPanel());
+    }
     await selectLocator.selectOption(formatId);
     const [download] = await Promise.all([
       page.waitForEvent("download", { timeout: 10_000 }),
       primaryActionBtn.click(),
     ]);
+    downloadsOnPage += 1;
     const suggestedName = download.suggestedFilename();
     const outPath = path.join(modeDir, suggestedName);
     await download.saveAs(outPath);

@@ -51,12 +51,17 @@ const CLI_FORMATS = [
   "bundle",
   "vscode",
   "jetbrains",
+  "nvim",
+  "neovim",
+  "zed",
   "iterm2",
   "windows",
   "alacritty",
   "kitty",
   "ghostty",
   "cmux",
+  "wezterm",
+  "warp",
 ];
 
 export const isDirectEntry = (metaUrl, argv1 = process.argv[1]) => {

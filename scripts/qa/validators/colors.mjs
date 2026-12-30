@@ -103,3 +103,31 @@ export const assertExpectedPalette = (
     }
   }
 };
+
+export const isValidSingleLineLabel = (value) => {
+  if (typeof value !== "string" || value.trim().length === 0 || !value.isWellFormed()) return false;
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code < 0x20 || (code >= 0x7f && code <= 0x9f) || code === 0xfffe || code === 0xffff) {
+      return false;
+    }
+  }
+  return true;
+};
+
+export const assertExpectedThemeColors = (issues, label, parsed, expectedTheme) => {
+  if (!expectedTheme) return;
+  const check = (field, actual, expected) => {
+    const exp = normalizeHexLower(expected);
+    if (exp && actual !== exp) {
+      issues.push(`${label}: ${field} mismatch: actual=${actual} expected=${exp}`);
+    }
+  };
+  check("background", parsed.background, expectedTheme.ui?.background);
+  check("foreground", parsed.foreground, expectedTheme.ui?.foreground);
+  check("selection", parsed.selectionBackground, expectedTheme.ui?.selection);
+  check("activeLine", parsed.activeLine, expectedTheme.ui?.activeLine);
+  for (const [tokKey, actual] of Object.entries(parsed.tokens ?? {})) {
+    check(`token.${tokKey}`, actual, expectedTheme.tokens?.[tokKey]?.color);
+  }
+};

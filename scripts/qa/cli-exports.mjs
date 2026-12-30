@@ -10,6 +10,7 @@ import {
   exportTargets,
   parityTargets,
   targetIdFromFilename,
+  terminalTargets,
 } from "./export-targets.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -105,7 +106,7 @@ const compareWebVsCliMode = ({ mode, webResults, cliTargets, issues }) => {
       continue;
     }
 
-    if (targetId === "vscodejson" || targetId === "windowsterminal") {
+    if (targetId === "vscodejson" || targetId === "windowsterminal" || targetId === "zed") {
       const webCanonical = JSON.stringify(canonicalizeJson(JSON.parse(webEntry.content)));
       const cliCanonical = JSON.stringify(canonicalizeJson(JSON.parse(cliEntry.content)));
       if (webCanonical !== cliCanonical) {
@@ -320,13 +321,7 @@ export const runCliExportsVerification = async ({
       [cliPath, "install", "cli-dark-001", "--format", "bundle", "--out", bundleDir],
       { env: cliEnv, encoding: "utf8", timeout: 15_000 },
     );
-    checkExportDirectory(
-      bundleDir,
-      "cli-bundle",
-      parityTargets.filter((target) => target !== "vscodejson" && target !== "jetbrains"),
-      issues,
-      darkFixtureSurface,
-    );
+    checkExportDirectory(bundleDir, "cli-bundle", terminalTargets, issues, darkFixtureSurface);
 
     // Offline export has no Supabase configuration.
     const offlineDir = path.join(tempBundleDir, "offline-export");
