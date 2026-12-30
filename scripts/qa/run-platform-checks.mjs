@@ -9,7 +9,7 @@ import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { validateByTargetId } from "./export-validators.mjs";
-import { targetIdFromFilename } from "./export-targets.mjs";
+import { exportTargets, targetIdFromFilename } from "./export-targets.mjs";
 import { validateWindowsTerminalAgainstOfficialSchema } from "./validators/windows-schema.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -220,17 +220,20 @@ const main = async () => {
       { env: offlineEnv, encoding: "utf8", timeout: 20_000 },
     );
     const spacedFiles = fs.readdirSync(spacedOutDir).sort();
+    const expectedAllCount = exportTargets.length;
     const spacedCheck = {
-      ok: spacedFiles.length === 8,
+      ok: spacedFiles.length === expectedAllCount,
       outDir: spacedOutDir,
       fileCount: spacedFiles.length,
       files: spacedFiles,
     };
-    if (spacedFiles.length !== 8) {
-      issues.push(`spaced-out-dir: expected 8 exported files, got ${spacedFiles.length}`);
+    if (spacedFiles.length !== expectedAllCount) {
+      issues.push(
+        `spaced-out-dir: expected ${expectedAllCount} exported files, got ${spacedFiles.length}`,
+      );
     }
 
-    // 2. CRLF-safe parsing: CRLF recipe JSON input + CRLF line endings on ALL 8 exported target files
+    // 2. CRLF-safe parsing: CRLF recipe JSON input + CRLF line endings on all exported target files
     const crlfRecipePath = path.join(tempRoot, "crlf recipe input.json");
     const crlfRecipeText =
       "\uFEFF" +
